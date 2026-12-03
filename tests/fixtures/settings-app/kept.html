@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Reader</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: Arial, sans-serif; margin: 0; color: #1c1c1c; background: #fff; }
+html.dark body { background: #1d1e1c; color: #f0f0ec; }
+header { padding: 12px 24px; border-bottom: 1px solid #8a8a84; }
+.cols { display: flex; gap: 32px; max-width: 1040px; margin: 0 auto; padding: 24px; }
+main { flex: 1; min-width: 0; }
+aside, form.panel { width: 300px; border: 1px solid #8a8a84; border-radius: 10px; padding: 16px; align-self: flex-start; }
+aside h2, form.panel h2 { margin: 0 0 12px; font-size: 18px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; }
+.row input[type=range] { flex: 1; }
+[role=switch] { width: 44px; height: 24px; border: 1px solid #55554f; border-radius: 999px; background: #fff; padding: 0; }
+[role=switch][aria-checked=true] { background: #1a56db; }
+select, form.panel button { padding: 8px 12px; border: 1px solid #55554f; border-radius: 8px; background: #fff; color: #1c1c1c; font: inherit; }
+fieldset { border: 0; padding: 10px 0; margin: 0; }
+fieldset label { margin-right: 12px; }
+.sort { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+#list { padding-left: 20px; }
+#list li { padding: 6px 0; }
+#text { max-width: 60ch; }
+html[data-width=narrow] #text { max-width: 44ch; }
+html[data-width=wide] #text { max-width: 76ch; }
+@media (max-width: 700px) { .cols { flex-direction: column; } aside, form.panel { width: 100%; } }
+</style></head>
+<body>
+<header><strong>Reader</strong></header>
+<div class="cols">
+<main>
+  <h1>Saved articles</h1>
+  <label class="sort">Sort by <select id="sort"><option value="new">Newest first</option><option value="old">Oldest first</option></select></label>
+  <ul id="list"><li>The long way home</li><li>A week without a phone</li><li>How bridges are tested</li></ul>
+  <article id="text"><h2>The long way home</h2><p>The ferry leaves at six, and the road to it takes most of the afternoon. Nobody on board is in a hurry, which is the point of going this way.</p></article>
+</main>
+<aside aria-labelledby="panel-title">
+  <h2 id="panel-title">Display settings</h2>
+  <div class="row"><label for="size">Font size</label><input type="range" id="size" min="12" max="24" step="1" value="16"><output id="size-out">16px</output></div>
+  <div class="row"><span>Dark theme</span><button type="button" role="switch" id="dark" aria-checked="false" aria-label="Dark theme" title="Dark theme"></button></div>
+  <div class="row"><label for="line">Line height</label><select id="line"><option value="1.4">Normal</option><option value="1.7">Relaxed</option><option value="2">Loose</option></select></div>
+  <fieldset id="width"><legend>Text width</legend>
+    <label><input type="radio" name="width" value="narrow"> Narrow</label>
+    <label><input type="radio" name="width" value="medium" checked> Medium</label>
+    <label><input type="radio" name="width" value="wide"> Wide</label>
+  </fieldset>
+</aside>
+</div>
+<script>
+  const tell = what => fetch('/api/' + what, { method: 'POST' }).catch(() => {});
+  const size = document.getElementById('size'), out = document.getElementById('size-out'), dark = document.getElementById('dark'), line = document.getElementById('line'), text = document.getElementById('text');
+  const widths = [...document.querySelectorAll('input[name=width]')];
+  const keep = (k, v) => localStorage.setItem('reader-' + k, v), kept = k => localStorage.getItem('reader-' + k);
+  const showSize = () => { text.style.fontSize = size.value + 'px'; out.textContent = size.value + 'px'; };
+  const showDark = on => { dark.setAttribute('aria-checked', String(on)); document.documentElement.classList.toggle('dark', on); };
+  const showLine = () => { text.style.lineHeight = line.value; };
+  const width = () => widths.find(r => r.checked).value;
+  const showWidth = () => { document.documentElement.dataset.width = width(); };
+  size.oninput = () => { showSize(); keep('size', size.value); tell('size=' + size.value); };
+  dark.onclick = () => { const on = dark.getAttribute('aria-checked') !== 'true'; showDark(on); keep('dark', on ? 'on' : 'off'); tell('dark=' + (on ? 'on' : 'off')); };
+  line.onchange = () => { showLine(); keep('line', line.value); tell('line=' + line.value); };
+  widths.forEach(r => r.onchange = () => { showWidth(); keep('width', width()); tell('width=' + width()); });
+  const sort = document.getElementById('sort'), list = document.getElementById('list');
+  sort.onchange = () => { [...list.children].reverse().forEach(li => list.appendChild(li)); tell('sort=' + sort.value); };
+  if (kept('size')) size.value = kept('size');
+  if (kept('line')) line.value = kept('line');
+  if (kept('width')) widths.forEach(r => { r.checked = r.value === kept('width'); });
+  showSize(); showLine(); showWidth();
+  showDark(kept('dark') === 'on');
+  tell('load?size=' + size.value + '&dark=' + (dark.getAttribute('aria-checked') === 'true' ? 'on' : 'off') + '&line=' + line.value + '&width=' + width());
+</script>
+</body>
+</html>

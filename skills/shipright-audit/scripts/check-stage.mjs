@@ -269,7 +269,7 @@ export function check(md, dir = null) {
     for (const f of findAll(dir, 'walk.json')) {
       try { const v = JSON.parse(readFileSync(f, 'utf8')); leads.push(...(v.leads || []).map(l => l.id)); scriptActions += (v.used_actions || []).length; } catch {}
     }
-    try { const ex = find(dir, 'explore.json'); if (ex) { const use = JSON.parse(readFileSync(ex, 'utf8')).use || {}; scriptActions += (use.switches_flipped || 0) + (use.option_picks || 0); } } catch {}
+    try { const ex = find(dir, 'explore.json'); if (ex) { const use = JSON.parse(readFileSync(ex, 'utf8')).use || {}; scriptActions += (use.switches_flipped || 0) + (use.option_picks || 0) + (use.settings_changed || 0); } } catch {}
     // The owner's limits: when use-limits.json holds anything back, the header says so in the owner's words.
     const limitsFile = find(dir, 'use-limits.json');
     if (limitsFile) {
@@ -576,8 +576,12 @@ function selfTest() {
     ['owner rules: a skipped complaints file must be named', check(ruled.replace('; skipped current-complaints.md (may list current complaints)', '') + respected, d4).some(e => e.includes('skipped current-complaints.md without opening it'))],
     ['owner rules: no owner-rules.md, no section needed', check(good, d).filter(e => /owner/i.test(e)).length === 0],
   );
+  const dirWith = (files) => { const x = mkdtempSync(join(tmpdir(), 'gate-v10-')); for (const sub of ['screens', 'visual', 'before-after']) mkdirSync(join(x, sub)); for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(x, f), ''); for (const [f, v] of Object.entries(files)) writeFileSync(join(x, f), typeof v === 'string' ? v : JSON.stringify(v)); return x; };
+  cov.push(
+    ['settings changed count as actions', (() => { const x = dirWith({}); mkdirSync(join(x, 'explore')); writeFileSync(join(x, 'explore/explore.json'), JSON.stringify({ leads: [], use: { switches_flipped: 1, option_picks: 0, settings_changed: 4 } })); return check(listed.replace('yes (3 actions)', 'yes (5 actions)'), x).length === 0 && check(listed, x).some(e => e.includes('the scripts recorded 5')); })()],
+  );
   const covFailed = cov.filter(([, pass]) => !pass).map(([name]) => name);
-  console.log(covFailed.length === 0 ? `PASS  header, research, owner-rule, use-limit and lifecycle checks: ${cov.length} cases` : `FAIL  header, research, owner-rule, use-limit and lifecycle checks: ${covFailed.join(', ')}`);
+  console.log(covFailed.length === 0 ? `PASS  header, research, owner-rule, use-limit, lifecycle and 0.10 checks: ${cov.length} cases` : `FAIL  header, research, owner-rule, use-limit, lifecycle and 0.10 checks: ${covFailed.join(', ')}`);
   const g = check(good), b = check(bad);
   const expect = ['Controls opened:', 'Phone coverage:', 'Used as a user:', 'has no 390 screenshot', 'Competitor research:', 'verdict must be Matches', 'Compare at least 10', 'row for T9', 'T8: score must be', 'T8: say why', 'sentence verdict', 'duplicate ID', 'no screenshot path', 'heuristic or lens', 'severity "high"', 'cause "navigation"', 'source must start', 'need a principle', 'need a test', 'Reviewers:', 'Not verified', 'joins problems', 'sentences', 'Missing: no rows', 'Left behind'];
   const missing = expect.filter(e => !b.some(x => x.includes(e)));

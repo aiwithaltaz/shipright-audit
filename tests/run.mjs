@@ -315,9 +315,10 @@ if (hasPw) {
   ok('reduced motion: a menu that still slides in is a lead', motionLead.length === 1 && /After opening "Menu"/.test(motionLead[0].what) && /transform/.test(motionLead[0].what), motionLead.map(l => l.what.slice(0, 90)).join(' | ') || 'no lead');
   // No false alarms from the new checks on the fixtures that were not built for them, or on a busy app.
   const loud = [];
-  // The kinds added in 0.9 are in this list too: none of them may fire on a fixture that was not built for it.
+  // The kinds added in 0.9 and 0.10 are in this list too: none of them may fire on a fixture that was not built for it.
   const NEW = ['layout-shift', 'reduced-motion', 'component-drift', 'media-not-loaded', 'marker-no-filter',
-    'back-goes-elsewhere', 'tab-shift', 'tab-chrome-differs', 'option-vanished', 'option-not-restored', 'unlabeled-field', 'toggle-back-after-reload', 'faint-border', 'tight-padding', 'see-through-layer'];
+    'back-goes-elsewhere', 'tab-shift', 'tab-chrome-differs', 'option-vanished', 'option-not-restored', 'unlabeled-field', 'toggle-back-after-reload', 'faint-border', 'tight-padding', 'see-through-layer',
+    'status-order', 'no-status-filter', 'setting-on-work-screen', 'label-placement', 'risky-default', 'setting-not-kept', 'setting-not-restored'];
   for (const f of ['mini-app', 'visual-app', 'explore-app', 'gated-app', 'phone-app', 'owner-rules-app', 'drift-app']) {
     const o1 = mkdtempSync(join(tmpdir(), 'fa-v-')), o2 = mkdtempSync(join(tmpdir(), 'fa-e-')), o3 = mkdtempSync(join(tmpdir(), 'fa-k-'));
     run([S7 + 'visual.mjs', `tests/fixtures/${f}/index.html`, '--no-click', '--out', o1]);
@@ -349,6 +350,15 @@ if (hasPw) {
 {
   const { run09 } = await import('./v09.mjs');
   await run09(ok, { hasPw });
+}
+
+// 22. Everything added in 0.10: settings that must stick (tests/v10-settings.mjs), Keeps that are guesses,
+// AI choices, status lists, set-once settings on work screens, label placement, risky checkboxes, safer
+// clicks, sign-in pages on another site, the audit folder and the taste hand-off (tests/v10.mjs), the
+// emulated phone pass and "Test on a real phone" (tests/v10-phone.mjs), and re-check mode (tests/v10-recheck.mjs).
+{
+  const { settingsTests } = await import('./v10-settings.mjs');
+  await settingsTests(ok, { hasPw });
 }
 
 // 12. The gate runs from the command line with a relative path (the Windows bug in 0.3 skipped it silently)
