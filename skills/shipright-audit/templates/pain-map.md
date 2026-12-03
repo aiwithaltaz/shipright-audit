@@ -44,9 +44,10 @@ Fill this when any item type (a project, an order, a booking, a draft) shows 3 o
 ## Keeps
 
 A Keep about the actions on an item points to the Item lifecycles rows that passed (for example "LC02, LC03").
+Convention: the convention each Keep follows (a Category conventions row, or a pattern users know from other apps). For a new kind of control or an AI feature write "no convention", and quote the line on the screen that says how to use it and what the result will be, like: no convention. How to use: "Click a line to cut or keep it". No such line on the screen: it is a pain (H10 or H2), not a Keep, and it goes first on the user-test list.
 
-| ID | Keep | Why it works | Where |
-|---|---|---|---|
+| ID | Keep | Why it works | Where | Convention |
+|---|---|---|---|---|
 
 ## Pains
 

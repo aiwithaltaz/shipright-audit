@@ -10,6 +10,10 @@
 // consistency/consistency.json or a walk.json with result leads, every lead must be listed in "## Script leads"
 // as a pain or as Rejected with a reason. When screens/crawl.json marks a screen as still loading,
 // a pain may not cite that screen's screenshot.
+// New in 0.10:
+//   - Keeps has a "Convention" column: the convention each Keep follows, or "no convention" for a new kind
+//     of control or an AI feature. A "no convention" Keep must quote the on-screen line that says how to
+//     use it (How to use: "Click a line to cut or keep it"). No such line on screen: it is a pain, not a Keep.
 //        node <skill>/scripts/check-stage.mjs --self-test
 // Exit 0 pass, 1 fail (fix and rerun), 2 usage. No dependencies.
 import { readFileSync, existsSync, readdirSync, statSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -119,6 +123,20 @@ export function check(md, dir = null) {
 
   const keeps = table(sections['Keeps'] || []);
   if (keeps.rows.length < 3) errors.push(`Keeps: ${keeps.rows.length} row(s). Name at least 3 things that work.`);
+
+  // Keeps are guesses too (new in 0.10). Each Keep names the convention it follows. A Keep about a new
+  // kind of control or an AI feature ("no convention") is only a Keep when the screen itself says how to
+  // use it and what the result will be, and the row quotes that on-screen line.
+  if (keeps.rows.length) {
+    if (col(keeps, 'convention') < 0) errors.push('Keeps: add a "Convention" column. For each Keep, name the convention it follows (a Category conventions row), or write "no convention" for a new kind of control or an AI feature.');
+    else for (const r of keeps.rows) {
+      const conv = cell(keeps, r, 'convention');
+      if (!conv) { errors.push(`Keeps ${r[0]}: Convention is empty. Name the convention this follows, or write "no convention".`); continue; }
+      if (!/\bno convention\b/i.test(conv)) continue;
+      const how = r.join(' | ').match(/how to use\W*["\u201c]([^"\u201d]+)["\u201d]/i);
+      if (!how || how[1].trim().split(/\s+/).length < 3) errors.push(`Keeps ${r[0]}: this Keep is marked "no convention", so it must quote the on-screen line that says how to use it, like: How to use: "Click a line to cut or keep it". If the screen has no such line, or does not say what the result will be, it is a pain (H10 or H2), not a Keep.`);
+    }
+  }
 
   const pains = table(sections['Pains'] || []);
   if (!pains.rows.length) errors.push('Pains: no rows.');
@@ -406,11 +424,11 @@ Leaders compared: Calendly, Booksy, Square Appointments (what local salons use)
 | Cancel | Retention | 5 | 2 | 1 | My bookings |
 
 ## Keeps
-| ID | Keep | Why it works | Where |
-|---|---|---|---|
-| K1 | Price table | Clear | Services |
-| K2 | Steps | Clear | Book |
-| K3 | Hours | Clear | Contact |
+| ID | Keep | Why it works | Where | Convention |
+|---|---|---|---|---|
+| K1 | Price table | Clear | Services | Price (Category conventions) |
+| K2 | Steps | Clear | Book | First step (Category conventions) |
+| K3 | Hours | Clear | Contact | Opening hours in the footer, as on most local business sites |
 
 ## Pains
 | ID | What happens | Where (screens + screenshot) | Who | Heuristic or lens | Severity (1-4) | Cause | Source |
@@ -576,8 +594,13 @@ function selfTest() {
     ['owner rules: a skipped complaints file must be named', check(ruled.replace('; skipped current-complaints.md (may list current complaints)', '') + respected, d4).some(e => e.includes('skipped current-complaints.md without opening it'))],
     ['owner rules: no owner-rules.md, no section needed', check(good, d).filter(e => /owner/i.test(e)).length === 0],
   );
+  // New in 0.10. Keeps are guesses too: a "no convention" Keep quotes the on-screen how-to line.
+  const newKeep = good.replace('| K2 | Steps | Clear | Book | First step (Category conventions) |', '| K2 | AI cut list | One click cuts or keeps a line | Editor | no convention |');
   const dirWith = (files) => { const x = mkdtempSync(join(tmpdir(), 'gate-v10-')); for (const sub of ['screens', 'visual', 'before-after']) mkdirSync(join(x, sub)); for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(x, f), ''); for (const [f, v] of Object.entries(files)) writeFileSync(join(x, f), typeof v === 'string' ? v : JSON.stringify(v)); return x; };
   cov.push(
+    ['keeps: a "no convention" Keep that quotes no how-to line fails (new in 0.10)', check(newKeep).some(e => e.includes('Keeps K2: this Keep is marked "no convention"'))],
+    ['keeps: a "no convention" Keep that quotes the on-screen how-to line passes', check(newKeep.replace('| Editor | no convention |', '| Editor | no convention. How to use: "Click a line to cut or keep it" |')).length === 0],
+    ['keeps: a Keeps table with no Convention column fails', check(good.replace('| ID | Keep | Why it works | Where | Convention |', '| ID | Keep | Why it works | Where | Notes |')).some(e => e.includes('Keeps: add a "Convention" column'))],
     ['settings changed count as actions', (() => { const x = dirWith({}); mkdirSync(join(x, 'explore')); writeFileSync(join(x, 'explore/explore.json'), JSON.stringify({ leads: [], use: { switches_flipped: 1, option_picks: 0, settings_changed: 4 } })); return check(listed.replace('yes (3 actions)', 'yes (5 actions)'), x).length === 0 && check(listed, x).some(e => e.includes('the scripts recorded 5')); })()],
   );
   const covFailed = cov.filter(([, pass]) => !pass).map(([name]) => name);

@@ -211,6 +211,8 @@ Fill the **First impression** section of the pain map: a score of 1 to 5 for T1 
 
 List at least 3 things that work and why: clear patterns, good copy, useful data, fast paths. Keeps are locked unless the owner says otherwise. A review with no Keeps is not trusted.
 
+**Keeps are guesses too** (C5 in `references/conventions.md`). In the Keeps table's **Convention** column, name the convention each Keep follows. A Keep about an interaction with no convention (a new kind of control, an AI feature) is only a Keep when the screen itself says how to use it and what the result will be: write "no convention" and quote that on-screen line (`How to use: "Click a line to cut or keep it"`). When the screen does not say, it is a pain (H10, or H2 when the words are the problem), and it goes first on the user-test list in the reply. The gate fails a "no convention" Keep that quotes no how-to line.
+
 A Keep about the actions on an item (card buttons, row actions, the next step) needs proof from Step 2b: name the Item lifecycles rows that passed all 4 questions. If a state fails, it is a pain, not a Keep.
 
 ## Step 7: Write each pain
@@ -282,7 +284,7 @@ Mark each pain Now, Next or Later. Now is what fits one release. Group the Now p
 - [ ] The header says "Competitor research: live, checked <date>", or "from knowledge, no web tool" when no web tool exists.
 - [ ] Every screen in scope appears in Screens.
 - [ ] At least 3 task walks, each with a step count.
-- [ ] At least 3 Keeps. A Keep about the actions on an item points to Item lifecycles rows that passed all 4 questions.
+- [ ] At least 3 Keeps, each with its Convention. A Keep marked "no convention" quotes the on-screen line that says how to use it. A Keep about the actions on an item points to Item lifecycles rows that passed all 4 questions.
 - [ ] When any item type shows 3 or more states: Item lifecycles has a row for every state (ID, item, state, actions shown, verdict).
 - [ ] Every pain has a screen, a screenshot that exists, a heuristic or lens, a severity, one cause and a source.
 - [ ] Every script lead (visual V##, explore E##, existing results R##, design-system drift C##, walk results W-...) is decided in Script leads: a pain ID, or Rejected with a reason.
@@ -313,7 +315,7 @@ Keep it short. In this order:
 4. **Top pains:** up to 5 Blockers and Majors, each with its screenshot.
 5. **Themes:** 3 to 5, with the pain IDs in each.
 6. **Decisions for the owner:** up to 4. Each has 2 to 3 options, your pick first with the reason, and "You decide". Things that may be on purpose (a name, a tone, a style) are asked here, never listed as pains.
-7. **Confidence:** reviewers used, how much real data the screens held, and "These are expert findings. Test the top 3 with 3 to 5 real users." Offer a short user-test script.
+7. **Confidence:** reviewers used, how much real data the screens held, and "These are expert findings. Test the top 3 with 3 to 5 real users." Offer a short user-test script. A feature with no convention whose screen does not say how to use it goes first on that user-test list.
 8. **Not verified:** what you could not check: screens or widths not seen, features not used (when the owner said no or the session was unattended: "How features behave when used (switches, sending, results)"; on yes with limits: each thing the owner's limits held), hardware features, and anything a script could not reach.
 9. **Left behind:** everything you created or changed in the app (every test message and test item, every switch flipped and whether it is back, back after a reload, or not back, every setting changed and whether it is back where it started, every option picked and whether the first state is back, every dialog closed on load and how: Escape, the close button, or its own button, drafts, notifications) and in the folder (packages, the session file, the sign-in profile folder in `~/.shipright/profiles`). Offer to remove what you can. Always remind the owner to delete `.session.json` and the profile folder: both hold their sign-in. `signin.json` only holds their paths.
 10. **Next step:** "Pick the themes to fix first. I can draft the fixes for one theme, or write the user-test script."
@@ -340,4 +342,5 @@ Keep it short. In this order:
 - Close a dialog that covers a page with OK or Got it when Escape or its close button works.
 - Report a floating label as a missing label, or a rail that opens on hover as missing tooltips.
 - Call a requirement hidden before you checked that it is required.
+- Call a new kind of control a Keep when the screen does not say how to use it.
 - Pad the list to look thorough.

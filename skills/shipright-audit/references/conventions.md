@@ -39,6 +39,10 @@ Two apps can put a feature in the same place and still work very differently. Ow
 
 Each answer that differs from the leaders is a row in **Category conventions** with Kind "How it works": a pain (lens "Conventions: C3"), or "Differs on purpose:" with the reason. You can only answer these by using the feature or reading how it works: looking at where it sits is not enough. If you could not use the feature (the owner said no to "use the app like a real user"), compare what you can see and put the rest in Not verified.
 
+## C5. Keeps are guesses too
+
+A Keep says "users will get this". That is a safe guess when the pattern is one they know from other apps: name that convention in the Keeps table. For a new kind of control or an AI feature there is no convention to lean on. Then it is only a Keep when the screen itself says how to use it and what the result will be, and the Keep quotes that line. When the screen does not say, it is a pain (H10 help in place, or H2 when the words are the problem), and it goes first on the user-test list: it is the finding an expert is most likely to get wrong.
+
 ## C6. Settings stick, and settings with many knobs offer presets
 
 - A setting the user changed is still changed after a reload and on the next visit. `explore.mjs` changes each one, reloads, reads it again and puts it back (`setting-not-kept`: "6 of 8 settings reset after a reload: font size, reading line, ...").
