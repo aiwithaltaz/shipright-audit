@@ -25,9 +25,10 @@ Context used: <users, business goal, analytics, owner rules read (owner-rules.md
 ## Screens
 
 Every screen needs its 1280 and its 390 screenshot. A screen you could not see at 390 goes in Not verified by name.
+AI features: name each feature on the screen where AI makes choices for the user (cuts, drafts, tags, picks, summaries), or write "none". Each one named needs a row in AI choices.
 
-| Screen | Job | Primary action | Actions | States seen | Screenshots (1280 and 390) |
-|---|---|---|---|---|---|
+| Screen | Job | Primary action | Actions | States seen | Screenshots (1280 and 390) | AI features |
+|---|---|---|---|---|---|---|
 
 ## Task walks
 
@@ -41,6 +42,13 @@ Fill this when any item type (a project, an order, a booking, a draft) shows 3 o
 | ID | Item | State | Actions shown | Verdict |
 |---|---|---|---|---|
 
+## AI choices
+
+Fill this when any screen names an AI feature. One row per feature. "Can the user change it" starts with Yes, No, Partly or Not verified. A "No" or "Partly" in either of the last 3 columns is a pain with the lens "AI control": write its pain ID in the row, and add a Category conventions row that says how the leaders let users change it. Write "None: no AI feature makes choices for the user" if there are none.
+
+| Feature | What it decides | Can the user change it | At what level (a word, a line, one field, the whole draft) | Can they add their own |
+|---|---|---|---|---|
+
 ## Keeps
 
 A Keep about the actions on an item points to the Item lifecycles rows that passed (for example "LC02, LC03").
@@ -50,6 +58,8 @@ Convention: the convention each Keep follows (a Category conventions row, or a p
 |---|---|---|---|---|
 
 ## Pains
+
+Lenses added in 0.10: "AI control" (the user cannot change what the AI decided, cannot change it at the level they work at, or cannot add their own) and "IA: IA3" for a set-once setting on a work screen. Taste scores never need pains of their own: a low score is handed to the improve step in the reply.
 
 | ID | What happens | Where (screens + screenshot) | Who | Heuristic or lens | Severity (1-4) | Cause | Source |
 |---|---|---|---|---|---|---|---|

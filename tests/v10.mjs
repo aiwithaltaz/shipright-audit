@@ -47,6 +47,18 @@ export async function run10(ok, { hasPw, only = [] } = {}) {
     ok('Keeps: both cases are in the gate self-test', /a "no convention" Keep that quotes no how-to line fails/.test(selfTest) && /a "no convention" Keep that quotes the on-screen how-to line passes/.test(selfTest));
     ok('Keeps: a two-word quote is not a how-to line', check(newKeep.replace('| Editor | no convention |', '| Editor | no convention. How to use: "Click it" |')).some(e => /Keeps K2/.test(e)));
 
+    // Step 3. Users can change what the AI decided.
+    const skill = read('skills/shipright-audit/SKILL.md'), tpl = read('skills/shipright-audit/templates/pain-map.md'), agents = read('AGENTS.md');
+    const step = (skill.split('## Step 4c')[1] || '').split('\n## ')[0];
+    ok('AI control: SKILL.md has the step with its 3 questions', /Can the user change each choice the AI made\?/.test(step) && /at the level they work at/.test(step) && /add a choice of their own/.test(step) && /^1\. /m.test(step) && /^3\. /m.test(step) && /"AI control"/.test(step), `${step.length} chars`);
+    ok('AI control: the template has the "AI control" lens, the AI choices table and the AI features column', /"AI control"/.test(tpl) && /## AI choices\n[\s\S]*\| Feature \| What it decides \| Can the user change it \| At what level[^|]*\| Can they add their own \|/.test(tpl) && /\| Screenshots \(1280 and 390\) \| AI features \|/.test(tpl));
+    const aiScreen = good.replace('screens/home-1280.png, screens/home-390.png | none |', 'screens/home-1280.png, screens/home-390.png | Auto-cut, Draft reply |');
+    const table = '\n## AI choices\n| Feature | What it decides | Can the user change it | At what level | Can add their own |\n|---|---|---|---|---|\n| Auto-cut | Which lines to cut | Yes | A word or a line | Yes: select any text and cut it |\n| Draft reply | The whole reply text | No: P01 | The whole draft only | No: P01 |\n';
+    const none = check(aiScreen), one = check(aiScreen + table.replace(/\| Draft reply .*\n/, '')), both = check(aiScreen + table);
+    ok('AI control: the gate wants a row in AI choices for each AI feature named in Screens',
+      aiScreen !== good && none.some(e => /Missing section "## AI choices"/.test(e)) && one.length === 1 && /"Draft reply", but it has no row/.test(one[0]) && both.length === 0, [...none, ...one, ...both].join(' | ').slice(0, 240));
+    ok('AI control: a "No" must name its pain', check(aiScreen + table.replace(/No: P01/g, 'No')).some(e => /lens "AI control"/.test(e)));
+
   }
 
 }

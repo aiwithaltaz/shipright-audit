@@ -14,6 +14,9 @@
 //   - Keeps has a "Convention" column: the convention each Keep follows, or "no convention" for a new kind
 //     of control or an AI feature. A "no convention" Keep must quote the on-screen line that says how to
 //     use it (How to use: "Click a line to cut or keep it"). No such line on screen: it is a pain, not a Keep.
+//   - Screens has an "AI features" column. Every AI feature named there needs a row in "## AI choices"
+//     (feature, what it decides, can the user change it, at what level, can they add their own). A "no"
+//     there cites a pain with the lens "AI control".
 //        node <skill>/scripts/check-stage.mjs --self-test
 // Exit 0 pass, 1 fail (fix and rerun), 2 usage. No dependencies.
 import { readFileSync, existsSync, readdirSync, statSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -101,6 +104,13 @@ export function check(md, dir = null) {
 
   const screens = table(sections['Screens'] || []);
   if (!screens.rows.length) errors.push('Screens: no rows. List every screen in scope.');
+  // AI features (new in 0.10): each screen names the AI features it holds, or "none". Every feature
+  // named needs a row in "## AI choices": what it decides, and whether the user can change that.
+  const aiNamed = [];
+  if (screens.rows.length) {
+    if (col(screens, 'ai feature') < 0) errors.push('Screens: add an "AI features" column. For each screen, name the features where AI makes choices for the user (cuts, drafts, tags, picks, summaries), or write "none".');
+    else for (const r of screens.rows) for (const name of cell(screens, r, 'ai feature').split(/[,;]/).map(x => x.trim()).filter(x => x && !/^(none|no|n\/?a|-+|\u2013|\u2014)$/i.test(x))) if (!aiNamed.some(a => a.toLowerCase() === name.toLowerCase())) aiNamed.push(name);
+  }
   // Phone coverage: every screen in scope was seen at 390 wide, or Not verified names it.
   const PHONE_SHOT = /[\w./-]*(?:phone|390)[\w.-]*\.(?:png|jpe?g|webp)\b/i;
   const notVerifiedText = (sections['Not verified'] || []).join('\n').toLowerCase();
@@ -162,6 +172,27 @@ export function check(md, dir = null) {
   }
 
   for (const pid of convIds) if (!ids.has(pid)) errors.push(`Category conventions: ${pid} is not in Pains.`);
+
+  // AI choices (new in 0.10): for every AI feature that makes choices for the user, can the user change
+  // each choice, at the level they work at, and add a choice of their own? A "no" is a pain (lens "AI control").
+  const ai = sections['AI choices'] ? table(sections['AI choices']) : null;
+  if (aiNamed.length && (!ai || !ai.rows.length)) errors.push(`${ai ? 'AI choices has no rows' : 'Missing section "## AI choices"'}. Screens names ${aiNamed.length} AI feature(s) (${aiNamed.join(', ')}). Add one row for each: Feature, What it decides, Can the user change it, At what level, Can they add their own.`);
+  if (ai && ai.rows.length) {
+    const loose = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const have = ai.rows.map(r => loose(r[0]));
+    for (const name of aiNamed) if (!have.some(h => h && (h.includes(loose(name)) || loose(name).includes(h)))) errors.push(`AI choices: Screens names the AI feature "${name}", but it has no row here. Add it: what it decides, whether the user can change each choice, at what level, and whether they can add their own.`);
+    ai.rows.forEach((r, i) => {
+      const id = r[0] || `row ${i + 1}`;
+      const can = cell(ai, r, 'change'), level = cell(ai, r, 'level');
+      if (!cell(ai, r, 'decides')) errors.push(`AI choices "${id}": say what it decides for the user.`);
+      if (!/^(yes|no|partly|not verified)\b/i.test(can)) errors.push(`AI choices "${id}": "Can the user change it" must start with Yes, No, Partly or Not verified.`);
+      if (!level) errors.push(`AI choices "${id}": say at what level the user can change it (a word, a line, one field, the whole draft).`);
+      const said = r.slice(1).join(' | ');
+      const pid = said.match(/\bP\d{2,}\b/);
+      if (/(^|\|)\s*(no|partly)\b/i.test(r.slice(2).join(' | ')) && !pid) errors.push(`AI choices "${id}": a "No" or "Partly" is a pain with the lens "AI control". Write its pain ID in the row.`);
+      if (pid && !ids.has(pid[0])) errors.push(`AI choices "${id}": ${pid[0]} is not in Pains.`);
+    });
+  }
 
   // Item lifecycles (Step 2b): each item type's states, the actions offered in each, and a verdict
   // against the 4 questions: one clear next step, a way back into unfinished work, final actions only
@@ -412,9 +443,9 @@ Leaders compared: Calendly, Booksy, Square Appointments (what local salons use)
 | Booking on phone | How it works | One step per screen | One step per screen | from knowledge, not checked today | Matches |
 
 ## Screens
-| Screen | Job | Primary action | Actions | States seen | Screenshot |
-|---|---|---|---|---|---|
-| Home | Start | Book | 4 | default | screens/home-1280.png, screens/home-390.png |
+| Screen | Job | Primary action | Actions | States seen | Screenshot | AI features |
+|---|---|---|---|---|---|---|
+| Home | Start | Book | 4 | default | screens/home-1280.png, screens/home-390.png | none |
 
 ## Task walks
 | Task | Business goal | Steps | Screens | Dead ends | Where it broke |
@@ -596,11 +627,20 @@ function selfTest() {
   );
   // New in 0.10. Keeps are guesses too: a "no convention" Keep quotes the on-screen how-to line.
   const newKeep = good.replace('| K2 | Steps | Clear | Book | First step (Category conventions) |', '| K2 | AI cut list | One click cuts or keeps a line | Editor | no convention |');
+  const aiScreen = good.replace('screens/home-1280.png, screens/home-390.png | none |', 'screens/home-1280.png, screens/home-390.png | Auto-cut, Draft reply |');
+  const aiTable = '\n## AI choices\n| Feature | What it decides | Can the user change it | At what level | Can add their own |\n|---|---|---|---|---|\n| Auto-cut | Which lines of the transcript to cut | Yes | A word or a line | Yes: select any text and cut it |\n| Draft reply | The whole reply text | No: P01 | The whole draft only | No: P01 |\n';
   const dirWith = (files) => { const x = mkdtempSync(join(tmpdir(), 'gate-v10-')); for (const sub of ['screens', 'visual', 'before-after']) mkdirSync(join(x, sub)); for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(x, f), ''); for (const [f, v] of Object.entries(files)) writeFileSync(join(x, f), typeof v === 'string' ? v : JSON.stringify(v)); return x; };
   cov.push(
     ['keeps: a "no convention" Keep that quotes no how-to line fails (new in 0.10)', check(newKeep).some(e => e.includes('Keeps K2: this Keep is marked "no convention"'))],
     ['keeps: a "no convention" Keep that quotes the on-screen how-to line passes', check(newKeep.replace('| Editor | no convention |', '| Editor | no convention. How to use: "Click a line to cut or keep it" |')).length === 0],
     ['keeps: a Keeps table with no Convention column fails', check(good.replace('| ID | Keep | Why it works | Where | Convention |', '| ID | Keep | Why it works | Where | Notes |')).some(e => e.includes('Keeps: add a "Convention" column'))],
+    ['ai: an AI feature named in Screens with no AI choices table fails', check(aiScreen).some(e => e.includes('Missing section "## AI choices"') && e.includes('Auto-cut, Draft reply'))],
+    ['ai: a row for every AI feature passes', check(aiScreen + aiTable).length === 0],
+    ['ai: an AI feature with no row fails', check(aiScreen + aiTable.replace(/\| Draft reply .*\n/, '')).some(e => e.includes('"Draft reply", but it has no row'))],
+    ['ai: a "No" with no pain ID fails', check(aiScreen + aiTable.replace('| No: P01 | The whole draft only | No: P01 |', '| No | The whole draft only | No |')).some(e => e.includes('a "No" or "Partly" is a pain with the lens "AI control"'))],
+    ['ai: a pain ID that is not in Pains fails', check(aiScreen + aiTable.replace(/P01/g, 'P77')).some(e => e.includes('P77 is not in Pains'))],
+    ['ai: Screens with no AI features column fails', check(good.replace('| Screenshot | AI features |', '| Screenshot | Extra |')).some(e => e.includes('add an "AI features" column'))],
+    ['ai: every screen "none", no table needed', check(good).filter(e => /AI choices/.test(e)).length === 0],
     ['settings changed count as actions', (() => { const x = dirWith({}); mkdirSync(join(x, 'explore')); writeFileSync(join(x, 'explore/explore.json'), JSON.stringify({ leads: [], use: { switches_flipped: 1, option_picks: 0, settings_changed: 4 } })); return check(listed.replace('yes (3 actions)', 'yes (5 actions)'), x).length === 0 && check(listed, x).some(e => e.includes('the scripts recorded 5')); })()],
   );
   const covFailed = cov.filter(([, pass]) => !pass).map(([name]) => name);

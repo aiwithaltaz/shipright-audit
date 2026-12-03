@@ -30,6 +30,7 @@ Audit progress:
 - [ ] 3. Pass 1: tasks walked
 - [ ] 4. Pass 2: screens checked against the lenses
 - [ ] 4b. Category leaders researched live and compared (how they work, where things live)
+- [ ] 4c. AI choices checked: can the user change what the AI decided
 - [ ] 5. Pass 3: visual craft checked
 - [ ] 5b. Pass 4: taste checked, First impression filled
 - [ ] 6. Keeps named
@@ -190,6 +191,16 @@ Owners judge their app against the apps their users already know, and users expe
 5. Run the "where does it belong" checks (IA1 to IA6) on the navigation, the panels and Settings. Pains use the lens "Conventions: C1", "Conventions: C3" or "IA: IA#".
 6. Features the leaders have and this app lacks go in Missing, under **What leaders have that this app doesn't**, with the leaders named and linked.
 
+## Step 4c: Users can change what the AI decided
+
+AI output is a first draft. A user who cannot correct it has to accept it or start over. For every feature where AI makes choices for the user (cuts, drafts, tags, picks, summaries, a generated plan), name it in the Screens table's **AI features** column and answer 3 questions (C4 in `references/conventions.md`):
+
+1. Can the user change each choice the AI made?
+2. Can they change it at the level they work at: a word, not only a line, one field, not only the whole draft?
+3. Can they add a choice of their own (cut a part the AI kept, add a tag it missed)?
+
+Fill the pain map's **AI choices** table: feature, what it decides, can the user change it, at what level, can they add their own. A "No" (or "Partly") is a pain with the lens "AI control", and gets a Category conventions row that says how the leaders let users change it. Check it on the screen, or on an existing result (Step 1c): never generate anything to find out. What you could not see is "Not verified".
+
 ## Step 5: Pass 3, visual craft
 
 Usability lenses miss what a design lead sees in a second: a sentence stuffed into a pill, a count that promises work that is not there, cards whose dates do not line up, a menu with the wrong corners hiding behind a sticky bar. Check these on purpose.
@@ -285,6 +296,7 @@ Mark each pain Now, Next or Later. Now is what fits one release. Group the Now p
 - [ ] Every screen in scope appears in Screens.
 - [ ] At least 3 task walks, each with a step count.
 - [ ] At least 3 Keeps, each with its Convention. A Keep marked "no convention" quotes the on-screen line that says how to use it. A Keep about the actions on an item points to Item lifecycles rows that passed all 4 questions.
+- [ ] Screens has an AI features column, and every AI feature named there has a row in AI choices (feature, what it decides, can the user change it, at what level, can they add their own). A "No" names its pain.
 - [ ] When any item type shows 3 or more states: Item lifecycles has a row for every state (ID, item, state, actions shown, verdict).
 - [ ] Every pain has a screen, a screenshot that exists, a heuristic or lens, a severity, one cause and a source.
 - [ ] Every script lead (visual V##, explore E##, existing results R##, design-system drift C##, walk results W-...) is decided in Script leads: a pain ID, or Rejected with a reason.
