@@ -21,6 +21,8 @@
 //     the part "Test on a real phone" and names each one, with any quality setting (1080p 60fps).
 //   - A link a script did not follow because it leads to a sign-in page on another site ("not_followed"
 //     in a script's JSON) is named in Not verified by its host.
+//   - When the audit folder holds recheck.md (a re-check of an earlier audit), the header says "Re-check
+//     of:", and every earlier pain has a verdict: Fixed, Partly fixed or Still there.
 //        node <skill>/scripts/check-stage.mjs --self-test
 // Exit 0 pass, 1 fail (fix and rerun), 2 usage. No dependencies.
 import { readFileSync, existsSync, readdirSync, statSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -412,6 +414,22 @@ export function check(md, dir = null) {
       for (const f of findAll(dir, name)) { try { for (const n of (JSON.parse(readFileSync(f, 'utf8')).not_followed || [])) if (n.host) outside.add(n.host); } catch {} }
     }
     for (const host of outside) if (!notVerifiedText.includes(host.toLowerCase())) errors.push(`Not verified: a script did not follow a link or redirect to a sign-in page on another site. Add the line: "leads to ${host} sign-in, not followed".`);
+    // A re-check of an earlier audit (new in 0.10): the header says which audit, every earlier pain has
+    // a verdict, and each has its before and after image.
+    const rj = find(dir, 'recheck.json');
+    if (rj) {
+      let rc = null;
+      try { rc = JSON.parse(readFileSync(rj, 'utf8')); } catch { errors.push('recheck.json is not valid JSON. Run recheck.mjs again.'); }
+      if (rc) {
+        if (!/^Re-check of:\s*\S/im.test(md.split(/^## /m)[0])) errors.push('Header: this folder holds a re-check (recheck.json). Add the line "Re-check of: <the earlier audit folder> · <N> of <M> fixed, <K> new".');
+        const open = (rc.pains || []).filter(x => !/^(fixed|partly fixed|still there)$/i.test(x.verdict || ''));
+        if (open.length) errors.push(`Re-check: ${open.map(x => x.id).join(', ')} ${open.length === 1 ? 'has' : 'have'} no verdict yet. Look at each before and after pair, then run recheck.mjs again with --verdicts "${open[0].id}=Fixed" (Fixed, Partly fixed or Still there).`);
+        for (const x of rc.pains || []) if (!x.image || !existsSync(join(dirname(rj), x.image))) errors.push(`Re-check ${x.id}: the before and after image is missing${x.image ? ` (${x.image})` : ''}. Run recheck.mjs again.`);
+        const rcText = (sections['Re-check'] || []).join('\n');
+        if (!sections['Re-check']) errors.push('Missing section "## Re-check". Copy the table from recheck.md: one row per earlier pain with its verdict (Fixed, Partly fixed or Still there), before and after.');
+        else for (const id of (rc.pains || []).map(x => x.id)) if (!new RegExp(`\\b${id}\\b`).test(rcText)) errors.push(`Re-check: ${id} from the earlier audit has no row. Copy it from recheck.md.`);
+      }
+    }
     // Mid-load screenshots: a screen the crawl saw still changing cannot carry a claim on its own.
     const cj = find(dir, 'crawl.json');
     if (cj) {
@@ -660,6 +678,11 @@ function selfTest() {
   const dPhone = dirWith({ 'screens/crawl.json': { device_features: [{ feature: 'camera', screens: ['s02'], signals: ['a "Record" button'], quality: ['1080p 60fps', '720p 30fps'], try: 'record 30 seconds' }] } });
   const phoneLine = '- Screen reader behavior\n\n### Test on a real phone\n\n- Camera (Record on s02): record 30 seconds at 1080p 60fps on a real phone, then play it back';
   const dOut = dirWith({ 'visual/visual.json': { leads: [], not_followed: [{ host: 'signin.fake-provider.test', path: '/oauth/authorize', from: '/', note: 'leads to signin.fake-provider.test sign-in, not followed' }] } });
+  const rcJson = verdict => ({ pains: [{ id: 'P01', verdict: 'Fixed', image: 'before-after/P01-rule.png' }, { id: 'P02', verdict, image: 'before-after/P02-nav.png' }], new: [] });
+  const dRe = dirWith({ 'recheck.json': rcJson('Still there'), 'before-after/P01-rule.png': '', 'before-after/P02-nav.png': '' });
+  const dReOpen = dirWith({ 'recheck.json': rcJson('Decide'), 'before-after/P01-rule.png': '', 'before-after/P02-nav.png': '' });
+  const reHead = good.replace('Scope: booking', 'Re-check of: docs/shipright/audits/2026-10-01-demo · 1 of 2 fixed, 0 new\nScope: booking');
+  const reTable = '\n## Re-check\n| Pain | Verdict | Before | After |\n|---|---|---|---|\n| P01 | Fixed | before-after/P01-rule.png | before-after/P01-rule.png |\n| P02 | Still there | before-after/P02-nav.png | before-after/P02-nav.png |\n';
   cov.push(
     ['keeps: a "no convention" Keep that quotes no how-to line fails (new in 0.10)', check(newKeep).some(e => e.includes('Keeps K2: this Keep is marked "no convention"'))],
     ['keeps: a "no convention" Keep that quotes the on-screen how-to line passes', check(newKeep.replace('| Editor | no convention |', '| Editor | no convention. How to use: "Click a line to cut or keep it" |')).length === 0],
@@ -676,6 +699,10 @@ function selfTest() {
     ['phone: a line that names the feature and the setting passes', check(good.replace('- Screen reader behavior', phoneLine), dPhone).length === 0],
     ['outside sign-in: a host a script did not follow must be named in Not verified', check(good, dOut).some(e => e.includes('leads to signin.fake-provider.test sign-in, not followed'))],
     ['outside sign-in: named in Not verified passes', check(good.replace('- Screen reader behavior', '- Screen reader behavior\n- Connect: leads to signin.fake-provider.test sign-in, not followed'), dOut).length === 0],
+    ['re-check: the header line and the Re-check table are required', (e => e.some(x => x.includes('Add the line "Re-check of:')) && e.some(x => x.includes('Missing section "## Re-check"')))(check(good, dRe))],
+    ['re-check: a verdict for every earlier pain, with its image, passes', check(reHead + reTable, dRe).length === 0],
+    ['re-check: a pain still on "Decide" fails', check(reHead + reTable, dReOpen).some(e => e.includes('P02 has no verdict yet'))],
+    ['re-check: an earlier pain with no row fails', check(reHead + reTable.replace(/\| P02 .*\n/, ''), dRe).some(e => e.includes('P02 from the earlier audit has no row'))],
     ['settings changed count as actions', (() => { const x = dirWith({}); mkdirSync(join(x, 'explore')); writeFileSync(join(x, 'explore/explore.json'), JSON.stringify({ leads: [], use: { switches_flipped: 1, option_picks: 0, settings_changed: 4 } })); return check(listed.replace('yes (3 actions)', 'yes (5 actions)'), x).length === 0 && check(listed, x).some(e => e.includes('the scripts recorded 5')); })()],
   );
   const covFailed = cov.filter(([, pass]) => !pass).map(([name]) => name);

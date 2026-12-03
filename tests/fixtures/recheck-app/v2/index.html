@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Weekly plan</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: Arial, sans-serif; margin: 0; background: #f6f6f3; color: #1c1c1c; }
+main { max-width: 960px; margin: 0 auto; padding: 24px; }
+h1 { margin: 0 0 12px; font-size: 26px; }
+.status { margin: 0 0 16px; }
+.pill { display: inline-block; font-size: 12px; line-height: 20px; background: #e3ebfa; color: #1c3a7a; border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
+.bar { display: flex; gap: 8px; margin-bottom: 16px; }
+.icon-btn { width: 40px; height: 40px; border: 1px solid #777; border-radius: 8px; background: #fff; color: #d6d6d6; display: inline-flex; align-items: center; justify-content: center; }
+.icon-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.card { background: #fff; border: 1px solid #c9c9c2; border-radius: 12px; padding: 16px; }
+.card h2 { margin: 0 0 6px; font-size: 17px; }
+.card p { margin: 0; font-size: 14px; color: #4a4a45; }
+</style></head>
+<body>
+<main>
+  <h1>Plan for the spring launch this week</h1>
+  <p class="status"><span class="pill">Waiting on two more answers before Friday</span></p>
+  <div class="bar">
+    <button type="button" class="icon-btn" aria-label="Sort tasks"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h5"/></svg></button>
+    <button type="button" class="icon-btn" aria-label="Filter tasks"><svg viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg></button>
+    <button type="button" class="icon-btn" aria-label="Show as grid"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><rect x="14" y="14" width="6" height="6"/></svg></button>
+  </div>
+  <div class="grid">
+    <div class="card"><h2>Design</h2><p>12 tasks, 3 still open</p></div>
+    <div class="card"><h2>Writing</h2><p>8 tasks, 2 still open</p></div>
+    <div class="card"><h2>Budget</h2><p>31 tasks, 9 still open</p></div>
+    <div class="card"><h2>Support</h2><p>5 tasks, 1 still open</p></div>
+    <div class="card"><h2>Research</h2><p>19 tasks, 4 still open</p></div>
+  </div>
+</main>
+</body>
+</html>

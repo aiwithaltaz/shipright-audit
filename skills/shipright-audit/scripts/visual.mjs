@@ -26,6 +26,10 @@
 // (delete, publish, send, generate, save, sign out and the rest of DANGER in browser.mjs).
 // Waits for each page to settle first, and groups the same problem on several pages or widths into one
 // lead. A lead that shows at one width only says so ("at 390 wide only").
+// Since 0.10 the page checks also report lists with statuses (status-order, no-status-filter), set-once
+// settings on work screens (setting-on-work-screen), labels floating mid-box (label-placement) and risky
+// checkboxes ticked by default (risky-default). Each finding keeps where its crop sits on the page
+// ("box"), so recheck.mjs can crop the same place in a later audit.
 // Writes visual.json, visual.md and V##-*.png crops to --out (the skill passes <audit>/visual).
 // Findings are leads for the reviewer to confirm, not verdicts. Exit 0 ran, 2 usage or missing Playwright,
 // 3 the app signed us out.
@@ -123,7 +127,7 @@ try {
         const id = `V${String(++n).padStart(2, '0')}`;
         const shot = `${id}-${routeId}-${f.kind}${suffix}.png`;
         await shootFinding(page, f, join(outDir, shot));
-        findings.push({ id, page: url, width, kind: f.kind, what: f.what, group: f.group, detail: f.detail, shot: existsSync(join(outDir, shot)) ? shot : null });
+        findings.push({ id, page: url, width, kind: f.kind, what: f.what, group: f.group, detail: f.detail, shot: existsSync(join(outDir, shot)) ? shot : null, box: f.box || null });
       }
       // Sticky and fixed layers: scroll the content under each one and see whether it shows through.
       let ln = n;

@@ -711,11 +711,14 @@ export async function shootFinding(page, f, file) {
     if (size) {
       const x = Math.max(0, Math.min(f.crop.x, size.w - 2)), y = Math.max(0, Math.min(f.crop.y, size.h - 2));
       const clip = { x, y, width: Math.max(2, Math.min(f.crop.width, size.w - x)), height: Math.max(2, Math.min(f.crop.height, size.h - y)) };
-      if (await page.screenshot({ path: file, fullPage: true, clip }).then(() => true).catch(() => false)) return true;
+      if (await page.screenshot({ path: file, fullPage: true, clip }).then(() => true).catch(() => false)) { f.box = { x: Math.round(clip.x), y: Math.round(clip.y), width: Math.round(clip.width), height: Math.round(clip.height) }; return true; }
     }
   }
   if (!f.mark) return false;
-  return page.locator(`[data-srv="${f.mark}"]`).first().screenshot({ path: file, timeout: 5000 }).then(() => true).catch(() => false);
+  const loc = page.locator(`[data-srv="${f.mark}"]`).first();
+  // Where the crop sits on the page (page pixels), so a later re-check can crop the same place.
+  f.box = await loc.evaluate(el => { const r = el.getBoundingClientRect(); return { x: Math.round(r.left + scrollX), y: Math.round(r.top + scrollY), width: Math.round(r.width), height: Math.round(r.height) }; }).catch(() => null);
+  return loc.screenshot({ path: file, timeout: 5000 }).then(() => true).catch(() => false);
 }
 
 // One lead per problem: the same check with the same words (numbers aside) on several pages or widths
@@ -732,7 +735,7 @@ export function mergeLeads(findings, widths, local = u => u) {
       if (f.shot) have.shots.push(f.shot);
       continue;
     }
-    leads.push({ key, id: f.id, kind: f.kind, what: f.what, detail: f.detail, pages: [where], widths: f.width ? [f.width] : [], shots: f.shot ? [f.shot] : [], shot: f.shot || null });
+    leads.push({ key, id: f.id, kind: f.kind, what: f.what, detail: f.detail, pages: [where], widths: f.width ? [f.width] : [], shots: f.shot ? [f.shot] : [], shot: f.shot || null, ...(f.box ? { box: f.box, box_width: f.width } : {}) });
   }
   for (const l of leads) {
     l.widths.sort((a, b) => b - a);

@@ -363,6 +363,8 @@ if (hasPw) {
   await run10(ok, { hasPw });
   const { phoneTests } = await import('./v10-phone.mjs');
   await phoneTests(ok, { hasPw });
+  const { recheckTests } = await import('./v10-recheck.mjs');
+  await recheckTests(ok, { hasPw });
 }
 
 // 12. The gate runs from the command line with a relative path (the Windows bug in 0.3 skipped it silently)

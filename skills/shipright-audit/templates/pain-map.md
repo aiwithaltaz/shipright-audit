@@ -2,6 +2,7 @@
 
 Audited: <date> · Screens in scope: <n> · Tasks walked: <n> · Controls opened: <n of m> · Reviewers: <n> · Method: <crawl / by hand / screenshots> · Widths seen: <390, 1280, or the width you actually saw> · Data: <realistic / sparse / empty>
 Phone coverage: <x of y> in-scope screens · Used as a user: <yes (n actions) / yes with limits: "owner's words" (n actions) / no / not answered (unattended)> · Competitor research: <live, checked <date> / from knowledge, no web tool>
+<only in a re-check: Re-check of: <the earlier audit folder> · <N> of <M> fixed, <K> new>
 Scope: <the core tasks audited>
 Out of scope: <what was not audited>
 Context used: <users, business goal, analytics, owner rules read (owner-rules.md), files skipped for fairness: or "none given">
@@ -79,6 +80,13 @@ At least 10 rows. Kind is "Where it sits" or "How it works" (at least 3). Source
 
 | Area | Kind | What the leaders do | This app | Source | Verdict |
 |---|---|---|---|---|---|
+
+## Re-check
+
+Only in a re-check (`recheck.md` is in this folder). Copy its table: one row per pain of the earlier audit. Verdict: Fixed, Partly fixed or Still there. What the normal audit found on top goes in Pains as usual, and is listed in `recheck.md` under New.
+
+| Pain | Verdict | Before | After |
+|---|---|---|---|
 
 ## Script leads
 

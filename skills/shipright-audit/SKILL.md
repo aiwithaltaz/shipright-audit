@@ -308,6 +308,7 @@ Mark each pain Now, Next or Later. Now is what fits one release. Group the Now p
 - [ ] First impression has a score and a reason for T1 to T9, and a verdict.
 - [ ] When the crawl saw features that depend on the device: Not verified has the part "Test on a real phone" and names each one, with the quality setting the app offers.
 - [ ] Every sign-in page on another site that a script did not follow is named in Not verified by its host.
+- [ ] In a re-check: the header says "Re-check of:", the Re-check table has a row for every earlier pain, each has a verdict (Fixed, Partly fixed or Still there) and its before and after image.
 - [ ] When `owner-rules.md` exists: the pain map has Owner decisions respected (rows, or "None" and why), every owner quote stands word for word in `owner-rules.md`, and files skipped for fairness are named in "Context used".
 - [ ] No pain rests on a screenshot the crawl saved mid-load, unless loading is the pain.
 - [ ] No duplicate pains, and one problem per row.
@@ -319,6 +320,17 @@ Mark each pain Now, Next or Later. Now is what fits one release. Group the Now p
 
 **The header.** Under the title, the pain map states: the date, screens in scope, tasks walked, `Controls opened: N of M`, reviewers, method, widths seen and data, then `Phone coverage: X of Y in-scope screens`, `Used as a user:` with one of `yes (N actions)`, `yes with limits: "<owner's words>" (N actions)`, `no` or `not answered (unattended)`, and `Competitor research: live, checked <date>` or `from knowledge, no web tool`, then Scope, Out of scope and Context used (owner rules read, files skipped for fairness).
 
+## Re-check mode
+
+When the owner asks to check what got fixed ("re-check my app", "did my fixes work", or `/shipright-audit:audit <url> --recheck <earlier audit folder>`), run a re-check, not a new audit from zero.
+
+1. **A new folder.** Step 0 as usual: `setup.mjs --site` makes this re-check's own `<audit>`. The earlier audit's folder is never changed, moved or renamed.
+2. **The same screens and widths.** Run the normal scripts in the new folder (crawl, explore, samples, visual, consistency, and the same walks), so every earlier screenshot has its match.
+3. **Compare.** Execute `node <skill>/scripts/recheck.mjs <index.html or url> --audit <audit> --recheck <earlier audit folder>`. Leave `--recheck` out (or write `latest`) and it takes the latest earlier audit of the same site, from `~/shipright-audits` or the current folder. It gives every earlier pain a verdict, **Fixed**, **Partly fixed** or **Still there**, with a before and after pair, and writes `<audit>/recheck.md` (pain, verdict, before, after), `recheck.json` and `<audit>/before-after/`: one side-by-side image per pain, before on the left, after on the right, the pain's one-line summary above, at 1280 and at 390.
+4. **Decide what the script could not.** A row that says **Decide** has no measured lead behind it. Open its before and after pair, judge it yourself, then run the command again with `--verdicts "P04=Fixed,P07=Still there"`. Never call a pain Fixed because nothing looked.
+5. **Anything new gets the normal audit.** Leads the earlier audit did not have are listed under **New** in `recheck.md`. Run Steps 2 to 10 on them as usual: pains, evidence, the gate. The header gets the line `Re-check of: <earlier audit folder> · <N> of <M> fixed, <K> new`, and the pain map gets the **Re-check** table copied from `recheck.md`.
+6. **The reply leads with the count:** "<N> of <M> fixed, <K> new", then the pains still there with their before and after image, then what is new.
+
 ## Output
 
 Copy `templates/pain-map.md` to `<audit>/pain-map.md` and fill every section.
@@ -327,7 +339,7 @@ Copy `templates/pain-map.md` to `<audit>/pain-map.md` and fill every section.
 
 Keep it short. In this order:
 
-1. **Verdict in one line:** how ready the app is, and the one theme to fix first. Then one line: "Gate: passed" or "Gate: failed on <box>".
+1. **Verdict in one line:** how ready the app is, and the one theme to fix first. Then one line: "Gate: passed" or "Gate: failed on <box>". In a re-check the first line is "<N> of <M> fixed, <K> new".
 2. **First impression:** the 2 or 3 sentence taste verdict and the lowest-scoring T areas.
 3. **Keeps:** the top 3, one line each.
 4. **Top pains:** up to 5 Blockers and Majors, each with its screenshot.
@@ -361,5 +373,6 @@ Keep it short. In this order:
 - Report a floating label as a missing label, or a rail that opens on hover as missing tooltips.
 - Call a requirement hidden before you checked that it is required.
 - Open a sign-in, consent or permission page on another site, or press Continue, Next, Save, Confirm, Create or Apply in a live app to see what it does.
+- Write an audit folder inside ShipRight's own source, or change an earlier audit's folder in a re-check.
 - Call a new kind of control a Keep when the screen does not say how to use it.
 - Pad the list to look thorough.

@@ -78,6 +78,9 @@ export async function run10(ok, { hasPw, only = [] } = {}) {
       aiScreen !== good && none.some(e => /Missing section "## AI choices"/.test(e)) && one.length === 1 && /"Draft reply", but it has no row/.test(one[0]) && both.length === 0, [...none, ...one, ...both].join(' | ').slice(0, 240));
     ok('AI control: a "No" must name its pain', check(aiScreen + table.replace(/No: P01/g, 'No')).some(e => /lens "AI control"/.test(e)));
 
+    // Steps 8, 9 and 11 at the gate (the scripts are tested below and in their own files).
+    ok('the template has "Test on a real phone" under Not verified, the Re-check table and the not-followed line',
+      /## Not verified[\s\S]*### Test on a real phone/.test(tpl) && /## Re-check\n/.test(tpl) && /leads to <host> sign-in, not followed/.test(tpl) && /Re-check of:/.test(tpl));
   }
 
   // Step 4. Lists with statuses.
