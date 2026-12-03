@@ -150,6 +150,14 @@ A work screen (a dashboard, a list, an inbox) is for today's work. A control you
 - Pain example: "The dashboard gives its top card to connection facts (account ID, token type, connected on) that never change. Lens: IA: IA3."
 - Cause: layout. Severity: 2.
 
+## V19. A label sits at the top of its box
+
+- A step number, a status or a label that belongs to a box starts where the content starts: top-left, on the first line. When the box is tall and the label is centered in its height, the label floats away from the heading it names.
+- The script (`label-placement`) looks at repeated sections where the content starts at the top and is at least twice as tall as the label. It reports one grouped lead when 2 or more labels sit centered in their box: "3 step numbers float in the middle of their boxes".
+- Fine: a label centered in a row about as tall as itself, and an icon centered in a short list row.
+- Pain example: "The step numbers 1, 2 and 3 sit halfway down their 260px boxes, far from the step titles at the top."
+- Cause: layout. Severity: 1 or 2.
+
 ## Judging visual leads from visual.mjs
 
 - **Decide every lead.** Each one gets a row in Script leads: the pain it became, or "Rejected:" and what you saw. A lead dropped silently is how an audit misses what the owner spots in a second.

@@ -48,6 +48,8 @@
 //   setting-on-work-screen  on a screen that is not Settings: a switch for an ongoing behavior ("Draft
 //                        when I post", "Auto-publish"), or a card that only shows connection or account
 //                        facts. A judgment lead (lens IA3): set once? Consider Settings.
+//   label-placement      step numbers, titles or badges centered in sections much taller than
+//                        themselves, while the content starts at the top
 // One more check lives in a second function at the end of this file, SHIPRIGHT_LAYERS (V16):
 //   see-through-layer    a sticky or fixed layer (top bar, chip, message box, bottom bar) with no solid
 //                        background, while page content sits under it. It looks at the page as it is
@@ -995,6 +997,62 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
         add({ kind: 'setting-on-work-screen', group: 'setting-on-work-screen|card', what: `${cards.length === 1 ? `A card on a work screen only shows connection or account facts: "${c.name}"` : `${cards.length} cards on a work screen only show connection or account facts: ${cards.slice(0, 4).map(x => `"${x.name}"`).join(', ')}`}. Set once? Consider Settings, or a slim banner when it's on. (Lens: IA3)`,
           detail: { how: 'card', lens: 'IA3', count: cards.length, cards: cards.slice(0, 8).map(x => x.name) } }, c.el);
       }
+    }
+  }
+
+  // ---- Label placement (new in 0.10, V19) ------------------------------------------------------------
+  // Inside repeated form sections or cards: a step number, section title or badge whose box sits
+  // vertically centered in a section much taller than itself (over 3 times its height, its top more
+  // than 24px below the section's top), while the section's content starts at the top. The label
+  // floats in the middle, away from the first line it belongs to.
+  if (!opts.within) {
+    const LABEL = 'h2, h3, h4, h5, h6, legend, [class*=step i], [class*=number i], [class*=badge i], [class*=index i], [class*=title i], [class*=label i]';
+    const STEP = /^(step\s*)?\d{1,2}[.):]?$/i;
+    const sets = [];
+    for (const parent of document.querySelectorAll('body *')) {
+      if (parent.closest('nav, header, footer, table, [role=menu], [role=tablist]')) continue;
+      const bySig = {};
+      for (const k of parent.children) { if (!vis(k)) continue; const r = k.getBoundingClientRect(); if (r.width >= 200 && r.height >= 72) (bySig[sig(k)] ??= []).push(k); }
+      for (const list of Object.values(bySig)) if (list.length >= 2) sets.push(list);
+    }
+    const floating = [];
+    for (const set of sets) {
+      const hits = [];
+      for (const sec of set) {
+        if (!inScope(sec) || !shown(sec)) continue;
+        const S = sec.getBoundingClientRect();
+        const cands = [...sec.querySelectorAll('*')].filter(el => {
+          if (!vis(el) || el.closest('button, [role=button], a, input, select, textarea') || el.querySelector('input, select, textarea, button')) return false;
+          const t = text(el);
+          if (!t || t.length > 40 || [...el.children].some(c => text(c) === t)) return false;
+          return STEP.test(t) || isPill(el) || el.matches(LABEL);
+        });
+        for (const lab of cands) {
+          const L = lab.getBoundingClientRect();
+          if (L.height < 8 || S.height <= L.height * 3 || L.top - S.top <= 24) continue;
+          if (Math.abs((L.top + L.bottom) / 2 - (S.top + S.bottom) / 2) > Math.max(8, S.height * 0.12)) continue;
+          // The rest of the section: where its first piece of content starts, and how tall it runs.
+          let top = Infinity, bottom = -Infinity, left = Infinity, right = -Infinity;
+          for (const el of sec.querySelectorAll('*')) {
+            if (el === lab || lab.contains(el) || el.contains(lab) || !vis(el)) continue;
+            if (!(ownText(el).length > 1 || el.matches('input:not([type=hidden]), select, textarea, button, img, video'))) continue;
+            const r = el.getBoundingClientRect();
+            top = Math.min(top, r.top); bottom = Math.max(bottom, r.bottom); left = Math.min(left, r.left); right = Math.max(right, r.right);
+          }
+          if (top === Infinity) continue;
+          const beside = L.right <= left + 4 || L.left >= right - 4;
+          if (!beside || top - S.top > 40 || (L.top - S.top) - (top - S.top) < 16 || bottom - top < L.height * 2) continue;
+          hits.push({ lab, sec, name: text(lab), off: Math.round(L.top - top), sectionHeight: Math.round(S.height), step: STEP.test(text(lab)) });
+          break;
+        }
+      }
+      if (hits.length >= 2) floating.push(...hits);
+    }
+    if (floating.length) {
+      const f = floating[0];
+      const word = floating.every(x => x.step) ? 'step number' : 'label';
+      add({ kind: 'label-placement', group: 'label-placement', what: `${floating.length} ${word}s float in the middle of their boxes (${floating.slice(0, 5).map(x => `"${x.name}"`).join(', ')}): each sits centered in a section about ${f.sectionHeight}px tall, ${f.off}px below where the content starts. Line each one up with the first line of its section`,
+        detail: { count: floating.length, labels: floating.slice(0, 8).map(x => ({ label: x.name, below_content_start_px: x.off, section_height: x.sectionHeight })) }, crop: pageBox([f.sec.getBoundingClientRect()], 8) }, f.sec);
     }
   }
 

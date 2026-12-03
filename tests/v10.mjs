@@ -79,6 +79,14 @@ export async function run10(ok, { hasPw, only = [] } = {}) {
     ok('set-once settings: the same switch and card inside a Settings page give none', !of(settings, 'setting-on-work-screen').length, say(settings.json.leads));
   }
 
+  // Step 6. Label placement.
+  if (want('labels') && hasPw) {
+    const mid = visual('tests/fixtures/steps-app/index.html'), top = visual('tests/fixtures/steps-app/top.html');
+    const leads = of(mid, 'label-placement');
+    ok('label placement: 3 step numbers centered in tall boxes give 1 grouped lead', leads.length === 1 && /3 step numbers/.test(leads[0].what) && leads[0].widths.includes(1280), say(leads));
+    ok('label placement: the numbers at the top-left give none', !of(top, 'label-placement').length, say(top.json.leads));
+  }
+
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
