@@ -39,6 +39,12 @@
 //                        more with the surface needs no visible border.
 //   tight-padding        one card, notice or row whose inner padding is under 60% of what the others
 //                        like it use, or under 8px while they use 12px or more
+// Five checks added in 0.10 (V17 to V20 in references/visual-craft.md):
+//   status-order         in a list of items with status words, items that need action (Failed, Needs
+//                        attention) or are live (Active, On) sit below items that are neither (Paused,
+//                        Archived, Draft), and nothing on the page sorts the list
+//   no-status-filter     a list of 6 or more items in 2 or more statuses, with no tab, chip, dropdown
+//                        or sort that uses those status words
 // One more check lives in a second function at the end of this file, SHIPRIGHT_LAYERS (V16):
 //   see-through-layer    a sticky or fixed layer (top bar, chip, message box, bottom bar) with no solid
 //                        background, while page content sits under it. It looks at the page as it is
@@ -839,6 +845,80 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
       const both = t.normal ? pageBox([r, t.normal.el.getBoundingClientRect()], 12) : null;
       add({ kind: 'tight-padding', group: 'tight-padding', what: `One ${word} has much tighter padding than the others like it: ${t.pad}px, where the ${t.others} others use ${t.med}px${describe(t.el).includes('"') ? ` (${describe(t.el).slice(0, 70)})` : ''}${tight.length > 1 ? ` (and ${tight.length - 1} more like it)` : ''}`,
         detail: { count: tight.length, items: tight.slice(0, 5).map(x => ({ what: describe(x.el).slice(0, 80), padding_px: x.pad, others_px: x.med, others: x.others })) }, crop: both && both.height <= 1000 ? both : pageBox([r], 12) }, t.el);
+    }
+  }
+
+  // ---- Lists with statuses: order and filters (new in 0.10, V17) -----------------------------------
+  // A list or grid of repeated items that each carry one status word (Active, On, Paused, Draft, Failed,
+  // Needs attention, Scheduled, Published, Archived).
+  //   status-order      items that need action (Failed, Needs attention) or are live (Active, On) sit
+  //                     below items that are neither (Paused, Archived, Draft), and nothing sorts the list
+  //   no-status-filter  2 or more statuses and 6 or more items, but no tab, chip, dropdown or sort that
+  //                     uses those status words
+  // Skipped: a list the user can sort (a sort control, or column headers that sort), rows of switches
+  // (a settings list), and lists inside navigation, menus and dialogs.
+  if (!opts.within) {
+    const NEED = /^(failed|failing|error|errored|needs attention|needs action|action needed|action required|needs review|overdue|blocked)$/i;
+    const LIVE = /^(active|on|live|running|enabled)$/i;
+    const REST = /^(paused|archived|drafts?|off|inactive|disabled|stopped|expired)$/i;
+    const OTHER = /^(scheduled|published|posted)$/i;
+    const isStatus = t => NEED.test(t) || LIVE.test(t) || REST.test(t) || OTHER.test(t);
+    const rank = t => NEED.test(t) ? 'need' : LIVE.test(t) ? 'live' : REST.test(t) ? 'rest' : 'other';
+    const clean = t => t.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '').replace(/\s+/g, ' ').trim();
+    const AWAY = 'nav, header, footer, [role=navigation], [role=tablist], [role=menu], [role=listbox], [role=dialog], dialog, select, [role=tab], [role=option], [role=radio], label, th, [role=columnheader]';
+    const byList = new Map();
+    for (const el of document.querySelectorAll('body *')) {
+      if (el.children.length > 1) continue;
+      const t = clean(text(el));
+      if (!t || t.length > 20 || !isStatus(t)) continue;
+      // The innermost element that holds the word: a wrapper around it would count the item twice.
+      if ([...el.children].some(c => clean(text(c)) === t)) continue;
+      if (el.closest(AWAY) || el.matches('button, [role=button], a, input, option') || !inScope(el) || !shown(el)) continue;
+      const ctl = el.closest('button, [role=button], [role=switch]');
+      if (ctl && clean(text(ctl)) === t) continue; // a button named "Paused" is a control, not a label
+      let item = null;
+      for (let x = el.parentElement; x && x !== document.body; x = x.parentElement) {
+        if (x.parentElement && [...x.parentElement.children].filter(k => k.tagName === x.tagName && vis(k)).length >= 3) { item = x; break; }
+      }
+      if (!item || item.closest(AWAY)) continue;
+      const list = byList.get(item.parentElement) || new Map();
+      byList.set(item.parentElement, list);
+      const have = list.get(item) || new Set();
+      have.add(t.toLowerCase());
+      list.set(item, have);
+    }
+    const nameOf = el => (el.getAttribute('aria-label') || text(el) || el.getAttribute('title') || el.getAttribute('placeholder') || el.getAttribute('name') || '').replace(/\s+/g, ' ').trim();
+    const SORT = /\bsort(ed|ing)?\b|\border(ed)? by\b|\bnewest\b|\boldest\b|\bmost recent\b|\ba ?(-|to) ?z\b|\bdate (added|created|modified)\b/i;
+    const controls = [...document.querySelectorAll('select, button, [role=button], [role=combobox], [role=tab], [role=radio], [role=option], [role=menuitemradio], [role=menuitem], a, label, [class*=chip i], [class*=filter i], [class*=segment i]')];
+    for (const [parent, perItem] of byList) {
+      if (!shown(parent)) continue;
+      const all = [...parent.children].filter(vis);
+      const items = all.filter(i => perItem.has(i) && perItem.get(i).size === 1).map(i => ({ el: i, status: [...perItem.get(i)][0] }));
+      if (items.length < 3 || items.length < all.length * 0.5) continue;
+      const statuses = [...new Set(items.map(i => i.status))];
+      if (statuses.length < 2) continue;
+      // A row of switches is a settings list: On and Off there are states of a setting, not of an item.
+      if (items.filter(i => i.el.querySelector('[role=switch], input[type=checkbox]')).length >= items.length * 0.8) continue;
+      const outside = controls.filter(c => !parent.contains(c) && (c.tagName === 'SELECT' || vis(c)) && !c.closest('footer, [role=dialog], dialog'));
+      const optionsOf = c => c.tagName === 'SELECT' ? [...c.options].map(o => o.textContent.trim()) : [];
+      const sortable = outside.some(c => SORT.test(nameOf(c).slice(0, 60)) || optionsOf(c).some(o => SORT.test(o))) || !!(parent.closest('table, [role=table], [role=grid]') || parent).querySelector('th[aria-sort], [role=columnheader][aria-sort], th button, th a, th[onclick], th[tabindex]');
+      if (sortable) continue;
+      const cap = st => st.charAt(0).toUpperCase() + st.slice(1);
+      // Order: something at rest sits above something live or in need of action.
+      const firstRest = items.findIndex(i => rank(i.status) === 'rest');
+      const below = firstRest < 0 ? [] : items.slice(firstRest + 1).filter(i => rank(i.status) === 'need' || rank(i.status) === 'live');
+      if (below.length) {
+        const up = [...new Set(items.slice(0, items.indexOf(below[below.length - 1])).filter(i => rank(i.status) === 'rest').map(i => cap(i.status)))], down = [...new Set(below.map(i => cap(i.status)))];
+        add({ kind: 'status-order', group: 'status-order', what: `${up.join(' and ')} items sit above ${down.join(' and ')} ones in a list of ${items.length} (the order is ${items.map(i => cap(i.status)).slice(0, 8).join(', ')}${items.length > 8 ? ', ...' : ''}), and nothing on the page sorts it. Put what is live or needs action first`,
+          detail: { items: items.length, order: items.map(i => cap(i.status)).slice(0, 20), above: up, below: down } }, parent);
+      }
+      // Filters: with 6 or more items in 2 or more statuses, something should show one status at a time.
+      if (items.length >= 6) {
+        const words = new RegExp(`^(all |only |show )?(${statuses.map(st => st.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})( only| items)?$|\\bstatus(es)?\\b`, 'i');
+        const offered = outside.some(c => words.test(nameOf(c).replace(/[\s(]*\d+\)?$/, '').slice(0, 40)) || optionsOf(c).some(o => words.test(o.replace(/[\s(]*\d+\)?$/, ''))));
+        if (!offered) add({ kind: 'no-status-filter', group: 'no-status-filter', what: `A list holds ${items.length} items in ${statuses.length} statuses (${statuses.map(cap).join(', ')}), but no tab, chip, dropdown or sort uses those words. Add a filter like All / ${statuses.map(cap).slice(0, 3).join(' / ')}`,
+          detail: { items: items.length, statuses: statuses.map(cap) } }, parent);
+      }
     }
   }
 

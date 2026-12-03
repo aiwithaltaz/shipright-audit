@@ -130,6 +130,16 @@ A top bar, a row of chips, a message box or a bottom bar that stays put while th
 - Pain example: "Messages scroll under the message box and print over the placeholder and the footnote: the box has no background."
 - Cause: layout. Severity: 2, or 3 when it covers the place where the user types.
 
+## V17. Lists with statuses put work first, and can be filtered
+
+A list whose items carry a status (Active, Paused, Draft, Failed, Needs attention) is a to-do list. People come for the items that need them.
+- Order: items that need action first, then active ones, then paused, archived or draft ones. A list that opens on 3 paused items hides the live ones.
+- Filter: when a list holds 6 or more items in 2 or more statuses, it needs a status filter or tabs (All, Active, Paused).
+- The script reports `status-order` (a paused, archived or draft item sits above one that needs action or is active) and `no-status-filter` (no tab, chip, dropdown or sort option on the screen uses the status words). It skips a list with a visible sort control (Sort by, Newest, Name, a sortable column): there the user chose the order.
+- Reject it when the order is by date on purpose and the screen says so.
+- Pain example: "The rules list opens on 3 paused rules, with the 3 active ones below, and has no way to show only active rules."
+- Cause: layout or missing feature. Severity: 2, or 3 on the app's main list.
+
 ## Judging visual leads from visual.mjs
 
 - **Decide every lead.** Each one gets a row in Script leads: the pain it became, or "Rejected:" and what you saw. A lead dropped silently is how an audit misses what the owner spots in a second.

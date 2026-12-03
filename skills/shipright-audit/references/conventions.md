@@ -75,6 +75,10 @@ Use these to start the leaders' list, then check them against the real leaders. 
 - Memory and personalization live in Settings, with a clear signal when the app wants to remember something.
 - Voice input turns speech into text you can see before it is sent.
 
+**Any list of items with a status**
+- Items that need action come first, then active ones, then paused, archived or draft ones.
+- 6 or more items in 2 or more statuses: a status filter or tabs (All, Active, Paused), V17 in `references/visual-craft.md`.
+
 **AI that edits or drafts for the user**
 - Every AI choice can be undone or changed one at a time, at the level the user works at (a word, a field, a clip).
 - The user can add a choice of their own next to the AI's.

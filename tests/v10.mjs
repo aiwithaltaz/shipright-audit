@@ -61,6 +61,15 @@ export async function run10(ok, { hasPw, only = [] } = {}) {
 
   }
 
+  // Step 4. Lists with statuses.
+  if (want('status') && hasPw) {
+    const bad = visual('tests/fixtures/status-app/index.html'), fine = visual('tests/fixtures/status-app/sorted.html');
+    const order = of(bad, 'status-order'), filter = of(bad, 'no-status-filter');
+    ok('status lists: Paused first and no filter gives 1 status-order and 1 no-status-filter lead, at both widths',
+      order.length === 1 && filter.length === 1 && order[0].widths.join() === '1280,390' && /Paused/.test(order[0].what) && /Active/.test(order[0].what) && !!order[0].shot && existsSync(join(bad.o, order[0].shot)), say([...order, ...filter]));
+    ok('status lists: Active first with All, Active and Paused tabs gives none', !of(fine, 'status-order').length && !of(fine, 'no-status-filter').length, say(fine.json.leads));
+  }
+
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
