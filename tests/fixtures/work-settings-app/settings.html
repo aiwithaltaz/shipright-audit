@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;color:#1c1f23;background:#f6f7f9;font-size:15px;line-height:1.45}
+main{max-width:920px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:24px;margin:0 0 16px}
+h2{font-size:17px;margin:0 0 8px}
+p{margin:0 0 8px}
+.card{background:#fff;border:1px solid #d9dde3;border-radius:10px;padding:16px}
+.btn{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid #1f5fd1;background:#1f5fd1;color:#fff;cursor:pointer}
+.btn.plain{background:#fff;color:#1c1f23;border-color:#8b929c}
+input[type=text],select,textarea{font:inherit;padding:8px 10px;border:1px solid #767c86;border-radius:8px;background:#fff;width:100%}
+label{display:block}
+.grid{display:grid;grid-template-columns:2fr 1fr;gap:16px;align-items:start}
+.toggle{display:flex;align-items:center;gap:10px;margin:0 0 16px}
+.stat{font-size:28px;font-weight:700}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px}dt{color:#4a5059}dd{margin:0}
+.post{padding:10px 0;border-top:1px solid #e3e6ea}
+@media (max-width:600px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1>Settings</h1>
+<label class="toggle"><input type="checkbox" role="switch" checked> Auto-draft new posts</label>
+<div class="grid">
+<div class="card"><h2>Connection</h2><dl><dt>Connected on</dt><dd>March 3</dd><dt>Account ID</dt><dd>48201177</dd><dt>Type</dt><dd>Business</dd><dt>Token</dt><dd>Valid</dd></dl></div>
+</div>
+</main>
+
+</body>
+</html>

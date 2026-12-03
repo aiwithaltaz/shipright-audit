@@ -140,6 +140,16 @@ A list whose items carry a status (Active, Paused, Draft, Failed, Needs attentio
 - Pain example: "The rules list opens on 3 paused rules, with the 3 active ones below, and has no way to show only active rules."
 - Cause: layout or missing feature. Severity: 2, or 3 on the app's main list.
 
+## V18. Set-once settings do not live on work screens
+
+A work screen (a dashboard, a list, an inbox) is for today's work. A control you set once and forget takes room there every day (IA3 in `references/conventions.md`).
+- A switch for an ongoing behavior ("Auto-draft new posts", "Email me a weekly summary") belongs in Settings. If people must know it is on, show a slim banner while it is on.
+- A card of facts that never change (a connected account, a page ID, when a token expires) belongs in Settings too. Show a notice on the work screen only when it needs attention.
+- The script reports `setting-on-work-screen` with the note "Set once? Consider Settings, or a slim banner when it's on." It looks at screens that are not Settings, Account, Profile, Integrations or onboarding, and skips a switch inside a form, a menu, a dialog or a row of like switches.
+- Reject it when the switch changes what the screen shows right now (a view toggle, "Show archived").
+- Pain example: "The dashboard gives its top card to connection facts (account ID, token type, connected on) that never change. Lens: IA: IA3."
+- Cause: layout. Severity: 2.
+
 ## Judging visual leads from visual.mjs
 
 - **Decide every lead.** Each one gets a row in Script leads: the pain it became, or "Rejected:" and what you saw. A lead dropped silently is how an audit misses what the owner spots in a second.

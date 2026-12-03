@@ -45,6 +45,9 @@
 //                        Archived, Draft), and nothing on the page sorts the list
 //   no-status-filter     a list of 6 or more items in 2 or more statuses, with no tab, chip, dropdown
 //                        or sort that uses those status words
+//   setting-on-work-screen  on a screen that is not Settings: a switch for an ongoing behavior ("Draft
+//                        when I post", "Auto-publish"), or a card that only shows connection or account
+//                        facts. A judgment lead (lens IA3): set once? Consider Settings.
 // One more check lives in a second function at the end of this file, SHIPRIGHT_LAYERS (V16):
 //   see-through-layer    a sticky or fixed layer (top bar, chip, message box, bottom bar) with no solid
 //                        background, while page content sits under it. It looks at the page as it is
@@ -918,6 +921,79 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
         const offered = outside.some(c => words.test(nameOf(c).replace(/[\s(]*\d+\)?$/, '').slice(0, 40)) || optionsOf(c).some(o => words.test(o.replace(/[\s(]*\d+\)?$/, ''))));
         if (!offered) add({ kind: 'no-status-filter', group: 'no-status-filter', what: `A list holds ${items.length} items in ${statuses.length} statuses (${statuses.map(cap).join(', ')}), but no tab, chip, dropdown or sort uses those words. Add a filter like All / ${statuses.map(cap).slice(0, 3).join(' / ')}`,
           detail: { items: items.length, statuses: statuses.map(cap) } }, parent);
+      }
+    }
+  }
+
+  // ---- Set-once settings on work screens (new in 0.10, V18, lens IA3) --------------------------------
+  // On a screen that is not Settings (by its URL, title or main heading):
+  //   - a switch or checkbox outside a form, menu, dialog or list item whose label describes an
+  //     ongoing behavior ("Draft when I post", "Auto-publish", "Send me emails")
+  //   - a card that only shows connection or account facts (connected on, account ID, token, type)
+  // A judgment lead: "Set once? Consider Settings, or a slim banner when it's on."
+  if (!opts.within) {
+    const PLACE = /settings?|preferences|account|profile|config|integrations?|connections?|billing|notifications?|admin|onboarding|setup|welcome|sign-?(in|up)|log-?in|register/i;
+    const h1 = document.querySelector('h1');
+    const where = `${location.pathname.replace(/\/index\.html?$/i, '/')} ${location.hash} ${document.title} ${h1 && shown(h1) ? text(h1) : ''}`;
+    if (!PLACE.test(where)) {
+      const ONGOING = /\bauto(matic(ally)?)?\b|\bauto-\w+|\bwhen(ever)? (i|you|we|a|an|the|someone|somebody|new|my|your)\b|\bevery (time|day|week|month|new)\b|\beach time\b|\balways\b|\bby default\b|\b(send|e-?mail|notify|remind|alert|text|message) me\b|\bkeep me\b|\bdaily\b|\bweekly\b/i;
+      const OUT = 'form, [role=form], [role=menu], [role=menuitemcheckbox], [role=dialog], dialog, li, tr, [role=row], [role=listitem], [role=option], nav, footer, [class*=cookie i], [class*=consent i]';
+      const PANEL = /settings?|preferences|options/i;
+      const switches = [];
+      for (const el of document.querySelectorAll('[role=switch], input[type=checkbox]')) {
+        const lab = (el.labels && el.labels[0]) || el.closest('label');
+        if (!(shown(el) || (lab && shown(lab))) || el.disabled || !inScope(el) || el.closest(OUT)) continue;
+        const name = (el.getAttribute('aria-label') || (lab && text(lab)) || text(el) || (el.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => text(document.getElementById(id) || { innerText: '' })).join(' ') || text(el.parentElement || el)).replace(/\s+/g, ' ').trim().slice(0, 60);
+        if (!name || !ONGOING.test(name)) continue;
+        // Inside a panel that says it holds settings, the switch is where it belongs.
+        let panel = false;
+        for (let x = el.parentElement; x && x !== document.body && !panel; x = x.parentElement) {
+          const head = x.matches('section, aside, fieldset, details, [class*=panel i], [class*=drawer i], [class*=settings i], [class*=preferences i]') && [...x.querySelectorAll('h1, h2, h3, h4, legend, summary')].find(h => shown(h));
+          panel = PANEL.test(x.getAttribute('aria-label') || '') || (!!head && PANEL.test(text(head).slice(0, 40)) && text(head).split(' ').length <= 4);
+        }
+        if (panel) continue;
+        // One of several like rows, each with its own switch, is a list of items, not a page setting.
+        const row = el.closest('div, section, article');
+        if (row && row.parentElement && [...row.parentElement.children].filter(k => k !== row && sig(k) === sig(row) && k.querySelector('[role=switch], input[type=checkbox]')).length >= 2) continue;
+        switches.push({ el: lab || el, name });
+      }
+      if (switches.length) {
+        const s = switches[0];
+        add({ kind: 'setting-on-work-screen', group: 'setting-on-work-screen|switch', what: `${switches.length === 1 ? `A switch for an ongoing behavior sits on a work screen: "${s.name}"` : `${switches.length} switches for ongoing behaviors sit on a work screen: ${switches.slice(0, 4).map(x => `"${x.name}"`).join(', ')}`}. Set once? Consider Settings, or a slim banner when it's on. (Lens: IA3)`,
+          detail: { how: 'switch', lens: 'IA3', count: switches.length, switches: switches.slice(0, 8).map(x => x.name) }, crop: pageBox([(s.el.closest('div, section, p') || s.el).getBoundingClientRect()], 12) }, s.el);
+      }
+      // A card of connection or account facts.
+      const HEAD = /^(the |your |my )?((\w+ )?connections?|connected accounts?|(\w+ )?account( details| info(rmation)?)?|integrations?|api (key|access|token)s?|linked accounts?)$/i;
+      const FACT = [/\bconnected (on|since|as|to|at)\b|\blinked (on|since|as)\b/i, /\b(account|page|user|profile|workspace|client|app) ?id\b/i, /\b(access |api )?token\b/i, /\b(account |connection )?type\b/i, /\bexpire[sd]?\b/i, /\blast sync(ed)?\b/i, /\bpermissions?\b|\bscopes?\b/i];
+      const cards = [];
+      for (const head of document.querySelectorAll('h1, h2, h3, h4, h5, legend, [class*=title i], [class*=heading i]')) {
+        const ht = text(head);
+        if (!ht || ht.length > 40 || !HEAD.test(ht) || !shown(head) || !inScope(head) || head.closest('nav, header, footer, [role=dialog], dialog, [role=menu], form')) continue;
+        // The card: the nearest boxed ancestor of a card-like size.
+        let card = null;
+        for (let x = head.parentElement; x && x !== document.body; x = x.parentElement) {
+          const r = x.getBoundingClientRect();
+          if (r.width < 160 || r.height < 60) continue;
+          if (r.width * r.height > innerWidth * innerHeight * 0.5) break;
+          const cs = getComputedStyle(x);
+          const sides = ['Top', 'Right', 'Bottom', 'Left'].filter(sd => parseFloat(cs[`border${sd}Width`]) > 0 && cs[`border${sd}Style`] !== 'none' && ((rgba(cs[`border${sd}Color`]) || { a: 0 }).a > 0.05)).length;
+          const own = rgba(cs.backgroundColor), behind = backdrop(x);
+          let filled = false;
+          if (own && own.a >= 0.05 && behind) { const seen = over(own, behind); filled = Math.abs(seen.r - behind.r) + Math.abs(seen.g - behind.g) + Math.abs(seen.b - behind.b) > 12; }
+          if (sides >= 3 || (cs.boxShadow && cs.boxShadow !== 'none') || filled) { card = x; break; }
+        }
+        if (!card || cards.some(c => c.el === card)) continue;
+        if (card.querySelector('input:not([type=hidden]), textarea, select, [contenteditable="true"], table, ul li + li + li + li')) continue; // a place to work, not a card of facts
+        const body = text(card);
+        const facts = FACT.filter(f => f.test(body)).length;
+        const actions = [...card.querySelectorAll('button, [role=button], a[href]')].filter(vis).map(b => text(b) || b.getAttribute('aria-label') || '');
+        if (facts < 2 || body.length > 400 || actions.length > 2 || actions.some(a => !/^(dis|re)?connect\b|^manage\b|^edit\b|^change\b|^switch\b|^refresh\b|^view\b|^details\b|^settings\b|^copy\b|^$/i.test(a.trim()))) continue;
+        cards.push({ el: card, name: ht, facts });
+      }
+      if (cards.length) {
+        const c = cards[0];
+        add({ kind: 'setting-on-work-screen', group: 'setting-on-work-screen|card', what: `${cards.length === 1 ? `A card on a work screen only shows connection or account facts: "${c.name}"` : `${cards.length} cards on a work screen only show connection or account facts: ${cards.slice(0, 4).map(x => `"${x.name}"`).join(', ')}`}. Set once? Consider Settings, or a slim banner when it's on. (Lens: IA3)`,
+          detail: { how: 'card', lens: 'IA3', count: cards.length, cards: cards.slice(0, 8).map(x => x.name) } }, c.el);
       }
     }
   }

@@ -20,7 +20,7 @@ Check every navigation item, panel and setting against these:
 
 - **IA1. Main navigation holds the places most users visit often.** Rare or expert tools go under a "More" item or in Settings.
 - **IA2. Controls sit next to what they change.** A control that changes the next message belongs in the message box; one that changes a list belongs above that list.
-- **IA3. Settings hold what you set once.** Preferences, keys, integrations, connected tools, saved memories and account items live in Settings, not in the main navigation.
+- **IA3. Settings hold what you set once.** Preferences, keys, integrations, connected tools, saved memories and account items live in Settings, not in the main navigation and not on a work screen. A switch for an ongoing behavior ("Auto-draft new posts") or a card of connection facts on a dashboard is an IA3 pain: move it to Settings, and show a slim banner on the work screen only while it is on or when it needs attention (`setting-on-work-screen`, V18 in `references/visual-craft.md`).
 - **IA4. A panel shows what its section is about.** When the user picks a section, the side panel changes to match. A panel that keeps showing the chat list on every section reads as broken.
 - **IA5. One home per thing.** The same feature reached from two unrelated places, with two names, is two features to the user.
 - **IA6. Every icon in a navigation rail has a visible label,** or at least a tooltip and a name for screen readers. Icon-only rails work only for the 3 or 4 symbols everyone knows (home, search, settings, profile).

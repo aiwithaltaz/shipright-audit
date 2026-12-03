@@ -70,6 +70,15 @@ export async function run10(ok, { hasPw, only = [] } = {}) {
     ok('status lists: Active first with All, Active and Paused tabs gives none', !of(fine, 'status-order').length && !of(fine, 'no-status-filter').length, say(fine.json.leads));
   }
 
+  // Step 5. Set-once settings on work screens.
+  if (want('worksettings') && hasPw) {
+    const dash = visual('tests/fixtures/work-settings-app/index.html'), settings = visual('tests/fixtures/work-settings-app/settings.html');
+    const leads = of(dash, 'setting-on-work-screen');
+    ok('set-once settings: a dashboard with an "Auto-draft new posts" switch and a "Connection" facts card gives 2 leads',
+      leads.length === 2 && leads.some(l => /Auto-draft new posts/.test(l.what)) && leads.some(l => /Connection/.test(l.what)) && leads.every(l => /Set once\? Consider Settings, or a slim banner when it's on\./.test(l.what) && /IA3/.test(JSON.stringify(l))), say(leads));
+    ok('set-once settings: the same switch and card inside a Settings page give none', !of(settings, 'setting-on-work-screen').length, say(settings.json.leads));
+  }
+
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
