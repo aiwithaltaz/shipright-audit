@@ -17,6 +17,7 @@
 //   - Screens has an "AI features" column. Every AI feature named there needs a row in "## AI choices"
 //     (feature, what it decides, can the user change it, at what level, can they add their own). A "no"
 //     there cites a pain with the lens "AI control".
+//   - Taste scores never need pains of their own: a low score is handed to the improve step in the reply.
 //   - When screens/crawl.json lists device features (camera, microphone, downloads...), Not verified has
 //     the part "Test on a real phone" and names each one, with any quality setting (1080p 60fps).
 //   - A link a script did not follow because it leads to a sign-in page on another site ("not_followed"
@@ -674,6 +675,7 @@ function selfTest() {
   const newKeep = good.replace('| K2 | Steps | Clear | Book | First step (Category conventions) |', '| K2 | AI cut list | One click cuts or keeps a line | Editor | no convention |');
   const aiScreen = good.replace('screens/home-1280.png, screens/home-390.png | none |', 'screens/home-1280.png, screens/home-390.png | Auto-cut, Draft reply |');
   const aiTable = '\n## AI choices\n| Feature | What it decides | Can the user change it | At what level | Can add their own |\n|---|---|---|---|---|\n| Auto-cut | Which lines of the transcript to cut | Yes | A word or a line | Yes: select any text and cut it |\n| Draft reply | The whole reply text | No: P01 | The whole draft only | No: P01 |\n';
+  const lowTaste = good.replace('| T5 Area | 3 | fine but plain here |', '| T5 Area | 2 | fine but plain here |').replace('| T8 Area | 3 | fine but plain here |', '| T8 Area | 2 | fine but plain here |').replace('| T9 Area | 3 | fine but plain here |', '| T9 Area | 3 | fine but plain here |');
   const dirWith = (files) => { const x = mkdtempSync(join(tmpdir(), 'gate-v10-')); for (const sub of ['screens', 'visual', 'before-after']) mkdirSync(join(x, sub)); for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(x, f), ''); for (const [f, v] of Object.entries(files)) writeFileSync(join(x, f), typeof v === 'string' ? v : JSON.stringify(v)); return x; };
   const dPhone = dirWith({ 'screens/crawl.json': { device_features: [{ feature: 'camera', screens: ['s02'], signals: ['a "Record" button'], quality: ['1080p 60fps', '720p 30fps'], try: 'record 30 seconds' }] } });
   const phoneLine = '- Screen reader behavior\n\n### Test on a real phone\n\n- Camera (Record on s02): record 30 seconds at 1080p 60fps on a real phone, then play it back';
@@ -694,6 +696,7 @@ function selfTest() {
     ['ai: a pain ID that is not in Pains fails', check(aiScreen + aiTable.replace(/P01/g, 'P77')).some(e => e.includes('P77 is not in Pains'))],
     ['ai: Screens with no AI features column fails', check(good.replace('| Screenshot | AI features |', '| Screenshot | Extra |')).some(e => e.includes('add an "AI features" column'))],
     ['ai: every screen "none", no table needed', check(good).filter(e => /AI choices/.test(e)).length === 0],
+    ['taste: 3 or more scores of 3 or less need no pains of their own', check(lowTaste).length === 0 && !/Taste: T/.test(lowTaste.split('## Pains')[1].split('## ')[0])],
     ['phone: device features with no "Test on a real phone" part fail', check(good, dPhone).some(e => e.includes('add the part "Test on a real phone"') && e.includes('camera'))],
     ['phone: the part must name the quality setting the app offers', check(good.replace('- Screen reader behavior', '- Screen reader behavior\n\n### Test on a real phone\n\n- Camera: record a clip on a real phone'), dPhone).some(e => e.includes('offers a quality setting for camera (1080p 60fps, 720p 30fps)'))],
     ['phone: a line that names the feature and the setting passes', check(good.replace('- Screen reader behavior', phoneLine), dPhone).length === 0],

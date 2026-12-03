@@ -222,6 +222,8 @@ Owners often say "it works, but I'm not a fan of the UI", and checklists never c
 
 Fill the **First impression** section of the pain map: a score of 1 to 5 for T1 to T9, one line each, and a 2 or 3 sentence verdict a designer would sign. Turn what you can point to on a screenshot into pains with the lens "Taste: T#". Say in the reply that taste is judgment and the owner decides.
 
+**A basic look is a redesign job, not a list of pains.** When 3 or more taste scores are 3 or lower, do not write pains for taste alone. The reply says: "The look is basic in places (T5, T8, T9). That's a redesign job: ShipRight's improve step will handle it." (with the T areas that scored 3 or lower). The gate does not ask for a pain per low score.
+
 ## Step 6: Name the Keeps
 
 List at least 3 things that work and why: clear patterns, good copy, useful data, fast paths. Keeps are locked unless the owner says otherwise. A review with no Keeps is not trusted.
@@ -305,7 +307,7 @@ Mark each pain Now, Next or Later. Now is what fits one release. Group the Now p
 - [ ] Every pain has a screen, a screenshot that exists, a heuristic or lens, a severity, one cause and a source.
 - [ ] Every script lead (visual V##, explore E##, existing results R##, design-system drift C##, walk results W-...) is decided in Script leads: a pain ID, or Rejected with a reason.
 - [ ] Category conventions has at least 10 rows, each with a Kind, a Source and a verdict. At least 3 rows are "How it works". With a web tool, at least half the rows have a linked Source with the date checked.
-- [ ] First impression has a score and a reason for T1 to T9, and a verdict.
+- [ ] First impression has a score and a reason for T1 to T9, and a verdict. Low taste scores need no pains of their own.
 - [ ] When the crawl saw features that depend on the device: Not verified has the part "Test on a real phone" and names each one, with the quality setting the app offers.
 - [ ] Every sign-in page on another site that a script did not follow is named in Not verified by its host.
 - [ ] In a re-check: the header says "Re-check of:", the Re-check table has a row for every earlier pain, each has a verdict (Fixed, Partly fixed or Still there) and its before and after image.
@@ -340,7 +342,7 @@ Copy `templates/pain-map.md` to `<audit>/pain-map.md` and fill every section.
 Keep it short. In this order:
 
 1. **Verdict in one line:** how ready the app is, and the one theme to fix first. Then one line: "Gate: passed" or "Gate: failed on <box>". In a re-check the first line is "<N> of <M> fixed, <K> new".
-2. **First impression:** the 2 or 3 sentence taste verdict and the lowest-scoring T areas.
+2. **First impression:** the 2 or 3 sentence taste verdict and the lowest-scoring T areas. When 3 or more taste scores are 3 or lower, add this line with those T areas: "The look is basic in places (T5, T8, T9). That's a redesign job: ShipRight's improve step will handle it."
 3. **Keeps:** the top 3, one line each.
 4. **Top pains:** up to 5 Blockers and Majors, each with its screenshot.
 5. **Themes:** 3 to 5, with the pain IDs in each.
@@ -375,4 +377,5 @@ Keep it short. In this order:
 - Open a sign-in, consent or permission page on another site, or press Continue, Next, Save, Confirm, Create or Apply in a live app to see what it does.
 - Write an audit folder inside ShipRight's own source, or change an earlier audit's folder in a re-check.
 - Call a new kind of control a Keep when the screen does not say how to use it.
+- Write pains for a low taste score alone.
 - Pad the list to look thorough.

@@ -78,6 +78,13 @@ export async function run10(ok, { hasPw, only = [] } = {}) {
       aiScreen !== good && none.some(e => /Missing section "## AI choices"/.test(e)) && one.length === 1 && /"Draft reply", but it has no row/.test(one[0]) && both.length === 0, [...none, ...one, ...both].join(' | ').slice(0, 240));
     ok('AI control: a "No" must name its pain', check(aiScreen + table.replace(/No: P01/g, 'No')).some(e => /lens "AI control"/.test(e)));
 
+    // Step 12. The look is handed to "improve".
+    const line = "The look is basic in places (T5, T8, T9). That's a redesign job: ShipRight's improve step will handle it.";
+    const reply = skill.split('## The reply')[1] || '';
+    ok('taste: the reply template has the hand-off line, word for word', reply.includes(line));
+    const low = good.replace(/\| (T[589]) Area \| 3 \|/g, '| $1 Area | 2 |');
+    ok('taste: the gate asks for no pains for 3 taste scores of 2', low !== good && (low.match(/Area \| 2 \|/g) || []).length === 3 && !/Taste: T/.test(low) && check(low).length === 0, check(low).join(' | ').slice(0, 200));
+
     // Steps 8, 9 and 11 at the gate (the scripts are tested below and in their own files).
     ok('the template has "Test on a real phone" under Not verified, the Re-check table and the not-followed line',
       /## Not verified[\s\S]*### Test on a real phone/.test(tpl) && /## Re-check\n/.test(tpl) && /leads to <host> sign-in, not followed/.test(tpl) && /Re-check of:/.test(tpl));
