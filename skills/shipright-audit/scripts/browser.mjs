@@ -154,6 +154,23 @@ export function normUrl(u) {
 // Also words that change data with one click: likes, pins, stars, feedback, regenerate, share.
 export const DANGER = /delete|remove|publish|\bpost\b|post now|send|\bpay|sign ?out|log ?out|archive|connect|generate|schedule|invite|save|submit|approve|purchase|\bbuy\b|upgrade|cancel (plan|subscription)|regenerate|retry|resend|\blike\b|dislike|thumb|feedback|\bvote|\bpin\b|unpin|\bstar\b|favou?rite|follow|subscribe|\bshare\b|duplicate|rename|\bfork\b|branch|record|dismiss|accept|decline/i;
 
+// Buttons that carry work forward (new in 0.10). On a live app a read-only walk clicks links, tabs and
+// openers. A button with one of these names may post to the server, so it is held with the reason
+// "could change data" and runs only in a step the owner said yes to.
+export const CHANGES = /^(continue|next|proceed|submit|save|confirm|create|generate|apply)\b/i;
+// What a click target is, read in the page: a real link, an opener (a menu, a tab, a disclosure), or a
+// button, and whether it submits a form that posts.
+export const CLICK_KIND = el => {
+  const c = el.closest('a[href], button, [role=button], [role=link], [role=tab], [role=menuitem], input[type=submit], input[type=button], summary') || el;
+  const href = c.matches('a[href]') ? (c.getAttribute('href') || '').trim() : null;
+  const link = c.getAttribute('role') !== 'button' && ((href !== null && !/^(#|javascript:|)$/i.test(href)) || c.matches('[role=link]'));
+  const opener = c.matches('summary, [role=tab], [aria-haspopup]:not([aria-haspopup=false]), [aria-expanded]');
+  const button = c.matches('button, [role=button], input[type=submit], input[type=button]') || (href !== null && !link);
+  const form = c.closest('form');
+  const posts = !!form && (c.type === 'submit' || (c.tagName === 'BUTTON' && !c.getAttribute('type'))) && (form.getAttribute('method') || 'get').toLowerCase() === 'post';
+  return { name: (c.innerText || c.value || c.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 60), link, opener, button, posts };
+};
+
 // ---- The owner's limits on "use it like a real user" --------------------------------------------
 // When the owner answers "yes, but ..." the audit writes <audit>/use-limits.json, in the owner's words:
 //   { "answer": "yes with limits", "owner_words": "yes, but don't generate a video",
@@ -308,6 +325,7 @@ async function openProfile(chromium, profile, { viewport, headed, name }) {
 // Load the first page and see whether the app still knows us.
 async function checkSignedIn(context, url) {
   const page = context.pages()[0] || await context.newPage();
+  await guardReady(page);
   const unauthorized = [];
   const onResponse = r => { if (r.status() === 401) unauthorized.push(r.url().replace(/^https?:\/\/[^/]+/, '').split('?')[0].slice(0, 80)); };
   page.on('response', onResponse);
@@ -390,6 +408,7 @@ export async function openContext({ session, profile, viewport = { width: 1280, 
       continue;
     }
     let closed = false;
+    await guardOutside(context, url, name);
     const watch = plan.mode === 'none' ? null : watchRequests(context);
     let signedInAt = -1; // how many 401 answers had been seen when the sign-in check passed (-1: it has not)
     const close = async () => {
@@ -421,7 +440,7 @@ export async function openContext({ session, profile, viewport = { width: 1280, 
     const label = plan.mode === 'profile' ? `the sign-in profile (${LABEL[channel]}, ${plan.headed ? 'window off screen' : 'headless'})`
       : plan.mode === 'session' ? 'the session file (headless)' : 'no sign-in';
     const base = { context, browser, mode: plan.mode, headed: plan.headed, channel, label, close };
-    if (plan.mode === 'none' || !url) return { ...base, page: context.pages()[0] || await context.newPage() };
+    if (plan.mode === 'none' || !url) { const page = context.pages()[0] || await context.newPage(); await guardReady(page); return { ...base, page }; }
     const res = await checkSignedIn(context, url);
     if (res.ok) {
       console.error(`${name}: signed in with ${label}${tried.length ? ` (after trying ${tried.map(t => t.label).join(', then ')})` : ''}`);
@@ -444,6 +463,107 @@ export async function openContext({ session, profile, viewport = { width: 1280, 
   console.error(`${name}: tried ${tried.map(t => t.label).join(', then ')}${saw401 ? `. The app answered 401 on ${saw401}` : ''}. Nothing was audited signed out.`);
   console.error(`${name}: node "${join(dirname(fileURLToPath(import.meta.url)), 'login.mjs')}" ${url}`);
   process.exit(SIGNED_OUT_EXIT);
+}
+
+// ---- Sign-in pages on another site are never followed (new in 0.10) ---------------------------------
+// A "Connect" link, a "Continue with ..." button or a redirect can lead to a sign-in, consent or
+// permission page on another site (accounts.google.com, a Facebook dialog, an OAuth "authorize" page).
+// An audit has no business there: a click on that page could grant access on the owner's behalf.
+// So no script follows one. The navigation is stopped before the request leaves, the page stays where
+// it was, and the script records "leads to <host> sign-in, not followed".
+// "Another site" is any host that is not the app's own site (app.example.com and auth.example.com are
+// one site). login.mjs is the one exception: there the owner signs in by hand, in a window.
+const SIGNIN_WORDS = /log-?in|sign-?in|sign-?on|oauth|consent|authori[sz]e|permissions?/i;
+const SIGNIN_HOST = /(^|\.)(accounts?|auth|login|signin|sso|id|identity)\d*\./i;
+const PROVIDERS = [
+  [/(^|\.)accounts\.google\.com$/], [/(^|\.)facebook\.com$/], [/(^|\.)instagram\.com$/, /^\/(oauth|accounts\/login)/],
+  [/(^|\.)github\.com$/, /^\/(login|session)/], [/^login\.(microsoftonline|live)\.com$/], [/^appleid\.apple\.com$/],
+  [/(^|\.)(twitter|x)\.com$/, /^\/(i\/oauth|oauth|login)/], [/(^|\.)linkedin\.com$/, /^\/(oauth|uas|login)/],
+  [/(^|\.)tiktok\.com$/, /^\/(v\d+\/)?(auth|login)/], [/(^|\.)slack\.com$/, /^\/(oauth|signin)/], [/(^|\.)discord\.com$/, /^\/(oauth2|login)/],
+  [/\.(auth0|okta|b2clogin|onelogin)\.com$/],
+];
+// Hosts where every subdomain is somebody else's site.
+const SHARED_SUFFIX = /\.(vercel\.app|netlify\.app|herokuapp\.com|github\.io|pages\.dev|workers\.dev|web\.app|firebaseapp\.com|onrender\.com|fly\.dev|azurewebsites\.net|amplifyapp\.com|railway\.app|replit\.app|supabase\.co|auth0\.com|okta\.com)$/i;
+const siteOf = host => {
+  const h = String(host || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (/^(localhost|127\.0\.0\.1|::1)$/.test(h)) return 'localhost';
+  if (/^[\d.]+$/.test(h) || h.includes(':')) return h;
+  const p = h.split('.');
+  const n = SHARED_SUFFIX.test(h) || (p.length > 2 && p[p.length - 1].length === 2 && /^(co|com|org|net|ac|gov|edu)$/.test(p[p.length - 2])) ? 3 : 2;
+  return p.slice(-n).join('.');
+};
+// The host of a sign-in, consent or permission page on another site, or null.
+export function outsideSignIn(url, appUrl) {
+  let u, a;
+  try { u = new URL(url); a = new URL(appUrl); } catch { return null; }
+  if (!/^https?:$/.test(u.protocol) || siteOf(u.hostname) === siteOf(a.hostname)) return null;
+  const host = u.hostname.toLowerCase().replace(/^www\./, '');
+  if (PROVIDERS.some(([h, path]) => h.test(host) && (!path || path.test(u.pathname)))) return host;
+  return SIGNIN_WORDS.test(u.pathname) || SIGNIN_WORDS.test(host) || SIGNIN_HOST.test(host) ? host : null;
+}
+export const notFollowed = [];
+const guarded = new WeakMap(); // page -> the promise that its guard is on
+// Put the guard on every page of a context, now and later. Returns once the pages open now are guarded.
+export async function guardOutside(context, appUrl, name = 'audit') {
+  if (!context || !/^https?:/.test(appUrl || '')) return;
+  const record = (target, from, followed) => {
+    const u = new URL(target);
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    const entry = { host, path: u.pathname.slice(0, 80), from, note: followed ? `leads to ${host} sign-in: it opened before the guard was on, and was left at once` : `leads to ${host} sign-in, not followed` };
+    if (notFollowed.some(n => n.host === entry.host && n.path === entry.path && n.from === entry.from)) return;
+    notFollowed.push(entry);
+    console.error(`${name}: ${followed ? 'left' : 'did not follow'} a link or redirect to a sign-in page on another site (${host}). Say so in Not verified: "${entry.note.split(':')[0]}".`);
+  };
+  const attach = async page => {
+    let last = page.url();
+    // The net under the guard, for every browser: a page that lands on an outside sign-in page all the
+    // same (a new tab whose first request left before the guard was on, or WebKit) leaves it at once.
+    const look = () => {
+      const url = page.url();
+      if (!outsideSignIn(url, appUrl)) { if (/^https?:/.test(url)) last = url; return; }
+      record(url, /^https?:/.test(last) && !outsideSignIn(last, appUrl) ? last : appUrl, true);
+      // A new tab that never showed a page of the app is closed. Any other page goes back.
+      if (context.pages().length > 1 && (!/^https?:/.test(last) || outsideSignIn(last, appUrl))) page.close().catch(() => {});
+      else page.goBack({ timeout: 8000 }).catch(() => {});
+    };
+    page.on('framenavigated', frame => { if (frame === page.mainFrame()) look(); });
+    look();
+    try {
+      const s = await context.newCDPSession(page);
+      const kids = new Set();
+      s.on('Page.frameAttached', e => { if (e.parentFrameId) kids.add(e.frameId); });
+      s.on('Page.frameDetached', e => kids.delete(e.frameId));
+      s.on('Fetch.requestPaused', e => {
+        // Only the page itself is stopped. A frame inside it (a "sign in with" button drawn by the
+        // provider) loads as before: nothing is clicked in it.
+        if (!kids.has(e.frameId) && outsideSignIn(e.request.url, appUrl)) {
+          record(e.request.url, /^https?:/.test(page.url()) ? page.url() : last, false);
+          // An empty 204 answer: the browser stays on the page it was on, and no request leaves.
+          s.send('Fetch.fulfillRequest', { requestId: e.requestId, responseCode: 204 }).catch(() => {});
+        } else s.send('Fetch.continueRequest', { requestId: e.requestId }).catch(() => {});
+      });
+      // First the pause on page loads (a new tab starts loading at once), then the list of frames.
+      await s.send('Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Document' }] });
+      await s.send('Page.enable');
+      const mark = t => { for (const c of t.childFrames || []) { kids.add(c.frame.id); mark(c); } };
+      mark((await s.send('Page.getFrameTree')).frameTree);
+    } catch {} // WebKit has no such session: the net above still holds
+  };
+  const on = page => { if (!guarded.has(page)) guarded.set(page, attach(page)); return guarded.get(page); };
+  context.on('page', on);
+  await Promise.all(context.pages().map(on));
+}
+// Wait until a page made after guardOutside() is guarded (a page from context.newPage()).
+export const guardReady = page => guarded.get(page) || Promise.resolve();
+// For a script's JSON, and the lines for its report.
+export const notFollowedList = (local = u => u) => notFollowed.map(n => ({ ...n, from: local(n.from) }));
+export function notFollowedNote(local = u => u) {
+  const list = notFollowedList(local);
+  if (!list.length) return [];
+  return ['', '## Sign-in pages on another site, not followed', '',
+    'A link or redirect led to a sign-in, consent or permission page on another site. No script opens one. **Name each host in Not verified.**', '',
+    '| From | Leads to | Note |', '| --- | --- | --- |',
+    ...list.map(n => `| ${n.from} | ${n.host}${n.path} | ${n.note} |`)];
 }
 
 // ---- Local apps --------------------------------------------------------------------------------

@@ -112,6 +112,7 @@ One row per lead in `visual/visual.md` (V##), `explore/explore.md` (E##), `sampl
 - <what could not be checked, and why>
 - <if the app was not used as a user: How features behave when used (switches, sending, results)>
 - <on yes with limits: each thing the owner's limits held>
+- <each sign-in page on another site a script did not open: leads to <host> sign-in, not followed>
 
 ### Test on a real phone
 

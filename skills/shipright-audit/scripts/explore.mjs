@@ -110,7 +110,7 @@
 // format is in browser.mjs). --use reads it (--limits <file>, or the nearest one above --out) and holds
 // every switch whose name matches a held action: it is listed as held, with the owner's words, never flipped.
 // Writes explore.json, explore.md and E##-*.png to --out. Exit 0 ran, 2 usage or missing Playwright.
-import { openContext, signInFlags, openTarget, pagesToVisit, widthsFlag, viewportFor, analyzeScript, mergeLeads, settle, useLimits, heldBy, auditPaths, landedOn, normUrl, uncover, dialogList, dialogNote, parkMouse, DANGER } from './browser.mjs';
+import { openContext, signInFlags, openTarget, pagesToVisit, widthsFlag, viewportFor, analyzeScript, mergeLeads, settle, useLimits, heldBy, auditPaths, landedOn, normUrl, uncover, dialogList, dialogNote, notFollowedList, notFollowedNote, parkMouse, DANGER, CHANGES } from './browser.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 
@@ -1357,8 +1357,8 @@ try {
       await parkMouse(page);
       await page.waitForTimeout(250);
       const controls = await page.evaluate((args) => {
-        const [danger, opener, allow, isRemote, sel, lookName] = args;
-        const D = new RegExp(danger, 'i'), O = new RegExp(opener, 'i'), L = new RegExp(lookName, 'i');
+        const [danger, opener, allow, isRemote, sel, lookName, changes] = args;
+        const D = new RegExp(danger, 'i'), O = new RegExp(opener, 'i'), L = new RegExp(lookName, 'i'), C = new RegExp(changes, 'i');
         const vis = el => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
         const out = [];
         document.querySelectorAll(sel).forEach((el, i) => {
@@ -1387,12 +1387,14 @@ try {
           else if (D.test(name) && !allowed) { click = false; why = 'risky word'; }
           else if (submit && !allowed) { click = false; why = 'submits a form'; }
           else if (isRemote && makes && !allowed && !showsItOpens) { click = false; why = 'could create an item'; }
+          // New in 0.10: Continue, Next, Proceed, Confirm and Apply move work forward, whatever else the name says.
+          else if (isRemote && C.test(name) && !allowed && !showsItOpens) { click = false; why = 'could change data'; }
           else if (isRemote && !allowed && !opens && !O.test(name)) { click = false; why = name ? 'could change data' : 'no name, unknown effect'; }
           const r = el.getBoundingClientRect();
           out.push({ i, name: name || '(no name)', iconOnly, hasName: !!name, click, why, y: Math.round(r.top) });
         });
         return out;
-      }, [DANGER.source, OPENER.source, allow, remote, CONTROLS, LOOK_NAME.source]);
+      }, [DANGER.source, OPENER.source, allow, remote, CONTROLS, LOOK_NAME.source, CHANGES.source]);
 
       // Markers on list items (star, pin, bookmark...), read before anything is opened. Whether a
       // filter for them exists is decided after the menus on this page have been opened and read.
@@ -1635,7 +1637,7 @@ const wasClicked = r => !/^not clicked|^could not click/.test(r.result || '');
 const openedCount = unique.filter(r => /^(opened|went|changed)/.test(r.result || '')).length;
 const notClicked = unique.filter(r => /^not clicked/.test(r.result || ''));
 const totals = { controls: unique.length, clicked: unique.filter(wasClicked).length, opened_something: openedCount, did_nothing: unique.filter(r => r.result === 'nothing visible happened').length, not_clicked: notClicked.length, caused_errors: unique.filter(r => r.errors.length).length };
-writeFileSync(join(outDir, 'explore.json'), JSON.stringify({ target, widths, signed_in_with: ctx.mode !== 'none' ? ctx.label : null, totals, use, controls: rows, switches: toggles, options: optionRows, settings: settingRows, fields: fieldRows, dialogs_closed: dialogList(local), back_controls: backs, tab_groups: tabGroups, leads: merged }, null, 2) + '\n');
+writeFileSync(join(outDir, 'explore.json'), JSON.stringify({ target, widths, signed_in_with: ctx.mode !== 'none' ? ctx.label : null, totals, use, controls: rows, switches: toggles, options: optionRows, settings: settingRows, fields: fieldRows, dialogs_closed: dialogList(local), not_followed: notFollowedList(local), back_controls: backs, tab_groups: tabGroups, leads: merged }, null, 2) + '\n');
 const md = ['# Explore: every safe control', '',
   `${totals.controls} control(s) at ${widths.join(' and ')} wide: ${totals.opened_something} opened something, ${totals.did_nothing} did nothing visible, ${totals.not_clicked} not clicked, ${totals.caused_errors} caused errors.`, '',
   `For the pain map header: **Controls opened: ${totals.clicked} of ${totals.controls}**`, '',
@@ -1666,5 +1668,6 @@ const md = ['# Explore: every safe control', '',
   '', '## Controls', '', '| Page | Width | Control | Icon only | Tooltip | What happened | Errors | Screenshot |', '| --- | --- | --- | --- | --- | --- | --- | --- |',
   ...rows.map(r => `| ${r.page} | ${r.width} | ${r.control.replace(/\|/g, '/')} | ${r.icon_only ? 'yes' : ''} | ${r.tooltip || (r.icon_only && r.width > 500 ? 'none' : '')} | ${(r.result || '').replace(/\|/g, '/')} | ${r.errors.join('; ').replace(/\|/g, '/')} | ${r.shot || ''} |`)];
 md.push(...dialogNote(local));
+md.push(...notFollowedNote(local));
 writeFileSync(join(outDir, 'explore.md'), md.join('\n') + '\n');
 console.log(`explore: ${totals.controls} control(s), ${totals.opened_something} opened something, ${merged.length} lead(s), ${totals.not_clicked} not clicked${USE ? `, ${use.switches_flipped} switch(es) flipped, ${use.turned_back} turned back${use.back_after_reload.length ? `, ${use.back_after_reload.length} back after reload` : ''}${use.not_turned_back.length ? `, ${use.not_turned_back.length} NOT BACK` : ''}` : ''}${limits ? `, ${heldSwitches.length + heldSettings.length} held by the owner's limits` : ''}${changedSettings.length ? `, ${changedSettings.length} setting(s) changed, ${use.settings_reset.length} reset after a reload${use.settings_not_put_back.length ? `, ${use.settings_not_put_back.length} NOT PUT BACK` : ''}` : ''} · ${outDir}`);

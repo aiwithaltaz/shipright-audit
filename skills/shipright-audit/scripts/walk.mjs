@@ -25,6 +25,12 @@
 // Live apps (http/https): the walk will not click risky words (publish, send, delete, generate, save...)
 // and will not type into fields other than search boxes, unless that step has "owner_said_yes": true.
 // A step it refuses is logged as "held back" and the walk stops there without counting it as a break.
+// Safer clicks (new in 0.10): on a live app a read-only walk clicks links, tabs and openers. A button
+// named Continue, Next, Proceed, Submit, Save, Confirm, Create, Generate or Apply, or one that submits
+// a form that posts, is held with the reason "could change data" and runs only with "owner_said_yes".
+// A link or redirect that leads to a sign-in, consent or permission page on another site is never
+// followed: the walk stays on the page and lists it under "not_followed" ("leads to <host> sign-in,
+// not followed").
 // Using the app like a real user (only after the owner said yes): mark each such step
 // "owner_said_yes": true, for example typing a short test message and pressing Send.
 //   - Those steps run once, at 1280. The 390 walk stops there, so the app gets one test message, not two.
@@ -39,7 +45,7 @@
 // Writes <out>/<width>-NN.png per step, walk.json (full log) and walk.md (summary table).
 // Needs Node 18+ and Playwright with Chromium. Exit 0 walk finished at both widths, 1 a width broke, 2 usage.
 import { createRequire } from 'node:module';
-import { openContext, signInFlags, settle, normUrl, analyzeScript, mergeLeads, useLimits, heldBy, auditFolder, landedOn, DANGER } from './browser.mjs';
+import { openContext, signInFlags, settle, normUrl, analyzeScript, mergeLeads, useLimits, heldBy, auditFolder, landedOn, DANGER, CHANGES, CLICK_KIND, guardOutside, guardReady, notFollowedList, notFollowedNote } from './browser.mjs';
 import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve, join, dirname, extname, sep, basename } from 'node:path';
@@ -151,7 +157,9 @@ async function checkResult(page, n, width) {
 async function walkAt(opened, startUrl, width) {
   const viewport = { width, height: width === 390 ? 844 : 800 };
   const own = opened.mode === 'profile' ? null : await opened.browser.newContext({ viewport, ...(opened.mode === 'session' ? { storageState: carried || await opened.context.storageState() } : {}) });
+  if (own) await guardOutside(own, startUrl, 'walk');
   const page = await (own || opened.context).newPage();
+  await guardReady(page);
   await page.setViewportSize(viewport);
   const errors = [];
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
@@ -192,6 +200,13 @@ async function walkAt(opened, startUrl, width) {
       } else if (s.do === 'click') {
         const el = await findClickable(page, s.text);
         if (!el) throw new Error(`nothing visible says "${s.text}"`);
+        // Read-only on a live app: links, tabs and openers are clicked. A button that carries work
+        // forward is not.
+        const kind = remote && !s.owner_said_yes ? await el.evaluate(CLICK_KIND).catch(() => null) : null;
+        if (kind && kind.button && !kind.link && !kind.opener && (CHANGES.test(kind.name) || CHANGES.test(s.text || '') || kind.posts)) {
+          entry.held = true;
+          throw new Error(`held back: "${s.text}" could change data${kind.posts ? ' (it submits a form that posts)' : ''}. Needs the owner's yes.`);
+        }
         await el.click({ timeout: 5000 }); actions++;
       } else if (s.do === 'fill') {
         const el = await findField(page, s.field);
@@ -221,6 +236,7 @@ async function walkAt(opened, startUrl, width) {
     entry.url = page.url(); entry.h1 = await h1(page);
     if (s.do !== 'note') entry.shot = await shot(n);
     log.push(entry);
+    if (entry.held) { heldAt = n; break; }
     if (!entry.ok && s.do !== 'expect') { brokeAt = n; break; }
   }
   if (own && opened.mode === 'session') carried = await own.storageState().catch(() => carried);
@@ -242,7 +258,7 @@ finally { await opened.close(); if (server) server.close(); }
 
 const leads = mergeLeads(resultFindings, WIDTHS, local);
 leads.forEach((l, i) => { l.id = `W-${slug.slice(0, 20)}-${i + 1}`; });
-const report = { task: plan.task || slug, target, signed_in_with: opened.mode !== 'none' ? opened.label : null, used_actions: usedActions, limits: limits ? { file: limits.file, owner_words: limits.owner_words, held_actions: limits.held.map(h => h.action) } : null, leads, widths: Object.fromEntries(runs.map(r => [r.width, r])) };
+const report = { task: plan.task || slug, target, signed_in_with: opened.mode !== 'none' ? opened.label : null, used_actions: usedActions, limits: limits ? { file: limits.file, owner_words: limits.owner_words, held_actions: limits.held.map(h => h.action) } : null, leads, not_followed: notFollowedList(local), widths: Object.fromEntries(runs.map(r => [r.width, r])) };
 writeFileSync(join(outDir, 'walk.json'), JSON.stringify(report, null, 2) + '\n');
 const [d, p] = runs;
 const state = r => r.broke_at ? `broke at step ${r.broke_at}` : r.held_at ? `held back at step ${r.held_at} (${r.steps.find(x => x.n === r.held_at)?.held_by ? 'the owner ruled it out' : "needs the owner's yes"})` : r.once_at ? `stopped at step ${r.once_at} (owner-approved actions run once, at ${WIDTHS[0]})` : 'finished';
@@ -252,6 +268,7 @@ const md = [`# Walk: ${report.task}`, '', `Desktop: ${state(d)}, ${d.actions} ac
   ...plan.steps.map((s, i) => `| ${i + 1} | ${s.do} ${(s.text || s.field || s.to || s.key || '').replace(/\|/g, '/')} | ${cell(d, i + 1)} | ${cell(p, i + 1)} |`)];
 if (usedActions.length) md.push('', '## Used as a user (the owner said yes)', '', `${usedActions.length} action(s). List each one in Left behind and count them in the header's "Used as a user: yes (N actions)".`, '', ...usedActions.map(a => `- Step ${a.step}: ${a.do} "${a.target}"${a.value !== undefined ? `, value "${a.value}"` : ''}`));
 if (usedActions.length) md.push('', '## Result checks (decide each lead in Script leads)', '', '| Lead | Check | What it found | Widths | Screenshot |', '| --- | --- | --- | --- | --- |', ...(leads.length ? leads.map(l => `| ${l.id} | ${l.kind} | ${l.what.replace(/\|/g, '/')} | ${l.widths.join(', ')} | ${l.shot || 'none'} |`) : ['| none | | The result loaded its media, no text was cut off and every action had a name | | |']), '', 'Open the `*-result.png` screenshots too: the checks cannot judge whether the result is right.');
+md.push(...notFollowedNote(local));
 const notes = plan.steps.filter(s => s.do === 'note').map(s => `- ${s.text}`);
 if (notes.length) md.push('', '## Notes', '', ...notes);
 const errs = [...new Set([...d.console_errors, ...p.console_errors])];

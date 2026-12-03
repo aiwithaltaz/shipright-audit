@@ -19,6 +19,8 @@
 //     there cites a pain with the lens "AI control".
 //   - When screens/crawl.json lists device features (camera, microphone, downloads...), Not verified has
 //     the part "Test on a real phone" and names each one, with any quality setting (1080p 60fps).
+//   - A link a script did not follow because it leads to a sign-in page on another site ("not_followed"
+//     in a script's JSON) is named in Not verified by its host.
 //        node <skill>/scripts/check-stage.mjs --self-test
 // Exit 0 pass, 1 fail (fix and rerun), 2 usage. No dependencies.
 import { readFileSync, existsSync, readdirSync, statSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -403,6 +405,13 @@ export function check(md, dir = null) {
       }
       break;
     }
+    // A link or redirect a script did not follow, because it leads to a sign-in, consent or permission
+    // page on another site (new in 0.10): Not verified names each host.
+    const outside = new Set();
+    for (const name of ['crawl.json', 'explore.json', 'visual.json', 'samples.json', 'consistency.json', 'walk.json', 'recheck.json']) {
+      for (const f of findAll(dir, name)) { try { for (const n of (JSON.parse(readFileSync(f, 'utf8')).not_followed || [])) if (n.host) outside.add(n.host); } catch {} }
+    }
+    for (const host of outside) if (!notVerifiedText.includes(host.toLowerCase())) errors.push(`Not verified: a script did not follow a link or redirect to a sign-in page on another site. Add the line: "leads to ${host} sign-in, not followed".`);
     // Mid-load screenshots: a screen the crawl saw still changing cannot carry a claim on its own.
     const cj = find(dir, 'crawl.json');
     if (cj) {
@@ -650,6 +659,7 @@ function selfTest() {
   const dirWith = (files) => { const x = mkdtempSync(join(tmpdir(), 'gate-v10-')); for (const sub of ['screens', 'visual', 'before-after']) mkdirSync(join(x, sub)); for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(x, f), ''); for (const [f, v] of Object.entries(files)) writeFileSync(join(x, f), typeof v === 'string' ? v : JSON.stringify(v)); return x; };
   const dPhone = dirWith({ 'screens/crawl.json': { device_features: [{ feature: 'camera', screens: ['s02'], signals: ['a "Record" button'], quality: ['1080p 60fps', '720p 30fps'], try: 'record 30 seconds' }] } });
   const phoneLine = '- Screen reader behavior\n\n### Test on a real phone\n\n- Camera (Record on s02): record 30 seconds at 1080p 60fps on a real phone, then play it back';
+  const dOut = dirWith({ 'visual/visual.json': { leads: [], not_followed: [{ host: 'signin.fake-provider.test', path: '/oauth/authorize', from: '/', note: 'leads to signin.fake-provider.test sign-in, not followed' }] } });
   cov.push(
     ['keeps: a "no convention" Keep that quotes no how-to line fails (new in 0.10)', check(newKeep).some(e => e.includes('Keeps K2: this Keep is marked "no convention"'))],
     ['keeps: a "no convention" Keep that quotes the on-screen how-to line passes', check(newKeep.replace('| Editor | no convention |', '| Editor | no convention. How to use: "Click a line to cut or keep it" |')).length === 0],
@@ -664,6 +674,8 @@ function selfTest() {
     ['phone: device features with no "Test on a real phone" part fail', check(good, dPhone).some(e => e.includes('add the part "Test on a real phone"') && e.includes('camera'))],
     ['phone: the part must name the quality setting the app offers', check(good.replace('- Screen reader behavior', '- Screen reader behavior\n\n### Test on a real phone\n\n- Camera: record a clip on a real phone'), dPhone).some(e => e.includes('offers a quality setting for camera (1080p 60fps, 720p 30fps)'))],
     ['phone: a line that names the feature and the setting passes', check(good.replace('- Screen reader behavior', phoneLine), dPhone).length === 0],
+    ['outside sign-in: a host a script did not follow must be named in Not verified', check(good, dOut).some(e => e.includes('leads to signin.fake-provider.test sign-in, not followed'))],
+    ['outside sign-in: named in Not verified passes', check(good.replace('- Screen reader behavior', '- Screen reader behavior\n- Connect: leads to signin.fake-provider.test sign-in, not followed'), dOut).length === 0],
     ['settings changed count as actions', (() => { const x = dirWith({}); mkdirSync(join(x, 'explore')); writeFileSync(join(x, 'explore/explore.json'), JSON.stringify({ leads: [], use: { switches_flipped: 1, option_picks: 0, settings_changed: 4 } })); return check(listed.replace('yes (3 actions)', 'yes (5 actions)'), x).length === 0 && check(listed, x).some(e => e.includes('the scripts recorded 5')); })()],
   );
   const covFailed = cov.filter(([, pass]) => !pass).map(([name]) => name);

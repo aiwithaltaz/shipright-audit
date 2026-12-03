@@ -29,6 +29,25 @@ const visual = (target, extra = []) => { const o = tmp('v10-visual'); const r = 
 const say = leads => leads.map(l => `${l.kind} @${(l.widths || []).join('+')}: ${String(l.what).slice(0, 110)}`).join(' | ') || 'no lead';
 const of = (run, kind) => run.json.leads.filter(l => l.kind === kind || l.kind === 'did not run');
 
+// A live app for the safer-clicks checks. Every "Continue" button posts to /api/. "Connect calendar"
+// is a link to /connect, which redirects to a sign-in page on another site. That site is a second
+// server here, under a host name of its own, and it counts every request that reaches it.
+async function serveLive() {
+  const posts = [], outsideHits = [];
+  const outside = createServer((req, res) => { outsideHits.push(req.url); res.writeHead(200, { 'content-type': 'text/html' }); res.end('<h1>Sign in</h1><form><input type="password" aria-label="Password"><button>Allow</button></form>'); });
+  await new Promise(r => outside.listen(0, '127.0.0.1', r));
+  const host = `signin.fake-provider.localhost:${outside.address().port}`;
+  const app = createServer((req, res) => {
+    const path = req.url.split('?')[0];
+    if (path.startsWith('/api/')) { posts.push(`${req.method} ${path}`); res.writeHead(204); return res.end(); }
+    if (path === '/connect') { res.writeHead(302, { location: `http://${host}/oauth/authorize?client_id=demo` }); return res.end(); }
+    if (path !== '/') { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'content-type': 'text/html' }); res.end(readFileSync(join(root, 'tests/fixtures/continue-app/index.html')));
+  });
+  await new Promise(r => app.listen(0, '127.0.0.1', r));
+  return { url: `http://127.0.0.1:${app.address().port}/`, host: host.split(':')[0], posts, outsideHits, stop: () => { app.close(); outside.close(); } };
+}
+
 export async function run10(ok, { hasPw, only = [] } = {}) {
   const want = g => !only.length || only.includes(g);
   const good = samplePainMap();
@@ -94,6 +113,78 @@ export async function run10(ok, { hasPw, only = [] } = {}) {
     ok('risky default: "Turn on right away" ticked gives 1 lead that offers the 2 fixes',
       leads.length === 1 && /"Turn on right away" is ticked by default/.test(leads[0].what) && /off by default/.test(leads[0].what) && /"Save and turn on" and "Save as paused"/.test(leads[0].what), say(leads));
     ok('risky default: unticked gives none, and ticked next to a preview panel gives none', !of(unticked, 'risky-default').length && !of(preview, 'risky-default').length, say([...unticked.json.leads, ...preview.json.leads]));
+  }
+
+  // Step 9. Safer clicks.
+  if (want('clicks') && hasPw) {
+    const plan = join(tmp('v10-plan'), 'continue.json');
+    const steps = yes => ({ task: 'Continue a draft', steps: [{ do: 'click', text: 'Continue', ...(yes ? { owner_said_yes: true } : {}) }, { do: 'expect', text: 'moved to step 2' }] });
+    // A read-only walk: the Continue button is not clicked.
+    {
+      const app = await serveLive(), out = tmp('v10-walk');
+      writeFileSync(plan, JSON.stringify(steps(false)));
+      const r = await runNode([S + 'walk.mjs', app.url, plan, '--out', out]);
+      const w = readJson(join(out, 'walk.json'), { widths: {} });
+      const s1 = [1280, 390].map(x => ((w.widths[x] || {}).steps || []).find(s => s.n === 1) || {});
+      ok('safer clicks: a read-only walk does not click a list item\'s Continue button that posts to the server, and holds it with "could change data"',
+        app.posts.length === 0 && s1.every(s => s.held === true && /could change data/.test(s.error || '')) && [1280, 390].every(x => (w.widths[x] || {}).held_at === 1 && (w.widths[x] || {}).broke_at === null) && r.code === 0,
+        `posts: ${app.posts.join(', ') || 'none'} · ${s1.map(s => s.error || 'no error').join(' / ').slice(0, 160)} · exit ${r.code}`);
+      app.stop();
+    }
+    // The same step with the owner's yes runs, once.
+    {
+      const app = await serveLive(), out = tmp('v10-walk-yes');
+      writeFileSync(plan, JSON.stringify(steps(true)));
+      await runNode([S + 'walk.mjs', app.url, plan, '--out', out]);
+      const w = readJson(join(out, 'walk.json'), { used_actions: [] });
+      ok('safer clicks: the same step marked owner_said_yes runs once', app.posts.length === 1 && /^POST \/api\/continue\//.test(app.posts[0]) && (w.used_actions || []).length === 1, `posts: ${app.posts.join(', ') || 'none'}`);
+      app.stop();
+    }
+    // The explorer holds it too, and says why.
+    {
+      const app = await serveLive(), out = tmp('v10-explore');
+      await runNode([S + 'explore.mjs', app.url, '--widths', '1280', '--out', out]);
+      const ex = readJson(join(out, 'explore.json'), { controls: [] });
+      const rows = (ex.controls || []).filter(c => /^Continue$/.test(c.control || ''));
+      ok('safer clicks: explore.mjs leaves every Continue button alone on a live app, with the reason "could change data"',
+        app.posts.length === 0 && rows.length >= 1 && rows.every(c => c.result === 'not clicked: could change data'), `posts: ${app.posts.join(', ') || 'none'} · ${rows.length} Continue button(s): ${[...new Set(rows.map(c => c.result))].join(', ')}`);
+      app.stop();
+    }
+    // A link that redirects to a sign-in page on another site is recorded and not followed.
+    {
+      const app = await serveLive(), out = tmp('v10-crawl');
+      const r = await runNode([S + 'crawl.mjs', app.url, '--no-emulate', '--out', out]);
+      const cj = readJson(join(out, 'crawl.json'), { screens: [], not_followed: [] });
+      const nf = (cj.not_followed || [])[0] || {};
+      const md = existsSync(join(out, 'crawl.md')) ? readFileSync(join(out, 'crawl.md'), 'utf8') : '';
+      ok('outside sign-in: a "Connect" link that redirects to a sign-in host on another site is recorded and not followed',
+        app.outsideHits.length === 0 && (cj.not_followed || []).length === 1 && nf.host === app.host && nf.note === `leads to ${app.host} sign-in, not followed` && md.includes(`leads to ${app.host} sign-in, not followed`)
+        && (cj.screens || []).length >= 1 && !(cj.screens || []).some(s => String(s.url).includes(app.host)) && r.code === 0,
+        `outside host got ${app.outsideHits.length} request(s) · not_followed: ${JSON.stringify(cj.not_followed || []).slice(0, 160)} · ${(cj.screens || []).length} screen(s) · exit ${r.code} ${r.err.split('\n').filter(l => /Error/.test(l))[0] || ''}`);
+      // The gate then wants the host named in Not verified.
+      const audit = tmp('v10-gate');
+      mkdirSync(join(audit, 'screens'));
+      for (const f of ['home-1280.png', 'book-1280.png', 'home-390.png']) writeFileSync(join(audit, 'screens', f), '');
+      writeFileSync(join(audit, 'screens', 'crawl.json'), JSON.stringify({ not_followed: cj.not_followed || [] }));
+      ok('outside sign-in: the gate wants the host named in Not verified',
+        check(good, audit).some(e => e.includes(`leads to ${app.host} sign-in, not followed`)) && check(good.replace('- Screen reader behavior', `- Screen reader behavior\n- Connect calendar: leads to ${app.host} sign-in, not followed`), audit).length === 0);
+      app.stop();
+    }
+    // The walker does not follow one either, when a plain link leads there.
+    {
+      const app = await serveLive(), out = tmp('v10-walk-link');
+      writeFileSync(plan, JSON.stringify({ task: 'Open the calendar link', steps: [{ do: 'goto', to: '/connect' }] }));
+      await runNode([S + 'walk.mjs', app.url, plan, '--out', out]);
+      const w = readJson(join(out, 'walk.json'), {});
+      ok('outside sign-in: a walk step that leads there is stopped, and walk.json lists it under not_followed', app.outsideHits.length === 0 && (w.not_followed || []).some(n => n.host === app.host), `outside host got ${app.outsideHits.length} request(s) · ${JSON.stringify(w.not_followed || []).slice(0, 120)}`);
+      app.stop();
+    }
+    const { outsideSignIn } = await import('../skills/shipright-audit/scripts/browser.mjs');
+    const app = 'https://app.example.com/home';
+    const cases = [['https://accounts.google.com/o/oauth2/v2/auth', true], ['https://www.facebook.com/v19.0/dialog/oauth', true], ['https://business.facebook.com/latest/home', true], ['https://www.instagram.com/oauth/authorize', true], ['https://github.com/login/oauth/authorize', true],
+      ['https://idp.other-site.com/authorize', true], ['https://other-site.com/consent/start', true], ['https://github.com/someone/project', false], ['https://docs.other-site.com/guide', false], ['https://auth.example.com/login', false], ['https://app.example.com/login', false]];
+    const wrong = cases.filter(([u, want]) => !!outsideSignIn(u, app) !== want).map(([u]) => u);
+    ok('outside sign-in: known providers and sign-in words on another host count, the app\'s own site and plain outside pages do not', wrong.length === 0, wrong.join(', ') || `${cases.length} addresses`);
   }
 
   // The goal of 0.10: the page checks added here add 0 false alarms to the older fixtures and the 4

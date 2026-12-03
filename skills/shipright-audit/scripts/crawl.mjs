@@ -26,7 +26,7 @@
 // Needs Node 18+ and Playwright with Chromium.
 // If Playwright is missing: prints one install command and exits 2.
 import { createRequire } from 'node:module';
-import { openContext, loadPlaywright, signInFlags, settle, normUrl, linkPattern, landedOn, auditFolder, uncover, dialogList, dialogNote, dialogsClosed } from './browser.mjs';
+import { openContext, loadPlaywright, signInFlags, settle, normUrl, linkPattern, landedOn, auditFolder, uncover, dialogList, dialogNote, dialogsClosed, guardOutside, guardReady, notFollowed, notFollowedList, notFollowedNote } from './browser.mjs';
 import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve, join, dirname, extname, sep, basename } from 'node:path';
@@ -424,7 +424,10 @@ async function phonePass(page, screens, { reload = true } = {}) {
     else if (opened.mode !== 'profile' && opened.browser) {
       // Cookies and saved data come from the live context, not the session file: they are newer.
       second = await opened.browser.newContext({ ...device, storageState: await opened.context.storageState().catch(() => undefined) });
+      // The second context gets the same guard: no sign-in page on another site is opened in it either.
+      await guardOutside(second, startUrl, 'crawl');
       view = await second.newPage();
+      await guardReady(view);
       view.on('console', msg => { if (msg.type() === 'error') noteError(msg.text()); });
       view.on('pageerror', err => noteError(err.message));
       phone.how = 'a second browser context set up as a phone (this browser has no CDP)';
@@ -554,7 +557,12 @@ try {
     const next = first.length ? first.shift() : firstItems.length ? firstItems.shift() : queue.length ? queue.shift() : itemQueue.shift();
     if (seen.has(next)) continue;
     seen.add(next);
-    await page.goto(next, { waitUntil: 'domcontentloaded', timeout: 15000 });
+    // A link that leads to a sign-in page on another site is stopped by the guard in browser.mjs: the
+    // page stays where it was, the link is listed under not_followed, and the crawl goes on.
+    const stopped = notFollowed.length;
+    try { await page.goto(next, { waitUntil: 'domcontentloaded', timeout: 15000 }); }
+    catch (e) { if (notFollowed.length > stopped) continue; throw e; }
+    if (notFollowed.length > stopped) continue;
     settled = await settle(page);
     await uncover(page, 'crawl');
     n += 1;
@@ -590,7 +598,9 @@ const unsettled = screens.filter(s => s.settled === false).map(s => s.id);
 const askedLater = usingSignIn ? screens.filter((s, i) => i > 0 && s.asks_password).map(s => s.id) : [];
 const lists = [...itemLists.values()].map(l => ({ pattern: l.pattern, links: l.links.size, crawled: [...l.links].filter(u => seen.has(u)).length })).filter(l => l.links > l.crawled);
 const features = deviceFeatures(screens);
-const report = { target, signed_in_session: usingSignIn, signed_in_with: usingSignIn ? opened.label : null, landed_url: landedUrl, login_wall: loginWall, empty_screens: emptyScreens, unsettled, item_lists: lists, dialogs_closed: dialogList(u => u.replace(/^https?:\/\/127\.0\.0\.1:\d+/, '')), phone_emulation: phone, device_features: features.map(({ withFirst, ...f }) => f), screens: screens.map(({ links, link_labels, device, had_h1, ...rest }) => rest), label_drift: labelDrift };
+// Where a link that was not followed sits: a path inside the app.
+const fromApp = u => { try { const x = new URL(u); return x.origin === new URL(startUrl).origin ? x.pathname + x.search + x.hash : u; } catch { return u; } };
+const report = { target, signed_in_session: usingSignIn, signed_in_with: usingSignIn ? opened.label : null, landed_url: landedUrl, login_wall: loginWall, empty_screens: emptyScreens, unsettled, item_lists: lists, dialogs_closed: dialogList(u => u.replace(/^https?:\/\/127\.0\.0\.1:\d+/, '')), not_followed: notFollowedList(fromApp), phone_emulation: phone, device_features: features.map(({ withFirst, ...f }) => f), screens: screens.map(({ links, link_labels, device, had_h1, ...rest }) => rest), label_drift: labelDrift };
 writeFileSync(join(outDir, 'crawl.json'), JSON.stringify(report, null, 2));
 const md = ['# Crawl', '', `| Screen | Route | Signed in | H1 | Actions | Fields | Errors |`, `| --- | --- | --- | --- | --- | --- | --- |`];
 for (const s of report.screens) {
@@ -615,6 +625,7 @@ if (labelDrift.length) {
 }
 if (lists.length) md.push('', '## Item lists (only the first few of each were crawled)', '', '| Pattern | Links found | Crawled |', '| --- | --- | --- |', ...lists.map(l => `| ${l.pattern} | ${l.links} | ${l.crawled} |`), '', 'Each list is one kind of screen. `samples.mjs` opens more of them, read-only, and checks what they hold.');
 md.push(...dialogNote(u => u.replace(/^https?:\/\/127\.0\.0\.1:\d+/, '')));
+md.push(...notFollowedNote(fromApp));
 writeFileSync(join(outDir, 'crawl.md'), md.join('\n') + '\n');
 if (wantJson) console.log(JSON.stringify(report));
 else console.log(`crawl: ${report.screens.length} screens in ${outDir}${usingSignIn ? ` (signed in with ${opened.label})` : ''}${loginWall ? ' · LOGIN WALL: every screen asks for a password' : ''}${emptyScreens ? ` · ${emptyScreens} empty screen(s)` : ''}${labelDrift.length ? ` · label drift on ${labelDrift.length} destination(s), see crawl.md` : ''}${noEmulate ? '' : ` · ${phone.screens} ${PHONE} shot(s)`}${features.length ? ` · test on a real phone: ${features.map(f => f.feature).join(', ')}, see crawl.md` : ''}`);
