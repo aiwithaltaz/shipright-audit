@@ -50,6 +50,8 @@
 //                        facts. A judgment lead (lens IA3): set once? Consider Settings.
 //   label-placement      step numbers, titles or badges centered in sections much taller than
 //                        themselves, while the content starts at the top
+//   risky-default        a checkbox or switch on a create or edit form with go-live words ("Turn on
+//                        right away", "Publish"), ticked by default, with no preview of what goes live
 // One more check lives in a second function at the end of this file, SHIPRIGHT_LAYERS (V16):
 //   see-through-layer    a sticky or fixed layer (top bar, chip, message box, bottom bar) with no solid
 //                        background, while page content sits under it. It looks at the page as it is
@@ -1053,6 +1055,43 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
       const word = floating.every(x => x.step) ? 'step number' : 'label';
       add({ kind: 'label-placement', group: 'label-placement', what: `${floating.length} ${word}s float in the middle of their boxes (${floating.slice(0, 5).map(x => `"${x.name}"`).join(', ')}): each sits centered in a section about ${f.sectionHeight}px tall, ${f.off}px below where the content starts. Line each one up with the first line of its section`,
         detail: { count: floating.length, labels: floating.slice(0, 8).map(x => ({ label: x.name, below_content_start_px: x.off, section_height: x.sectionHeight })) }, crop: pageBox([f.sec.getBoundingClientRect()], 8) }, f.sec);
+    }
+  }
+
+  // ---- Risky checkboxes: a safe default and a clear result (new in 0.10, V20) ------------------------
+  // A checkbox or switch on a create or edit form whose label has go-live words ("right away",
+  // "publish", "go live", "send", "turn on", "activate") and that is ticked by default: saving the
+  // form makes the thing live, and the user may not have meant to. Not reported when the form also
+  // shows a preview of what will go live, or for a standing preference ("Send reminder emails 24 hours
+  // before a shift"): that one sends nothing when the form is saved.
+  if (!opts.within) {
+    const LIVE = /\bright away\b|\bimmediately\b|\bpublish\b|\bgo(es)? live\b|\bsend\b(?! me\b| us\b| (a |an |the )?(copy|receipts?|confirmations?|reminders?|emails?|notifications?|alerts?|digests?|summar(y|ies)|updates?|weekly|daily)\b| my\b)|\bturn (it |this )?on\b|\bactivate\b|\bstart (it |this )?now\b/i;
+    const NOT = /newsletter|product updates|marketing|tips|offers|remember|remind|digest|terms|privacy|notif/i;
+    const SUBMIT = /^(save|create|add|update|submit|done|finish|next|continue|publish|schedule|confirm|apply)\b/i;
+    const risky = [];
+    for (const el of document.querySelectorAll('input[type=checkbox], [role=switch], [role=checkbox]')) {
+      const on = el.matches('input') ? el.checked : el.getAttribute('aria-checked') === 'true';
+      const lab = (el.labels && el.labels[0]) || el.closest('label');
+      if (!on || el.disabled || el.getAttribute('aria-disabled') === 'true' || !(shown(el) || (lab && shown(lab))) || !inScope(el)) continue;
+      const name = (el.getAttribute('aria-label') || (lab && text(lab)) || text(el) || (el.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => text(document.getElementById(id) || { innerText: '' })).join(' ')).replace(/\s+/g, ' ').trim().slice(0, 70);
+      if (!name || !LIVE.test(name) || NOT.test(name)) continue;
+      // The form: a form element, or the nearest box that holds a field and a button that saves.
+      let form = el.closest('form, [role=form]'), button = null;
+      const saver = box => [...box.querySelectorAll('button, [role=button], input[type=submit]')].find(b => vis(b) && SUBMIT.test((text(b) || b.value || b.getAttribute('aria-label') || '').trim()));
+      if (form) button = saver(form);
+      else for (let x = el.parentElement; x && x !== document.body && !form; x = x.parentElement) { const b = saver(x); if (b && x.querySelector('input:not([type=checkbox]):not([type=hidden]), textarea, select')) { form = x; button = b; } }
+      if (!form) continue;
+      if (!form.querySelector('input:not([type=checkbox]):not([type=radio]):not([type=hidden]), textarea, select, [contenteditable="true"]')) continue; // a lone switch is not a create or edit form
+      // A preview of what will go live, in the form or beside it.
+      const scope = form.closest('[role=dialog], dialog, main, section, article') || form.parentElement || form;
+      const preview = [...scope.querySelectorAll('[class*=preview i], [id*=preview i], [aria-label*=preview i], h1, h2, h3, h4, h5, legend')].some(p => { if (!vis(p) || p.matches('button, [role=button], a') || p.closest('button, a')) return false; return /^H\d$|LEGEND/.test(p.tagName) ? /\bpreview\b/i.test(text(p)) : p.getBoundingClientRect().height >= 40; });
+      if (preview) continue;
+      risky.push({ el: lab || el, name, button: button ? (text(button) || button.value || 'Save').trim().slice(0, 30) : 'Save', word: el.matches('[role=switch]') ? 'switch' : 'checkbox' });
+    }
+    if (risky.length) {
+      const r = risky[0];
+      add({ kind: 'risky-default', group: 'risky-default', what: `The ${r.word} "${r.name}" is ticked by default: this makes it live on "${r.button}". Consider off by default, or two clear buttons: "Save and turn on" and "Save as paused"${risky.length > 1 ? ` (and ${risky.length - 1} more like it)` : ''}`,
+        detail: { count: risky.length, items: risky.slice(0, 5).map(x => ({ label: x.name, kind: x.word, saved_by: x.button })) }, crop: pageBox([(r.el.closest('div, p, fieldset') || r.el).getBoundingClientRect()], 12) }, r.el);
     }
   }
 

@@ -1,9 +1,9 @@
 # Visual craft lens
 
-Use in Step 5 (Pass 3). Look at each main screen at full desktop width, then at 390. Name the item (V1 to V16) a pain breaks.
-These are the problems a design lead spots in a second and usability checklists miss. `visual.mjs` measures V1, V2, V5, V6, V7, V8 and V9 to V16, and flags the clearest cases of V3 (too many labels on a card) and V4 (the only action buried at the bottom of a tall card). Density and placement still need your eyes on every main screen.
+Use in Step 5 (Pass 3). Look at each main screen at full desktop width, then at 390. Name the item (V1 to V20) a pain breaks.
+These are the problems a design lead spots in a second and usability checklists miss. `visual.mjs` measures V1, V2, V5, V6, V7, V8 and V9 to V20, and flags the clearest cases of V3 (too many labels on a card) and V4 (the only action buried at the bottom of a tall card). Density and placement still need your eyes on every main screen.
 
-Contents: V1 Pills · V2 Counts · V3 Density · V4 Where the main action sits · V5 Alignment · V6 Spacing · V7 Shape and elevation · V8 Layering · V9 Template text · V10 Faint icons · V11 Overflowing its box · V12 Duplicates on one screen · V13 Stacked control rows · V14 Component borders · V15 Padding that matches · V16 Solid sticky and fixed layers
+Contents: V1 Pills · V2 Counts · V3 Density · V4 Where the main action sits · V5 Alignment · V6 Spacing · V7 Shape and elevation · V8 Layering · V9 Template text · V10 Faint icons · V11 Overflowing its box · V12 Duplicates on one screen · V13 Stacked control rows · V14 Component borders · V15 Padding that matches · V16 Solid sticky and fixed layers · V17 Lists with statuses · V18 Set-once settings on work screens · V19 Label placement · V20 Risky checkboxes
 
 ## V1. Pills and badges are labels, not sentences
 
@@ -158,11 +158,19 @@ A work screen (a dashboard, a list, an inbox) is for today's work. A control you
 - Pain example: "The step numbers 1, 2 and 3 sit halfway down their 260px boxes, far from the step titles at the top."
 - Cause: layout. Severity: 1 or 2.
 
+## V20. A risky checkbox starts unticked, or the buttons say what happens
+
+- A checkbox or switch on a create or edit form that makes the thing live ("Turn on right away", "Publish now", "Send immediately") must not be ticked by default: pressing Save then does more than the user read.
+- 2 good fixes: off by default, or 2 clear buttons ("Save and turn on", "Save as paused").
+- The script (`risky-default`) reports such a checkbox when it is ticked on load. It does not report one on a form that shows a preview of what will go live, and it skips standing preferences ("Send reminder emails 24 hours before a shift").
+- Pain example: "The new rule form ticks 'Turn on right away' by default, so Create rule starts the rule at once."
+- Cause: rules or prerequisites, or flow. Severity: 2, or 3 when going live sends something to other people.
+
 ## Judging visual leads from visual.mjs
 
 - **Decide every lead.** Each one gets a row in Script leads: the pain it became, or "Rejected:" and what you saw. A lead dropped silently is how an audit misses what the owner spots in a second.
 - **Confirm on the crop.** Reject a lead when the difference is intended (a featured card) or invisible at normal size, and say which.
 - **Several leads, one pain.** Misaligned dates and a big gap in the same cards can be one pain ("Card footers float"), but each lead still gets its row pointing to it.
 - **Cite the crop** as the evidence for the pain.
-- **Cause:** usually layout (V3 to V8, V10 to V16) or copy (V1, V2, V9).
+- **Cause:** usually layout (V3 to V8, V10 to V19) or copy (V1, V2, V9). V20 is usually rules or flow.
 - **Severity:** usually 1 or 2. Use 3 when it hides the main action, misleads (V2), or repeats on every screen.

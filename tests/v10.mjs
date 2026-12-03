@@ -87,6 +87,38 @@ export async function run10(ok, { hasPw, only = [] } = {}) {
     ok('label placement: the numbers at the top-left give none', !of(top, 'label-placement').length, say(top.json.leads));
   }
 
+  // Step 7. Risky checkboxes.
+  if (want('defaults') && hasPw) {
+    const ticked = visual('tests/fixtures/default-app/index.html'), unticked = visual('tests/fixtures/default-app/unticked.html'), preview = visual('tests/fixtures/default-app/preview.html');
+    const leads = of(ticked, 'risky-default');
+    ok('risky default: "Turn on right away" ticked gives 1 lead that offers the 2 fixes',
+      leads.length === 1 && /"Turn on right away" is ticked by default/.test(leads[0].what) && /off by default/.test(leads[0].what) && /"Save and turn on" and "Save as paused"/.test(leads[0].what), say(leads));
+    ok('risky default: unticked gives none, and ticked next to a preview panel gives none', !of(unticked, 'risky-default').length && !of(preview, 'risky-default').length, say([...unticked.json.leads, ...preview.json.leads]));
+  }
+
+  // The goal of 0.10: the page checks added here add 0 false alarms to the older fixtures and the 4
+  // benchmark apps. (One real lead was found and fixed while building: a standing "Send reminder
+  // emails" preference is not a risky default.)
+  if (want('quiet') && hasPw) {
+    const NEW = ['status-order', 'no-status-filter', 'setting-on-work-screen', 'label-placement', 'risky-default'];
+    const BUILT = /fixtures\/(status-app|work-settings-app|steps-app|default-app)\//;
+    const files = d => readdirSync(d).flatMap(n => { const p = join(d, n); return statSync(p).isDirectory() ? files(p) : [p]; });
+    // One run per fixture folder: its first page is the target, the other pages are routes.
+    const byDir = new Map();
+    for (const p of files(join(root, 'tests/fixtures')).filter(p => p.endsWith('.html') && !BUILT.test(p.split('\\').join('/')))) { const d = dirname(p); byDir.set(d, [...(byDir.get(d) || []), p]); }
+    const pages = [...byDir.values()].map(list => { const first = list.find(p => p.endsWith('index.html')) || list[0]; const rest = list.filter(p => p !== first).map(p => '/' + p.slice(dirname(p).length + 1)); return [first.slice(root.length + 1), rest.length ? ['--routes', rest.join(',')] : [], list.length]; });
+    const apps = [['benchmarks/cases/s1-pawsh-grooming/app/index.html', '#/services,#/book,#/bookings,#/bookings/past,#/contact'], ['benchmarks/cases/s2-harvest-volunteers/app/index.html', '#/dashboard,#/shifts,#/shifts/s4,#/volunteers,#/settings,#/reports'],
+      ['benchmarks/cases/s3-northwind-maintenance/app/index.html', '#/requests,#/urgent,#/properties,#/vendors'], ['benchmarks/cases/c7-ivc-app/app/index.html', '']].map(([p, routes]) => [p, routes ? ['--routes', routes] : [], 1]);
+    const loud = [];
+    let seen = 0;
+    for (const [target, extra, count] of [...apps, ...pages]) {
+      const run = visual(target, [...extra, '--widths', '1280']);
+      seen += run.json.pages.length;
+      if (run.json.pages.length < count) loud.push(`${target}: only ${run.json.pages.length} of ${count} pages were checked`);
+      for (const l of run.json.leads.filter(x => NEW.includes(x.kind) || x.kind === 'did not run')) loud.push(`${target}: ${l.kind}: ${String(l.what).slice(0, 80)}`);
+    }
+    ok('the page checks added in 0.10 add 0 false alarms to the older fixtures and the 4 benchmark apps', loud.length === 0, loud.join(' | ') || `${apps.length} benchmark apps and ${pages.length} fixture folders, ${seen} pages`);
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
