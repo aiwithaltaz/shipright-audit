@@ -2,6 +2,8 @@
 // 0.10, step 1: settings must stick. One "Done when" from the 0.10 brief:
 // "A fixture page whose font-size slider resets after reload and whose theme switch is kept gives
 // exactly 1 lead naming the slider, and every setting ends where it started."
+// And the follow-up to it: with the owner's yes every setting on a settings page is tried, the ones
+// saved with a Save button too, each is put back and read after a reload, and a fixed list is never touched.
 // Run it alone: node tests/v10-settings.mjs
 import { readFileSync, mkdtempSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -120,6 +122,41 @@ export async function settingsTests(ok, { hasPw } = {}) {
     guest.changes.length === 0 && guest.rows.length === 0 && guest.json.use.settings_changed === 0 && guest.leads.length === 0
     && tried(used).length === 2 && used.json.use.settings_changed === 2 && used.leads.length === 1 && allBack(used) && used.endsAsStarted,
     `without --use: ${guest.changes.length} change(s); with --use: ${tried(used).length} setting(s) changed, ${used.json.use.settings_changed} counted, ${say(used.leads)}`);
+
+  // 6. With the owner's yes every setting on a settings page is tried, the ones saved with a Save
+  // button too: change, Save, reload, read, put back, Save, reload, read. account.html is a
+  // "Settings" page with one "Save changes" button. Language and Weekly summary email are stored,
+  // Compact rows is not. The rest is on the never list: billing and plan, roles, sharing,
+  // integrations, tokens, the email address and deleting data. One setting shows a cost, and one
+  // replies to other people by itself.
+  const [yes, saveYes] = await Promise.all([run('account', { extra: ['--use'] }), run('save', { extra: ['--use'] })]);
+  const [asked, signedNo] = await Promise.all([run('account'), run('account', { extra: ['--session', sess] })]);
+  const lang = yes.row('Language'), weekly = yes.row('Weekly summary email'), compact = yes.row('Compact rows');
+  const savedBack = x => x.changed === true && x.saved_with === 'Save changes' && x.restored === true && x.back_confirmed === true && x.final === x.before;
+  ok('settings with the owner\'s yes: a setting saved with a Save button is changed, saved, read after a reload, put back, saved again and read after one more reload',
+    lang.kind === 'select' && lang.before === 'English' && lang.changed_to === 'Deutsch' && lang.after_reload === 'Deutsch' && lang.kept === true && lang.saves === 2 && savedBack(lang)
+    && weekly.before === 'off' && weekly.changed_to === 'on' && weekly.after_reload === 'on' && weekly.kept === true && weekly.saves === 2 && savedBack(weekly)
+    && yes.hits.filter(h => h === 'saved').length === 5 && yes.endsAsStarted && yes.json.use.settings_changed === 3 && yes.json.use.settings_saved === 3 && yes.json.use.settings_not_put_back.length === 0,
+    `${brief({ rows: [lang, weekly, compact] })}; Save pressed ${yes.hits.filter(h => h === 'saved').length} time(s); first load: ${yes.loads[0]}; last: ${yes.loads[yes.loads.length - 1]}`);
+  ok('settings with the owner\'s yes: a setting that is lost even after Save is the 1 lead, and it says Save was pressed',
+    yes.leads.length === 1 && yes.leads[0].kind === 'setting-not-kept' && yes.leads[0].what === '1 of 3 settings reset after a reload: Compact rows (after "Save changes")' && compact.kept === false && compact.saves === 1 && compact.final === 'off', say(yes.leads));
+  const NEVER = { Plan: 'payment, billing or plan', 'Renew automatically': 'payment, billing or plan', 'Default role': 'roles or permissions', 'Public profile': 'sharing', 'Calendar sync': 'connecting or disconnecting an integration',
+    'API token rotation': 'API keys, tokens, secrets or passwords', 'Show my email address': 'the email address', 'Delete my data after 30 days': 'exporting or deleting data' };
+  const wrong = Object.entries(NEVER).filter(([name, why]) => yes.row(name).changed !== false || yes.row(name).skipped !== `never touched: ${why}`).map(([name]) => `${name}: ${yes.row(name).skipped || 'changed'}`);
+  ok('settings with the owner\'s yes: billing and plan, roles, sharing, integrations, tokens, the email address and deleting data are never touched, by name or by the heading they sit under',
+    wrong.length === 0 && !yes.hits.some(h => h.startsWith('never=')) && yes.loads.every(l => l.endsWith('&hd=off&plan=Free&renew=on&role=Viewer&public=off&calendar=off&rotate=Every 90 days&showmail=off&wipe=off&autoreply=off'))
+    && (yes.json.use.settings_never_touched || []).length === 8, wrong.join('; ') || `8 left alone; calls to them: ${yes.hits.filter(h => h.startsWith('never=')).length}`);
+  ok('settings with the owner\'s yes: a setting that shows a cost is left for the owner',
+    /^shows a cost \(5 credits\)/.test(yes.row('HD previews (5 credits each)').skipped || '') && yes.row('HD previews (5 credits each)').changed === false, yes.row('HD previews (5 credits each)').skipped || 'changed, or not found');
+  ok('settings with the owner\'s yes: a switch that replies to other people by itself is left alone: the yes to settings does not cover it',
+    /^acts for other people the moment it is on/.test(yes.row('Auto-reply to new comments').skipped || '') && yes.row('Auto-reply to new comments').changed === false && !yes.hits.some(h => h.startsWith('never=autoreply')), yes.row('Auto-reply to new comments').skipped || 'changed, or not found');
+  ok('settings with the owner\'s yes: the Display settings form with a Save button is tried too, both are kept, and both end where they started',
+    saveYes.leads.length === 0 && tried(saveYes).length === 2 && tried(saveYes).every(x => x.kept === true && x.saved_with === 'Save' && x.back_confirmed === true) && allBack(saveYes) && saveYes.endsAsStarted && saveYes.hits.filter(h => h === 'saved').length === 4,
+    `${say(saveYes.leads)}; ${brief(saveYes)}; Save pressed ${saveYes.hits.filter(h => h === 'saved').length} time(s)`);
+  ok('settings without a yes: the same page is left as it is today: nothing is changed and Save is never pressed, signed in or not',
+    asked.changes.length === 0 && tried(asked).length === 0 && asked.leads.length === 0 && /sits with a "Save changes" button: a change that is not saved is meant to reset, and "Save changes" is never pressed/.test(asked.row('Compact rows').skipped || '') && asked.rows.every(x => x.skipped) && new Set(asked.loads).size === 1
+    && signedNo.changes.length === 0 && signedNo.rows.length === 0 && signedNo.leads.length === 0,
+    `not signed in: ${asked.changes.length} call(s), Compact rows: ${String(asked.row('Compact rows').skipped).slice(0, 60)}; signed in: ${signedNo.changes.length} call(s), ${signedNo.rows.length} row(s)`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

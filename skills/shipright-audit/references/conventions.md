@@ -55,7 +55,7 @@ A Keep says "users will get this". That is a safe guess when the pattern is one 
 
 ## C6. Settings stick, and settings with many knobs offer presets
 
-- A setting the user changed is still changed after a reload and on the next visit. `explore.mjs` changes each one, reloads, reads it again and puts it back (`setting-not-kept`: "6 of 8 settings reset after a reload: font size, reading line, ...").
+- A setting the user changed is still changed after a reload and on the next visit. `explore.mjs` changes each one, presses Save where the page has one (only with the owner's yes), reloads, reads it again and puts it back (`setting-not-kept`: "6 of 8 settings reset after a reload: font size, reading line, ...").
 - When a panel has many settings and the leaders offer saved presets or profiles, an app with none goes in Missing.
 
 ## Starter checklists

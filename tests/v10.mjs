@@ -3,7 +3,7 @@
 // Steps 1, 8 and 11 have their own files: v10-settings.mjs, v10-phone.mjs and v10-recheck.mjs.
 // Run them alone:       node tests/v10.mjs
 // Run some groups only: node tests/v10.mjs gate status
-// Groups: gate status worksettings labels defaults clicks folder quiet
+// Groups: gate status worksettings labels defaults clicks spend folder quiet
 import { readFileSync, existsSync, mkdtempSync, writeFileSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
@@ -32,7 +32,7 @@ const of = (run, kind) => run.json.leads.filter(l => l.kind === kind || l.kind =
 // A live app for the safer-clicks checks. Every "Continue" button posts to /api/. "Connect calendar"
 // is a link to /connect, which redirects to a sign-in page on another site. That site is a second
 // server here, under a host name of its own, and it counts every request that reaches it.
-async function serveLive() {
+async function serveLive(file = 'tests/fixtures/continue-app/index.html') {
   const posts = [], outsideHits = [];
   const outside = createServer((req, res) => { outsideHits.push(req.url); res.writeHead(200, { 'content-type': 'text/html' }); res.end('<h1>Sign in</h1><form><input type="password" aria-label="Password"><button>Allow</button></form>'); });
   await new Promise(r => outside.listen(0, '127.0.0.1', r));
@@ -42,7 +42,7 @@ async function serveLive() {
     if (path.startsWith('/api/')) { posts.push(`${req.method} ${path}`); res.writeHead(204); return res.end(); }
     if (path === '/connect') { res.writeHead(302, { location: `http://${host}/oauth/authorize?client_id=demo` }); return res.end(); }
     if (path !== '/') { res.writeHead(404); return res.end(); }
-    res.writeHead(200, { 'content-type': 'text/html' }); res.end(readFileSync(join(root, 'tests/fixtures/continue-app/index.html')));
+    res.writeHead(200, { 'content-type': 'text/html' }); res.end(readFileSync(join(root, file)));
   });
   await new Promise(r => app.listen(0, '127.0.0.1', r));
   return { url: `http://127.0.0.1:${app.address().port}/`, host: host.split(':')[0], posts, outsideHits, stop: () => { app.close(); outside.close(); } };
@@ -197,6 +197,85 @@ export async function run10(ok, { hasPw, only = [] } = {}) {
       ['https://idp.other-site.com/authorize', true], ['https://other-site.com/consent/start', true], ['https://github.com/someone/project', false], ['https://docs.other-site.com/guide', false], ['https://auth.example.com/login', false], ['https://app.example.com/login', false]];
     const wrong = cases.filter(([u, want]) => !!outsideSignIn(u, app) !== want).map(([u]) => u);
     ok('outside sign-in: known providers and sign-in words on another host count, the app\'s own site and plain outside pages do not', wrong.length === 0, wrong.join(', ') || `${cases.length} addresses`);
+  }
+
+  // Before any action that spends, the walk reads the cost the app shows. Over the owner's limit, or
+  // unclear: the step is held, and nothing is sent. cost-app has 4 buttons that each post to /api/:
+  // "Generate preview" (its card says 2 credits), "Generate HD (30 credits)", "Render" (no cost shown)
+  // and "Buy pack" (its card says $0.60). The top bar shows a balance, which is not a cost.
+  if (want('spend') && hasPw) {
+    const { costCheck, costsIn } = await import('../skills/shipright-audit/scripts/browser.mjs');
+    const walkIn = async (audit, name, text, more = {}) => {
+      const app = await serveLive('tests/fixtures/cost-app/index.html');
+      const plan = join(tmp('v10-plan'), `${name}.json`);
+      writeFileSync(plan, JSON.stringify({ task: name, steps: [{ do: 'click', text, owner_said_yes: true, ...more }, { do: 'expect', text: 'Done:' }] }));
+      const r = await runNode([S + 'walk.mjs', app.url, plan, '--audit', audit]);
+      app.stop();
+      const w = readJson(join(audit, 'walks', name, 'walk.json'), { widths: {}, spend: {} });
+      const md = existsSync(join(audit, 'walks', name, 'walk.md')) ? readFileSync(join(audit, 'walks', name, 'walk.md'), 'utf8') : '';
+      return { posts: app.posts, w, md, code: r.code, s1: ((w.widths[1280] || {}).steps || []).find(x => x.n === 1) || {}, held: (w.spend || {}).held || [], spent: (w.spend || {}).spent || [] };
+    };
+    const withLimit = spend => { const a = tmp('v10-spend'); if (spend) writeFileSync(join(a, 'use-limits.json'), JSON.stringify({ answer: 'yes with limits', owner_words: 'Yes, up to 10 credits.', spend })); return a; };
+    const a1 = withLimit({ usd: 1, credits: 10 });
+    const cheap = await walkIn(a1, 'preview', 'Generate preview');
+    ok('spend: a step that costs 2 credits, under the owner\'s limit of 10, runs once and the cost is recorded',
+      cheap.posts.join() === 'POST /api/preview' && cheap.spent.length === 1 && cheap.spent[0].amount === 2 && cheap.spent[0].unit === 'credits' && cheap.held.length === 0 && cheap.s1.cost === '2 credits' && /## What it cost/.test(cheap.md) && /cost 2 credits/.test(cheap.md),
+      `posts: ${cheap.posts.join(', ') || 'none'} · spent: ${JSON.stringify(cheap.spent)}`);
+    const dear = await walkIn(a1, 'hd', 'Generate HD');
+    ok('spend: a step that costs 30 credits, over the limit, is held and nothing is sent',
+      dear.posts.length === 0 && dear.s1.held === true && dear.s1.held_cost === true && /costs 30 credits/.test(dear.s1.error || '') && /over the owner's limit of 10 credits/.test(dear.s1.error || '') && /Ask the owner/.test(dear.s1.error || '') && dear.held.length === 1 && dear.spent.length === 0 && (dear.w.widths[1280] || {}).held_at === 1 && dear.code === 0,
+      `posts: ${dear.posts.join(', ') || 'none'} · ${dear.s1.error || 'no error'}`);
+    const blind = await walkIn(a1, 'render', 'Render');
+    ok('spend: a spending step with no cost on screen is unclear, so it is held',
+      blind.posts.length === 0 && blind.s1.held_cost === true && /the app shows no cost for it/.test(blind.s1.error || '') && /was \*\*held\*\*/.test(blind.md), `posts: ${blind.posts.join(', ') || 'none'} · ${blind.s1.error || 'no error'}`);
+    const cleared = await walkIn(a1, 'render-ok', 'Render', { cost_ok: 'Yes, render it once.' });
+    ok('spend: the same step runs once the owner\'s answer is on it, and their words are kept',
+      cleared.posts.join() === 'POST /api/render' && cleared.spent.length === 1 && cleared.spent[0].owner_said === 'Yes, render it once.' && cleared.held.length === 0, `posts: ${cleared.posts.join(', ') || 'none'} · spent: ${JSON.stringify(cleared.spent)}`);
+    // No limit from the owner: under $1, as the first question says. Credits are then unclear.
+    const a2 = withLimit(null);
+    const noUnit = await walkIn(a2, 'preview', 'Generate preview');
+    ok('spend: with no limit in credits from the owner, a cost in credits is unclear and the step is held',
+      noUnit.posts.length === 0 && noUnit.s1.held_cost === true && /costs 2 credits and the owner gave no limit in credits/.test(noUnit.s1.error || ''), `posts: ${noUnit.posts.join(', ') || 'none'} · ${noUnit.s1.error || 'no error'}`);
+    const pack1 = await walkIn(a2, 'pack', 'Buy pack'), pack2 = await walkIn(a2, 'pack-again', 'Buy pack');
+    ok('spend: $0.60 is under $1 and runs, and a second $0.60 in the same audit is held, because the audit would then have spent $1.20',
+      pack1.posts.join() === 'POST /api/pack' && pack1.spent[0]?.amount === 0.6 && pack1.spent[0]?.unit === 'usd' && pack2.posts.length === 0 && pack2.s1.held_cost === true && /\$1\.20 with what this audit already spent/.test(pack2.s1.error || '') && /over the owner's limit of \$1/.test(pack2.s1.error || ''),
+      `first: ${pack1.posts.join(', ') || 'none'} · second: ${pack2.posts.join(', ') || 'none'} · ${pack2.s1.error || 'no error'}`);
+    const note = await walkIn(a2, 'note', 'Send');
+    ok('spend: a step that does not spend (Send, no cost shown) runs as before', note.posts.join() === 'POST /api/note' && note.spent.length === 0 && note.held.length === 0 && note.s1.cost === undefined, `posts: ${note.posts.join(', ') || 'none'}`);
+    // The written rules say the same as the scripts: the cost rule, the limit, and the never-touch list.
+    {
+      const skill = readFileSync(join(root, 'skills/shipright-audit/SKILL.md'), 'utf8'), agents = readFileSync(join(root, 'AGENTS.md'), 'utf8');
+      const both = re => re.test(skill) && re.test(agents);
+      const said = [
+        [both(/Before any action that spends, read the cost the app shows \(credits or \$\)/), 'the cost rule'],
+        [both(/hold it and ask/), 'hold it and ask'],
+        [both(/"spend"|`spend`/), 'the spend limit'],
+        [both(/delete or close account; payment, billing or plan; API keys, tokens, secrets, passwords or two-step sign-in; the email address; connecting or disconnecting an integration; sharing; roles or permissions; exporting or deleting data/), 'the never-touch list'],
+        [both(/pressing Save where a page has one/), 'the first question names Save'],
+        [/"cost_ok"/.test(skill), 'cost_ok'],
+      ];
+      ok('spend: SKILL.md and AGENTS.md carry the cost rule, the spend limit, the never-touch list and the new first question', said.every(x => x[0]), said.filter(x => !x[0]).map(x => x[1]).join(', ') || `${said.length} lines found`);
+    }
+    // The explorer never clicks a spending button, even one the owner named with --allow.
+    {
+      const app = await serveLive('tests/fixtures/cost-app/index.html'), out = tmp('v10-spend-explore');
+      await runNode([S + 'explore.mjs', app.url, '--widths', '1280', '--out', out, '--allow', 'render,buy pack,generate']);
+      const ex = readJson(join(out, 'explore.json'), { controls: [] });
+      const rows = (ex.controls || []).filter(x => /^(Render|Buy pack|Generate preview|Generate HD \(30 credits\))$/.test(x.control || ''));
+      ok('spend: explore.mjs clicks no spending button, even one the owner named, and says a walk reads the cost first',
+        app.posts.length === 0 && rows.length === 4 && rows.every(x => /^not clicked: spends money or credits/.test(x.result || '')), `posts: ${app.posts.join(', ') || 'none'} · ${rows.map(x => `${x.control}: ${String(x.result).slice(0, 40)}`).join(' | ')}`);
+      app.stop();
+    }
+    const c = (own, boxes, name, limit, spent) => costCheck({ own, boxes }, name, limit, spent);
+    const cases = [
+      [c('Generate (12 credits)', [], 'Generate', { credits: 20 }).ok === true, 'a cost on the button, under the limit'],
+      [c('Generate', ['You have 120 credits left'], 'Generate', { credits: 20 }).why === 'the app shows no cost for it', 'a balance is not a cost'],
+      [/more than one cost/.test(c('Render', ['HD $2 · SD $1'], 'Render').why || ''), 'two costs are unclear'],
+      [c('Upgrade', ['Pro: €9 a month'], 'Upgrade').ok === false && /no limit in eur/.test(c('Upgrade', ['Pro: €9 a month'], 'Upgrade').why), 'another currency is unclear'],
+      [c('Open', ['A list of drafts'], 'Open').spends === false, 'a plain button does not spend'],
+      [costsIn('50 cents per image')[0]?.amount === 0.5 && costsIn('1,200 tokens')[0]?.amount === 1200, 'cents and thousands are read'],
+    ];
+    ok('spend: the cost reader tells a cost from a balance, and calls two costs or an unknown unit unclear', cases.every(x => x[0]), cases.filter(x => !x[0]).map(x => x[1]).join(', ') || `${cases.length} cases`);
   }
 
   // Step 10. The audit folder never lands in ShipRight's own source.

@@ -132,4 +132,4 @@ Features that depend on the device. No emulator proves them: copy the lines from
 
 | Where | What I created or changed | Removed? |
 |---|---|---|
-| <the app or the folder> | <every test message and test item, every switch flipped and whether it is back, back after a reload, or not back, every setting changed and whether it is back where it started, every option picked and whether the first state is back, every dialog closed on load and how (Escape, the close button, or its own button), a draft, Playwright packages, .session.json, the sign-in profile folder> | <yes, or no and why> |
+| <the app or the folder> | <every test message and test item, every switch flipped and whether it is back, back after a reload, or not back, every setting changed, whether Save was pressed for it and whether it is back where it started, what each action cost (credits or $), every option picked and whether the first state is back, every dialog closed on load and how (Escape, the close button, or its own button), a draft, Playwright packages, .session.json, the sign-in profile folder> | <yes, or no and why> |

@@ -171,16 +171,107 @@ export const CLICK_KIND = el => {
   return { name: (c.innerText || c.value || c.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 60), link, opener, button, posts };
 };
 
+// ---- What no audit touches, with or without the owner's yes (new in 0.10) ------------------------
+// A yes to "use the app like a real user" covers flipping switches and changing settings, then putting
+// each one back. It never covers these. A setting is left alone when its own name, one of its options,
+// the heading it sits under, or the page it is on matches one of them.
+export const NEVER_TOUCH = [
+  [/\b(delete|close|deactivate|remove|terminate|cancel)\b.{0,20}\b(account|profile|workspace|organi[sz]ation)\b|\bdanger zone\b/i, 'deleting or closing the account'],
+  [/\b(payments?|billing|invoices?|plans?|subscriptions?|upgrade|downgrade|checkout|credit card|card number|pricing|purchase|top[ -]?up|refunds?|payouts?)\b/i, 'payment, billing or plan'],
+  [/\b(api[ -]?keys?|access keys?|tokens?|secrets?|credentials?|passwords?|passcode|passphrase|2fa|two[- ]factor|mfa|recovery codes?|ssh keys?)\b/i, 'API keys, tokens, secrets or passwords'],
+  [/\be-?mail address\b|^(primary |login |account |contact |your |my |new )?e-?mail$|\b(change|update|primary|login|account) e-?mail\b/i, 'the email address'],
+  [/\b(connect|disconnect|reconnect|authori[sz]e|revoke|integrations?|webhooks?|connected (apps?|accounts?)|oauth)\b|\b(un)?link (an? |your |my |the )?(account|app|calendar|profile)\b/i, 'connecting or disconnecting an integration'],
+  [/\b(shar(e|ed|ing)|public link|anyone with the link|public(ly)?|visibility)\b/i, 'sharing'],
+  [/\b(roles?|permissions?|access level|admins?|owners?|members?|collaborators?|invit(e|es|ations?))\b/i, 'roles or permissions'],
+  [/\b(export|download|delete|erase|wipe|purge|clear|reset)\b.{0,24}\b(data|history|everything|all|account|content|conversations?|chats?|files?|records?)\b|\bdata (export|deletion|retention)\b/i, 'exporting or deleting data'],
+];
+// What a name touches that no audit may ("payment, billing or plan"), or null.
+export const neverTouch = text => { const hit = NEVER_TOUCH.find(([re]) => re.test(String(text || ''))); return hit ? hit[1] : null; };
+
+// ---- What an action costs (new in 0.10) ---------------------------------------------------------
+// Before any action that spends, the audit reads the cost the app shows, in credits or in money, and
+// checks it against the owner's limit. Over the limit, or unclear (no cost shown, more than one cost,
+// or a cost in a unit the owner gave no limit for): the action is held and the owner is asked.
+// The limit is "spend" in use-limits.json ({ "usd": 1, "credits": 20 }). With none it is under $1, as
+// the first question to the owner says.
+export const DEFAULT_SPEND = { usd: 1 };
+// Words on a button that spend money or credits, whether or not a cost is shown next to them.
+export const SPENDS = /\b(generate|regenerate|render|upscale|buy|purchase|pay|checkout|place order|order now|subscribe|upgrade|top[ -]?up|donate|boost|promote|unlock|redeem)\b/i;
+// Every cost in a text: [{ amount, unit, text }]. A balance ("120 credits left") is not a cost.
+export function costsIn(text) {
+  const t = String(text || '').replace(/\s+/g, ' ');
+  const out = [];
+  const num = x => Number(String(x).replace(/,/g, ''));
+  const add = (m, amount, unit) => {
+    const before = t.slice(Math.max(0, m.index - 28), m.index), after = t.slice(m.index + m[0].length, m.index + m[0].length + 16);
+    if (/\b(balance|remaining|available|you have|left|of)\W*$/i.test(before) || /^\W*(left|remaining|available|in your)\b/i.test(after)) return;
+    if (Number.isFinite(amount)) out.push({ amount, unit, text: m[0].trim() });
+  };
+  for (const m of t.matchAll(/(?:US)?\$\s?(\d[\d,]*(?:\.\d+)?)/g)) add(m, num(m[1]), 'usd');
+  for (const m of t.matchAll(/(\d[\d,]*(?:\.\d+)?)\s?(?:usd|dollars?)\b/gi)) add(m, num(m[1]), 'usd');
+  for (const m of t.matchAll(/(\d[\d,]*(?:\.\d+)?)\s?(?:¢|cents?\b)/gi)) add(m, num(m[1]) / 100, 'usd');
+  for (const m of t.matchAll(/€\s?(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s?(?:€|eur\b|euros?\b)/gi)) add(m, num(m[1] ?? m[2]), 'eur');
+  for (const m of t.matchAll(/£\s?(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s?(?:gbp\b|pounds?\b)/gi)) add(m, num(m[1] ?? m[2]), 'gbp');
+  for (const m of t.matchAll(/(\d[\d,]*(?:\.\d+)?)\s?(credits?|tokens?|coins?|points?)\b/gi)) add(m, num(m[1]), m[2].toLowerCase().replace(/s$/, '') + 's');
+  return out;
+}
+// Read in the page: the words on a control, and the words of the boxes around it from the smallest up
+// (a card, a form, a dialog), where apps print what the action costs. The smallest box that names a
+// cost is the one that counts, and the climb stops at a box that holds another spending button, so the
+// price on the next card is not read as this button's. spends: the source of SPENDS.
+export const COST_TEXT = (el, spends) => {
+  const t = x => (x.innerText || x.value || x.textContent || '').replace(/\s+/g, ' ').trim();
+  const c = el.closest('button, a, [role=button], input[type=submit], input[type=button]') || el;
+  const own = [t(c), c.getAttribute('aria-label') || '', c.getAttribute('title') || ''].filter(Boolean).join(' · ').slice(0, 200);
+  const boxes = [];
+  const re = spends ? new RegExp(spends, 'i') : null;
+  const others = box => [...box.querySelectorAll('button, [role=button], input[type=submit], input[type=button]')].filter(b => b !== c && !c.contains(b) && (!re || re.test(t(b)) || /\d/.test(t(b))));
+  for (let box = c.parentElement, d = 0; box && box !== document.body && d < 5; box = box.parentElement, d++) { const s = t(box); if (s.length > 500 || others(box).length) break; boxes.push(s); }
+  return { own, boxes };
+};
+// The same for a key press that sends (Enter): the buttons of the form the cursor is in, and its words.
+export const COST_TEXT_AT_CURSOR = () => {
+  const el = document.activeElement;
+  if (!el || el === document.body) return { own: '', boxes: [] };
+  const box = el.closest('form') || (el.parentElement && el.parentElement.parentElement) || el.parentElement;
+  const own = box ? [...box.querySelectorAll('button, [role=button], input[type=submit]')].map(b => (b.innerText || b.value || b.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' · ').slice(0, 300) : '';
+  const around = box ? (box.innerText || '').replace(/\s+/g, ' ').trim() : '';
+  return { own, boxes: around && around.length <= 500 ? [around] : [] };
+};
+const money = n => (Number.isInteger(n) ? String(n) : n.toFixed(2));
+const unitWord = (n, unit) => (unit === 'usd' ? `$${money(n)}` : unit === 'eur' ? `€${money(n)}` : unit === 'gbp' ? `£${money(n)}` : `${n} ${n === 1 ? unit.replace(/s$/, '') : unit}`);
+// Decide one action. seen: { own, boxes } from COST_TEXT. name: the words the step uses for it.
+// limit: { usd: 1, credits: 20 }. spent: what this audit has spent so far, by unit.
+// Returns { spends: false } for an action that does not spend. Otherwise { spends: true, ok, shown,
+// amount, unit, why }: ok false means hold it and ask the owner, and why says what to ask.
+export function costCheck(seen, name, limit = DEFAULT_SPEND, spent = {}) {
+  const mine = costsIn(seen.own), around = mine.length ? mine : ((seen.boxes || []).map(costsIn).find(c => c.length) || []);
+  if (!SPENDS.test(name || '') && !SPENDS.test(seen.own || '') && !around.length) return { spends: false, ok: true };
+  const costs = [...new Map(around.map(c => [`${c.amount} ${c.unit}`, c])).values()];
+  if (!costs.length) return { spends: true, ok: false, shown: null, why: 'the app shows no cost for it' };
+  const shown = costs.map(c => c.text).join(', ');
+  if (costs.length > 1) return { spends: true, ok: false, shown, why: `the app shows more than one cost (${shown})` };
+  const { amount, unit } = costs[0];
+  const cap = (limit || DEFAULT_SPEND)[unit];
+  if (typeof cap !== 'number') return { spends: true, ok: false, shown, amount, unit, why: `it costs ${unitWord(amount, unit)} and the owner gave no limit in ${unit === 'usd' ? 'dollars' : unit}` };
+  const total = Math.round(((spent[unit] || 0) + amount) * 100) / 100;
+  if (total > cap) return { spends: true, ok: false, over: true, shown, amount, unit, why: `it costs ${unitWord(amount, unit)}${spent[unit] ? ` (${unitWord(total, unit)} with what this audit already spent)` : ''}, over the owner's limit of ${unitWord(cap, unit)}` };
+  return { spends: true, ok: true, shown, amount, unit };
+}
+
 // ---- The owner's limits on "use it like a real user" --------------------------------------------
 // When the owner answers "yes, but ..." the audit writes <audit>/use-limits.json, in the owner's words:
 //   { "answer": "yes with limits", "owner_words": "yes, but don't generate a video",
 //     "allowed": ["flip switches and turn them back", "send up to 3 short test messages"],
 //     "held": [{ "action": "generate a video", "match": ["generate", "render"] }],
-//     "allow_controls": ["New project"] }
+//     "allow_controls": ["New project"],
+//     "spend": { "usd": 1, "credits": 20 } }
 // held: what the owner ruled out. A switch or an owner-approved step is held when its name matches one:
 //   with "match", when the name holds any of those words; without it, when the name holds every
 //   meaningful word of the action ("generate a video" holds "Generate video", not "Video settings").
 // allow_controls: buttons named create, add or new that the owner said may be clicked on a live app.
+// spend: the most this audit may spend, by unit (usd, eur, gbp, credits, tokens, coins, points). Without
+//   it the limit is under $1. A cost in a unit with no limit is unclear: the action is held and the owner asked.
 // The file is found from --limits <file>, then --audit <audit>, then the nearest one above --out.
 const LIMIT_STOP = new Set('a an the any all to do dont don not no never but and or of in on for with my your our it its this that these those please anything nothing yes ok okay use using used touch make making create just only can may you i me we them at as be is are app test tests real user like up more than'.split(' '));
 // A light stem, so "generating", "generated" and "generate" match, and "images" matches "image".
@@ -205,7 +296,8 @@ export function useLimits(args, outDir = null, name = 'audit') {
   const held = (Array.isArray(raw.held) ? raw.held : []).map(h => typeof h === 'string' ? { action: h } : h).filter(h => h && h.action)
     .map(h => ({ action: String(h.action), any: Array.isArray(h.match) && h.match.length > 0, words: (Array.isArray(h.match) && h.match.length ? h.match.flatMap(tokens) : tokens(h.action).filter(w => !LIMIT_STOP.has(w))).map(stem) }))
     .filter(h => h.words.length);
-  return { file, answer: String(raw.answer || ''), owner_words: String(raw.owner_words || ''), allowed: (raw.allowed || []).map(String), held, allow_controls: (raw.allow_controls || []).map(s => String(s).trim().toLowerCase()).filter(Boolean) };
+  return { file, answer: String(raw.answer || ''), owner_words: String(raw.owner_words || ''), allowed: (raw.allowed || []).map(String), held, allow_controls: (raw.allow_controls || []).map(s => String(s).trim().toLowerCase()).filter(Boolean),
+    spend: raw.spend && typeof raw.spend === 'object' ? Object.fromEntries(Object.entries(raw.spend).filter(([, v]) => typeof v === 'number' && v >= 0).map(([k, v]) => [k.toLowerCase().replace(/^\$$|^dollars?$/, 'usd').replace(/^credit$/, 'credits'), v])) : null };
 }
 // The held action a name matches, or null.
 export function heldBy(limits, name) {
