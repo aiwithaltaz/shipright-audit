@@ -187,6 +187,31 @@ export async function run10(ok, { hasPw, only = [] } = {}) {
     ok('outside sign-in: known providers and sign-in words on another host count, the app\'s own site and plain outside pages do not', wrong.length === 0, wrong.join(', ') || `${cases.length} addresses`);
   }
 
+  // Step 10. The audit folder never lands in ShipRight's own source.
+  if (want('folder')) {
+    const home = tmp('v10-home'), elsewhere = tmp('v10-project');
+    const env = { SHIPRIGHT_AUDITS_HOME: home };
+    const day = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
+    const inside = runSync([join(root, S, 'setup.mjs'), '--check', '--site', 'https://www.app.example.com/start'], env, root);
+    const want1 = join(home, 'docs', 'shipright', 'audits', `${day}-app-example-com`);
+    ok('audit folder: the setup step inside the ShipRight repo makes the audit folder under ~/shipright-audits and says where in one line',
+      existsSync(want1) && inside.stdout.trim().split('\n').pop() === `setup: audit folder: ${want1}` && inside.stderr.split('\n').filter(l => /ShipRight's own source/.test(l)).length === 1 && !existsSync(join(root, 'docs', 'shipright')),
+      `${inside.stdout.trim().split('\n').pop()} · ${inside.stderr.trim().slice(0, 120)}`);
+    const sub = runSync([join(root, S, 'setup.mjs'), '--check', '--site', 'tests/fixtures/mini-app/index.html'], env, join(root, 'tests'));
+    ok('audit folder: a folder inside the repo counts too, and a local app is named after its folder', existsSync(join(home, 'docs', 'shipright', 'audits', `${day}-mini-app`)) && !existsSync(join(root, 'tests', 'docs')), sub.stdout.trim().split('\n').pop());
+    const own = runSync([join(root, S, 'setup.mjs'), '--check', '--site', 'https://app.example.com'], env, elsewhere);
+    ok('audit folder: in any other folder the audit stays in that folder', existsSync(join(elsewhere, 'docs', 'shipright', 'audits', `${day}-app-example-com`)) && !/ShipRight's own source/.test(own.stderr), own.stdout.trim().split('\n').pop());
+    writeFileSync(join(want1, 'pain-map.md'), '# Pain map: earlier\n');
+    const again = runSync([join(root, S, 'setup.mjs'), '--check', '--site', 'https://app.example.com'], env, root);
+    ok('audit folder: a folder that already holds a pain map is an earlier audit and is never reused', again.stdout.trim().split('\n').pop() === `setup: audit folder: ${want1}-2` && existsSync(`${want1}-2`) && readFileSync(join(want1, 'pain-map.md'), 'utf8') === '# Pain map: earlier\n', again.stdout.trim().split('\n').pop());
+    // A script told to write inside the repo writes under ~/shipright-audits instead.
+    if (hasPw) {
+      const r = runSync([join(root, S, 'visual.mjs'), 'tests/fixtures/steps-app/top.html', '--no-click', '--widths', '1280', '--audit', 'docs/shipright/audits/2026-01-02-steps-app'], env, root);
+      ok('audit folder: a script given --audit inside the repo writes under ~/shipright-audits and says so',
+        existsSync(join(home, 'docs', 'shipright', 'audits', '2026-01-02-steps-app', 'visual', 'visual.json')) && !existsSync(join(root, 'docs', 'shipright')) && /ShipRight's own source, so this audit goes to/.test(r.stderr), r.stderr.trim().split('\n')[0].slice(0, 160));
+    }
+  }
+
   // The goal of 0.10: the page checks added here add 0 false alarms to the older fixtures and the 4
   // benchmark apps. (One real lead was found and fixed while building: a standing "Send reminder
   // emails" preference is not a risky default.)

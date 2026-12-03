@@ -9,7 +9,7 @@
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
-import { join, dirname, resolve, extname, sep } from 'node:path';
+import { join, dirname, resolve, extname, sep, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 
@@ -245,7 +245,52 @@ export async function looksSignedIn(page) {
 // landed_url is where the app went after sign-in, when that is not the start URL: an app the landing
 // page never links into is still reached, and the sign-in check runs on a page that needs the sign-in.
 export const SIGNIN_NOTE = 'signin.json';
-export const auditFolder = args => { const i = args.indexOf('--audit'); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? resolve(args[i + 1]) : null; };
+export const auditFolder = args => { const i = args.indexOf('--audit'); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? outsideSource(args[i + 1]) : null; };
+
+// ---- An audit never lands in ShipRight's own source (new in 0.10) -----------------------------------
+// When the folder an audit would be written to sits inside ShipRight's own repo (or inside any folder
+// that holds skills/shipright-audit/), it goes to ~/shipright-audits/docs/shipright/audits/<name>/
+// (SHIPRIGHT_AUDITS_HOME overrides ~/shipright-audits). Said once, in one line.
+export const auditsHome = () => resolve(process.env.SHIPRIGHT_AUDITS_HOME || join(homedir(), 'shipright-audits'));
+// The folder that holds skills/shipright-audit/: dir itself or a folder above it. Null when there is none.
+export function shipRightSource(dir = process.cwd()) {
+  for (let d = resolve(dir); ; d = dirname(d)) {
+    if (existsSync(join(d, 'skills', 'shipright-audit', 'SKILL.md'))) return d;
+    if (dirname(d) === d) return null;
+  }
+}
+const movedSaid = new Set();
+export function outsideSource(path, name = 'audit') {
+  const p = resolve(path);
+  const src = shipRightSource(p);
+  if (!src || (p + sep).startsWith(auditsHome() + sep)) return p;
+  const rel = p.slice(src.length).split(sep).filter(Boolean);
+  const at = rel.join('/').indexOf('docs/shipright/audits/');
+  const to = join(auditsHome(), 'docs', 'shipright', 'audits', ...(at === 0 ? rel.slice(3) : [rel.length ? rel[rel.length - 1] : 'current']));
+  if (!movedSaid.has(to)) { movedSaid.add(to); console.error(`${name}: ${src} is ShipRight's own source, so this audit goes to ${to}`); }
+  return to;
+}
+// The site part of an audit folder's name: the host of a URL (app-example-com), or the folder of a local app.
+export function siteSlug(target) {
+  const clean = t => String(t).toLowerCase().replace(/^www\./, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'app';
+  if (/^https?:/.test(target)) { try { return clean(new URL(target).hostname); } catch { return 'app'; } }
+  let d = resolve(target);
+  if (extname(d)) d = dirname(d);
+  // "app", "dist" or "public" says nothing: use the folder above it.
+  if (/^(app|dist|build|public|src|www|out|site)$/i.test(basename(d)) && dirname(d) !== d) d = dirname(d);
+  return clean(basename(d));
+}
+// This audit's own folder: <where>/docs/shipright/audits/<YYYY-MM-DD>-<site>/, where <where> is the
+// current folder, or ~/shipright-audits when the current folder is ShipRight's own source. A folder of
+// that name that already holds a pain map is an earlier audit and is never reused: the new one gets -2, -3...
+export function newAuditFolder(target, { cwd = process.cwd(), date = null, name = 'audit' } = {}) {
+  const now = new Date();
+  const day = date || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const base = outsideSource(join(resolve(cwd), 'docs', 'shipright', 'audits', `${day}-${siteSlug(target)}`), name);
+  let folder = base;
+  for (let n = 2; existsSync(join(folder, 'pain-map.md')); n++) folder = `${base}-${n}`;
+  return { folder, moved: !!shipRightSource(cwd), site: siteSlug(target), date: day };
+}
 export function readSignIn(audit) { try { return JSON.parse(readFileSync(join(audit, SIGNIN_NOTE), 'utf8')); } catch { return null; } }
 export function writeSignIn(audit, info) { mkdirSync(audit, { recursive: true }); writeFileSync(join(audit, SIGNIN_NOTE), JSON.stringify(info, null, 2) + '\n'); return join(audit, SIGNIN_NOTE); }
 
@@ -282,7 +327,7 @@ export function auditPaths(args, sub) {
   const flag = n => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
   const audit = auditFolder(args);
   const crawl = flag('--crawl') || (audit && existsSync(join(audit, 'screens', 'crawl.json')) ? join(audit, 'screens', 'crawl.json') : undefined);
-  return { audit, out: resolve(flag('--out') || (audit ? join(audit, sub) : join('docs', 'shipright', 'audits', 'current', sub))), crawl };
+  return { audit, out: flag('--out') ? resolve(flag('--out')) : (audit ? join(audit, sub) : outsideSource(join('docs', 'shipright', 'audits', 'current', sub))), crawl };
 }
 
 export const SIGNED_OUT_EXIT = 3;

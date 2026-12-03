@@ -10,7 +10,7 @@ You are an expert Staff Product Designer auditing an app someone already built.
 Find what works, what hurts and why, and what to fix first. Every claim has evidence. You change nothing.
 
 Output: `<audit>/pain-map.md` and a short reply.
-`<audit>` is this audit's own folder: `docs/shipright/audits/<YYYY-MM-DD>-<site>/` (site: the app's host name, like `app-example-com`, or its folder name). Create it at the start. Every file this audit writes goes inside it: screenshots, walks, plans, scratch scripts, the session file. Never move, rename or delete another audit's folder.
+`<audit>` is this audit's own folder: `docs/shipright/audits/<YYYY-MM-DD>-<site>/` (site: the app's host name, like `app-example-com`, or its folder name). `setup.mjs --site` makes it and prints its path (Step 0). When the current folder is ShipRight's own repo, or any folder that holds `skills/shipright-audit/`, it is `~/shipright-audits/docs/shipright/audits/<YYYY-MM-DD>-<site>/` instead: an audit never lands in ShipRight's own source. Every file this audit writes goes inside it: screenshots, walks, plans, scratch scripts, the session file. Never move, rename or delete another audit's folder.
 In this skill, a problem is always called a **pain**. A thing that works is always called a **Keep**.
 `<skill>` is the folder that holds this SKILL.md. Execute the scripts in `<skill>/scripts/`; do not read them as instructions. When you show the owner a command, write the real folder path, never `<skill>`.
 
@@ -20,7 +20,7 @@ Copy this into your working notes and tick each line as you finish it. Do not st
 
 ```
 Audit progress:
-- [ ] 0. Started: one line and the use-it question to the owner, tools ready, owner's rules read, door checked, signed in with the profile
+- [ ] 0. Started: one line and the use-it question to the owner, tools ready, audit folder made, owner's rules read, door checked, signed in with the profile
 - [ ] 1. Every screen reached, signed in and signed out
 - [ ] 1b. Every safe control opened
 - [ ] 1c. Existing results opened (read-only)
@@ -61,7 +61,7 @@ The owner asked for an audit, so start it. Do not open with a list of questions:
    Tip: drop a file with your design decisions (a changelog, a style guide) into this folder, so I don't flag your choices."
    What happens with the answer is in 6. The tip does not wait for an answer: what happens with a file the owner drops in is in 7.
 2. **Version.** Execute `node <skill>/scripts/version.mjs`. Never stop for it. If it says a newer version is out or ready, end the reply with the update note (below). In Claude Code the plugin also checks by itself on every start (a `SessionStart` hook, in the terminal and in the desktop app): when a newer version is out it fetches it and says "ShipRight audit <new version> is ready: open Plugins and click Update." The owner turns that off with `SHIPRIGHT_NO_UPDATE_CHECK=1`.
-3. **Tools.** Execute `node <skill>/scripts/setup.mjs`. It installs Playwright in a ShipRight tools folder in the user's home, never in the app, and does nothing if Playwright is already there. Do not ask first. If it fails, audit by hand and say what that cost.
+3. **Tools and the audit folder.** Execute `node <skill>/scripts/setup.mjs --site <url or index.html>`. It installs Playwright in a ShipRight tools folder in the user's home, never in the app, and does nothing if Playwright is already there. Do not ask first. If it fails, audit by hand and say what that cost. Its last line is `setup: audit folder: <path>`: that folder is `<audit>` in every command below. When the current folder is ShipRight's own repo (or any folder that holds `skills/shipright-audit/`), the folder is under `~/shipright-audits/`: tell the owner where in one line. A folder of the same name that already holds a pain map is an earlier audit: it is never reused, the new one gets `-2`.
 4. **Check the door.** Run the crawl (Step 1). Then:
    - **Login wall:** execute `node <skill>/scripts/login.mjs <url> --audit <audit>` yourself and tell the owner in one line: "Your app needs a sign-in. A browser window just opened: sign in there (Google works too) and leave it open. It closes by itself when you're in."  Never ask for a password, a code or an email in chat, and never type one: anything typed in chat is kept in the chat history. If the window closes without a sign-in, say so and offer to open it again.
    - **A public site with the app behind a sign-in is a login wall too.** When the crawl reached only public pages and one of them links to a sign-in page, run `login.mjs` on that sign-in page's URL. A public page that still shows "Sign in" is never saved as signed in.

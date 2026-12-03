@@ -45,7 +45,7 @@
 // Writes <out>/<width>-NN.png per step, walk.json (full log) and walk.md (summary table).
 // Needs Node 18+ and Playwright with Chromium. Exit 0 walk finished at both widths, 1 a width broke, 2 usage.
 import { createRequire } from 'node:module';
-import { openContext, signInFlags, settle, normUrl, analyzeScript, mergeLeads, useLimits, heldBy, auditFolder, landedOn, DANGER, CHANGES, CLICK_KIND, guardOutside, guardReady, notFollowedList, notFollowedNote } from './browser.mjs';
+import { openContext, signInFlags, settle, normUrl, analyzeScript, mergeLeads, useLimits, heldBy, auditFolder, landedOn, DANGER, CHANGES, CLICK_KIND, outsideSource, guardOutside, guardReady, notFollowedList, notFollowedNote } from './browser.mjs';
 import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve, join, dirname, extname, sep, basename } from 'node:path';
@@ -69,7 +69,7 @@ if (unknown.length) { console.error(`walk: unknown step type(s): ${unknown.map((
 const { session, profile, landed } = signInFlags(args, 'walk');
 const oi = args.indexOf('--out');
 const slug = String(plan.task || basename(planPath, '.json')).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'task';
-const outDir = resolve(oi >= 0 ? args[oi + 1] : join(auditFolder(args) || join('docs', 'shipright', 'audits', 'current'), 'walks', slug));
+const outDir = oi >= 0 ? resolve(args[oi + 1]) : join(auditFolder(args) || outsideSource(join('docs', 'shipright', 'audits', 'current')), 'walks', slug);
 mkdirSync(outDir, { recursive: true });
 // What the owner ruled out when they said yes with limits (null when there is no limits file).
 const limits = useLimits(args, outDir, 'walk');
