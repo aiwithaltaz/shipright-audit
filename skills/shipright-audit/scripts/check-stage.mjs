@@ -17,6 +17,8 @@
 //   - Screens has an "AI features" column. Every AI feature named there needs a row in "## AI choices"
 //     (feature, what it decides, can the user change it, at what level, can they add their own). A "no"
 //     there cites a pain with the lens "AI control".
+//   - When screens/crawl.json lists device features (camera, microphone, downloads...), Not verified has
+//     the part "Test on a real phone" and names each one, with any quality setting (1080p 60fps).
 //        node <skill>/scripts/check-stage.mjs --self-test
 // Exit 0 pass, 1 fail (fix and rerun), 2 usage. No dependencies.
 import { readFileSync, existsSync, readdirSync, statSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -385,6 +387,22 @@ export function check(md, dir = null) {
       // Files skipped for fairness (they may list the owner's current complaints) are named, not hidden.
       for (const m of rulesRaw.matchAll(/^- (.+?): its name says it may list/gm)) if (!md.includes(basename(m[1]))) errors.push(`owner-rules.md skipped ${m[1]} without opening it. Say so in the "Context used" line: "skipped ${basename(m[1])} (may list current complaints)".`);
     }
+    // Test on a real phone (new in 0.10): features that depend on the device (camera, microphone, speech
+    // recognition, downloads, notifications, payments) are named in Not verified, with any quality
+    // setting the app offers. No emulator proves them.
+    const loosely = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    for (const f of findAll(dir, 'crawl.json')) {
+      let feats = [];
+      try { feats = JSON.parse(readFileSync(f, 'utf8')).device_features || []; } catch {}
+      if (!feats.length) continue;
+      const nvLoose = loosely(notVerifiedText);
+      if (!/test on a real phone/i.test(notVerifiedText)) { errors.push(`Not verified: add the part "Test on a real phone". The crawl saw features no emulator can prove (${feats.map(x => x.feature).join(', ')}). Copy the lines under "Test on a real phone" in crawl.md.`); break; }
+      for (const x of feats) {
+        if (!nvLoose.includes(loosely(x.feature))) errors.push(`Not verified, "Test on a real phone": name "${x.feature}" (seen on ${(x.screens || []).join(', ') || 'a screen'}).`);
+        else if ((x.quality || []).length && !x.quality.some(q => nvLoose.includes(loosely(q)))) errors.push(`Not verified, "Test on a real phone": the app offers a quality setting for ${x.feature} (${x.quality.join(', ')}). Name it, so the owner tests at that setting.`);
+      }
+      break;
+    }
     // Mid-load screenshots: a screen the crawl saw still changing cannot carry a claim on its own.
     const cj = find(dir, 'crawl.json');
     if (cj) {
@@ -630,6 +648,8 @@ function selfTest() {
   const aiScreen = good.replace('screens/home-1280.png, screens/home-390.png | none |', 'screens/home-1280.png, screens/home-390.png | Auto-cut, Draft reply |');
   const aiTable = '\n## AI choices\n| Feature | What it decides | Can the user change it | At what level | Can add their own |\n|---|---|---|---|---|\n| Auto-cut | Which lines of the transcript to cut | Yes | A word or a line | Yes: select any text and cut it |\n| Draft reply | The whole reply text | No: P01 | The whole draft only | No: P01 |\n';
   const dirWith = (files) => { const x = mkdtempSync(join(tmpdir(), 'gate-v10-')); for (const sub of ['screens', 'visual', 'before-after']) mkdirSync(join(x, sub)); for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(x, f), ''); for (const [f, v] of Object.entries(files)) writeFileSync(join(x, f), typeof v === 'string' ? v : JSON.stringify(v)); return x; };
+  const dPhone = dirWith({ 'screens/crawl.json': { device_features: [{ feature: 'camera', screens: ['s02'], signals: ['a "Record" button'], quality: ['1080p 60fps', '720p 30fps'], try: 'record 30 seconds' }] } });
+  const phoneLine = '- Screen reader behavior\n\n### Test on a real phone\n\n- Camera (Record on s02): record 30 seconds at 1080p 60fps on a real phone, then play it back';
   cov.push(
     ['keeps: a "no convention" Keep that quotes no how-to line fails (new in 0.10)', check(newKeep).some(e => e.includes('Keeps K2: this Keep is marked "no convention"'))],
     ['keeps: a "no convention" Keep that quotes the on-screen how-to line passes', check(newKeep.replace('| Editor | no convention |', '| Editor | no convention. How to use: "Click a line to cut or keep it" |')).length === 0],
@@ -641,6 +661,9 @@ function selfTest() {
     ['ai: a pain ID that is not in Pains fails', check(aiScreen + aiTable.replace(/P01/g, 'P77')).some(e => e.includes('P77 is not in Pains'))],
     ['ai: Screens with no AI features column fails', check(good.replace('| Screenshot | AI features |', '| Screenshot | Extra |')).some(e => e.includes('add an "AI features" column'))],
     ['ai: every screen "none", no table needed', check(good).filter(e => /AI choices/.test(e)).length === 0],
+    ['phone: device features with no "Test on a real phone" part fail', check(good, dPhone).some(e => e.includes('add the part "Test on a real phone"') && e.includes('camera'))],
+    ['phone: the part must name the quality setting the app offers', check(good.replace('- Screen reader behavior', '- Screen reader behavior\n\n### Test on a real phone\n\n- Camera: record a clip on a real phone'), dPhone).some(e => e.includes('offers a quality setting for camera (1080p 60fps, 720p 30fps)'))],
+    ['phone: a line that names the feature and the setting passes', check(good.replace('- Screen reader behavior', phoneLine), dPhone).length === 0],
     ['settings changed count as actions', (() => { const x = dirWith({}); mkdirSync(join(x, 'explore')); writeFileSync(join(x, 'explore/explore.json'), JSON.stringify({ leads: [], use: { switches_flipped: 1, option_picks: 0, settings_changed: 4 } })); return check(listed.replace('yes (3 actions)', 'yes (5 actions)'), x).length === 0 && check(listed, x).some(e => e.includes('the scripts recorded 5')); })()],
   );
   const covFailed = cov.filter(([, pass]) => !pass).map(([name]) => name);

@@ -96,6 +96,8 @@ If the owner gives instructions at any point (what to skip, what is allowed), fo
 
 - **The app's own landing page.** When `signin.json` says the app landed on another page after sign-in (for example `/dashboard`), the crawl starts there too and follows that page's links first. An app that the public page never links into is still crawled.
 - It saves every reachable screen at 390 and 1280 wide, with its H1, actions, form fields and console errors.
+- **A third pass as a phone.** It loads every screen once more as an emulated iPhone 15 (its screen size, touch and its browser's name) and saves `sNN-iphone.png` next to the 390 screenshot. A site that sends phones a different page shows it here and nowhere else. Look at each one. `--no-emulate` skips the pass: then say so in Not verified.
+- **Test on a real phone.** No emulator proves what depends on the device: the camera's resolution and frame rate, the microphone, speech recognition, file downloads, push notifications, payments. `crawl.md` lists each such feature it saw under "Test on a real phone", with the quality setting the app offers (1080p, 60 fps, 4K). Copy those lines into the pain map's Not verified, under "Test on a real phone".
 - Every script waits for each page to settle (no spinners, numbers stop changing) before reading it. `crawl.md` marks a screen that never settled as **may be mid-load**: do not cite its counts or empty messages as real.
 - If Playwright's own browser will not start, every script falls back to the installed Microsoft Edge, then Google Chrome, then Playwright's WebKit. To force one, set `SHIPRIGHT_BROWSER=msedge` (or `chrome`, `webkit`).
 - `crawl.md` flags a **login wall**, **mostly empty** screens, and **label drift** (links that go to the same place under different words).
@@ -302,6 +304,7 @@ Mark each pain Now, Next or Later. Now is what fits one release. Group the Now p
 - [ ] Every script lead (visual V##, explore E##, existing results R##, design-system drift C##, walk results W-...) is decided in Script leads: a pain ID, or Rejected with a reason.
 - [ ] Category conventions has at least 10 rows, each with a Kind, a Source and a verdict. At least 3 rows are "How it works". With a web tool, at least half the rows have a linked Source with the date checked.
 - [ ] First impression has a score and a reason for T1 to T9, and a verdict.
+- [ ] When the crawl saw features that depend on the device: Not verified has the part "Test on a real phone" and names each one, with the quality setting the app offers.
 - [ ] When `owner-rules.md` exists: the pain map has Owner decisions respected (rows, or "None" and why), every owner quote stands word for word in `owner-rules.md`, and files skipped for fairness are named in "Context used".
 - [ ] No pain rests on a screenshot the crawl saved mid-load, unless loading is the pain.
 - [ ] No duplicate pains, and one problem per row.

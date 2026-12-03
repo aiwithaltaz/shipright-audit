@@ -24,7 +24,7 @@ Context used: <users, business goal, analytics, owner rules read (owner-rules.md
 
 ## Screens
 
-Every screen needs its 1280 and its 390 screenshot. A screen you could not see at 390 goes in Not verified by name.
+Every screen needs its 1280 and its 390 screenshot. A screen you could not see at 390 goes in Not verified by name. The crawl also saves each screen as an emulated phone (`sNN-iphone.png`): look at those too.
 AI features: name each feature on the screen where AI makes choices for the user (cuts, drafts, tags, picks, summaries), or write "none". Each one named needs a row in AI choices.
 
 | Screen | Job | Primary action | Actions | States seen | Screenshots (1280 and 390) | AI features |
@@ -112,6 +112,12 @@ One row per lead in `visual/visual.md` (V##), `explore/explore.md` (E##), `sampl
 - <what could not be checked, and why>
 - <if the app was not used as a user: How features behave when used (switches, sending, results)>
 - <on yes with limits: each thing the owner's limits held>
+
+### Test on a real phone
+
+Features that depend on the device. No emulator proves them: copy the lines from "Test on a real phone" in `screens/crawl.md`, and name the quality setting the app offers (1080p, 60 fps, 4K). Write "- None: no feature here depends on the device" if there are none.
+
+- <Camera (Record on s02): record 30 seconds at 1080p 60fps on a real phone, then play it back>
 
 ## Left behind
 
