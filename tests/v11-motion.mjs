@@ -39,10 +39,13 @@ const only = (x, kind) => x.leads.length === 1 && x.leads[0].kind === kind && /^
 
 export async function motionTests(ok, { hasPw } = {}) {
   {
-    const skill = readFileSync(join(root, 'skills/shipright-audit/SKILL.md'), 'utf8');
-    ok('motion: the skill names the 6 motion leads, the Motion table and the new rules (700ms or blocking, loops, one piece, no system)',
+    const read = f => readFileSync(join(root, f), 'utf8');
+    const skill = read('skills/shipright-audit/SKILL.md'), craft = read('skills/shipright-audit/references/visual-craft.md'), agents = read('AGENTS.md');
+    ok('motion: the skill and the visual-craft lens (V26) name the 6 motion leads, the Motion table and the new rules (700ms or blocking, loops, one piece, no system)',
       KINDS.every(k => skill.includes(`**${k}**`)) && /`## Motion` table in `explore\.md`/.test(skill) && /over 700ms as the answer to a click, or it blocks the next action: never for length alone/.test(skill) && /loops like a shimmer or a spinner are fine/.test(skill)
-      && /a box that resizes as one piece is fine/.test(skill) && /more than 2 easing curves move things, or the durations follow no system/.test(skill) && /Read `references\/motion\.md`/.test(skill) && /reduce motion/.test(skill) && !/over 500ms/.test(skill), 'SKILL.md Step 5');
+      && /a box that resizes as one piece is fine/.test(skill) && /more than 2 easing curves move things, or the durations follow no system/.test(skill) && /Read `references\/motion\.md`/.test(skill) && /reduce motion/.test(skill) && !/over 500ms/.test(skill)
+      && /## V26\. Motion explains/.test(craft) && KINDS.every(k => craft.includes('`' + k + '`')) && /`references\/motion\.md`/.test(craft) && !/over 500ms/.test(craft)
+      && KINDS.every(k => agents.includes('`' + k + '`')) && /references\/motion\.md/.test(agents) && !/over 500ms/.test(agents), 'SKILL.md Step 5, visual-craft.md V26, AGENTS.md');
     // references/motion.md: what premium motion looks like, in ShipRight's own words, as a guide.
     const file = join(root, 'skills/shipright-audit/references/motion.md'), guide = existsSync(file) ? readFileSync(file, 'utf8') : '';
     const marks = [/one strong ease-out curve/i, /one spring for presses/i, /hover and selection pills that slide/i, /boxes that resize as one piece/i, /menus that open from where they hang/i, /fades in, drops a few pixels and grows/i, /content swaps with a soft blur fade/i, /staggered rises/i, /about 30ms apart/i, /skeleton shimmer, then reveal/i, /reduced motion respected/i];

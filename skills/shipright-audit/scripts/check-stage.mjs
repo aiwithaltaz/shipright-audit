@@ -905,8 +905,25 @@ function selfTest() {
     ['brief: a screen with no moment fails', check(swapBrief(t => t.replace('| Home | Before booking: see what is offered and start |', '| Prices | While choosing: compare services |'))).some(e => e.includes('No row (or an empty one) for: Home'))],
     ['brief: no Sources line fails', check(swapBrief(t => t.replace(/- Sources:.*\n/, ''))).some(e => e.includes('add the line "Sources:"'))],
   );
+  // 0.11: components, mode switches, the slop count, the design system, backend and security, full keys.
+  const dir11 = files => { const d = mkdtempSync(join(tmpdir(), 'gate-11-')); mkdirSync(join(d, 'screens')); for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(d, f), ''); for (const [f, v] of Object.entries(files)) { mkdirSync(dirname(join(d, f)), { recursive: true }); writeFileSync(join(d, f), JSON.stringify(v)); } return d; };
+  const dsLine = '3 card styles, 1 button style, 6 spacing values (1 off-system), 2 dropdown kinds (native and custom)';
+  const lookOnly = 'This is not a penetration test. Nothing was attacked.';
+  const backend = (line, verdict = 'Fine') => `\n## Backend and security (look only)\n\n${line}\n\n| Check | What was seen | Verdict |\n|---|---|---|\n| Security headers | Every header is set on the main page | ${verdict} |\n`;
+  const fakeKey = ['sk', 'live', 'Zx8Kq2Lm9Tv4Rb7Yc3Nd6HcY'].join('_');
+  const dSurf = dir11({ 'surface/surface.json': { leads: [] } }), dDs = dir11({ 'consistency/consistency.json': { leads: [], design_system: { summary: dsLine } } });
+  cov.push(
+    ['components: a kind of component components.mjs found needs its row (new in 0.11)', check(good, dir11({ 'components/components.json': { leads: [], checked: [{ component: 'Button', pages: ['/'], instances: 4, parts_missing: [], states_missing: [], leads: [] }] } })).some(e => e.includes('Missing section "## Components checked"'))],
+    ['mode switches: a mode the scripts saw needs its row (new in 0.11)', check(good, dir11({ 'visual/visual.json': { leads: [], modes: [{ mode: 'Test mode', options: ['on', 'off'], pages: ['/settings'] }] } })).some(e => e.includes('Missing section "## Mode switches"'))],
+    ['slop: T8 quotes the count the scripts made (new in 0.11)', check(good, dir11({ 'visual/visual.json': { leads: [], slop: { of: 10, signs: 5, hits: [], line: '5 of 10 slop signs: emoji used as icons' } } })).some(e => e.includes('First impression T8: the scripts counted 5 of 10 slop signs'))],
+    ['design system: the summary line is quoted (new in 0.11)', check(good, dDs).some(e => e.includes('Missing section "## Design system"')) && check(good + `\n## Design system\n\n${dsLine}\n`, dDs).length === 0 && check(good + '\n## Design system\n\nA few card styles.\n', dDs).some(e => e.includes('quote the summary line'))],
+    ['backend: the section is required when surface.mjs ran, with its line (new in 0.11)', check(good, dSurf).some(e => e.includes('Missing section "## Backend and security (look only)"')) && check(good + backend(lookOnly), dSurf).length === 0 && check(good + backend('We looked at the backend.'), dSurf).some(e => e.includes(`keep the line "${lookOnly}"`))],
+    ['backend: a row needs a verdict', check(good + backend(lookOnly, ''), dSurf).some(e => e.includes('the verdict must be Fine, the pain ID'))],
+    ['a key written in full fails, and the message shows 4 characters only (new in 0.11)', (() => { const e = check(good.replace('Rule shown late', `Rule shown late ${fakeKey}`)); return e.some(x => x.includes('A key or token stands in full') && x.includes('****6HcY')) && !e.join(' ').includes(fakeKey); })()],
+    ['a masked key passes', check(good.replace('Rule shown late', 'Rule shown late ****6HcY')).length === 0],
+  );
   const covFailed = cov.filter(([, pass]) => !pass).map(([name]) => name);
-  console.log(covFailed.length === 0 ? `PASS  header, research, owner-rule, use-limit, lifecycle and 0.10 checks: ${cov.length} cases` : `FAIL  header, research, owner-rule, use-limit, lifecycle and 0.10 checks: ${covFailed.join(', ')}`);
+  console.log(covFailed.length === 0 ? `PASS  header, research, owner-rule, use-limit, lifecycle, 0.10 and 0.11 checks: ${cov.length} cases` : `FAIL  header, research, owner-rule, use-limit, lifecycle, 0.10 and 0.11 checks: ${covFailed.join(', ')}`);
   const g = check(good), b = check(bad);
   const expect = ['Controls opened:', 'Phone coverage:', 'Used as a user:', 'has no 390 screenshot', 'Competitor research:', 'verdict must be Matches', 'Compare at least 10', 'row for T9', 'T8: score must be', 'T8: say why', 'sentence verdict', 'duplicate ID', 'no screenshot path', 'heuristic or lens', 'severity "high"', 'cause "navigation"', 'source must start', 'need a principle', 'need a test', 'Reviewers:', 'Not verified', 'joins problems', 'sentences', 'Missing: no rows', 'Left behind'];
   const missing = expect.filter(e => !b.some(x => x.includes(e)));

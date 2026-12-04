@@ -1,9 +1,9 @@
 # Visual craft lens
 
-Use in Step 5 (Pass 3). Look at each main screen at full desktop width, then at 390. Name the item (V1 to V24) a pain breaks.
-These are the problems a design lead spots in a second and usability checklists miss. `visual.mjs` measures V1, V2, V5, V6, V7, V8 and V9 to V24, and flags the clearest cases of V3 (too many labels on a card) and V4 (the only action buried at the bottom of a tall card). Density and placement still need your eyes on every main screen.
+Use in Step 5 (Pass 3). Look at each main screen at full desktop width, then at 390. Name the item (V1 to V26) a pain breaks.
+These are the problems a design lead spots in a second and usability checklists miss. `visual.mjs` measures V1, V2, V5, V6, V7, V8 and V9 to V24, and flags the clearest cases of V3 (too many labels on a card) and V4 (the only action buried at the bottom of a tall card). V25 comes from `consistency.mjs` and V26 from `explore.mjs`. Density and placement still need your eyes on every main screen.
 
-Contents: V1 Pills · V2 Counts · V3 Density · V4 Where the main action sits · V5 Alignment · V6 Spacing · V7 Shape and elevation · V8 Layering · V9 Template text · V10 Faint icons · V11 Overflowing its box · V12 Duplicates on one screen · V13 Stacked control rows · V14 Component borders · V15 Padding that matches · V16 Solid sticky and fixed layers · V17 Lists with statuses · V18 Set-once settings on work screens · V19 Label placement · V20 Risky checkboxes · V21 On the grid · V22 One icon size · V23 Content width · V24 Even gaps
+Contents: V1 Pills · V2 Counts · V3 Density · V4 Where the main action sits · V5 Alignment · V6 Spacing · V7 Shape and elevation · V8 Layering · V9 Template text · V10 Faint icons · V11 Overflowing its box · V12 Duplicates on one screen · V13 Stacked control rows · V14 Component borders · V15 Padding that matches · V16 Solid sticky and fixed layers · V17 Lists with statuses · V18 Set-once settings on work screens · V19 Label placement · V20 Risky checkboxes · V21 On the grid · V22 One icon size · V23 Content width · V24 Even gaps · V25 One design system · V26 Motion
 
 ## V1. Pills and badges are labels, not sentences
 
@@ -192,11 +192,27 @@ A work screen (a dashboard, a list, an inbox) is for today's work. A control you
 - The script (`uneven-gaps`) looks at 5 or more neighbors of one kind and reports a gap that is 5 to 12px off the others, with every gap listed: "16, 16, 24, 16, 16px".
 - Fine: a much bigger gap (it groups things on purpose), and anything with a heading or a divider between the two items.
 
+## V25. One design system
+
+- An app that holds together uses a short list of values: a handful of colors, one spacing scale, 2 or 3 corner sizes, 5 to 7 font sizes, 2 or 3 weights, 1 or 2 shadows. And one version of each component.
+- `consistency.mjs` counts every value in use across all screens and writes one line for the pain map's **Design system** section: "4 card styles, 3 button styles, 11 spacing values (4 off-system), 2 dropdown kinds (native and custom)".
+- Three leads come from it, each with crops. `off-system-value`: a value used once or twice that sits next to a value used much more often (14px padding where the rest is 12 or 16). `component-versions`: 3 or more styles of one component that do the same job (cards of a similar size, main buttons, text inputs, dropdowns, pills, dialogs). `native-custom-mix`: a dropdown, date input or checkbox drawn by the browser on one screen and custom-built on another.
+- Fine: a red button for a destructive action next to the main button, a second pill size for counts, and a browser default the author never set.
+- The fix is rarely "restyle this one". Name the one style to keep, and the value on the scale the odd one should use.
+
+## V26. Motion explains, and then gets out of the way
+
+- Motion shows where a thing came from and where it went. Read `references/motion.md` for what premium motion looks like (one ease-out curve, one spring for presses, pills that slide, boxes that resize as one piece). It is a guide, not the only correct style.
+- `explore.mjs` records how each dialog, drawer, panel, menu and tab appears and goes away (the `## Motion` table in `explore.md`) and reports 6 things. `motion-abrupt`: a dialog, drawer or panel shows and hides with no transition at all. `motion-slow`: the transition takes over 700ms as the answer to a click, or it blocks the next action (nothing in what opened takes a click yet, or the page behind is still covered). Length alone is never the lead. `motion-linear`: it moves 16px or more from one place to another at one constant speed, which looks mechanical. `motion-jank`: the app's own script blocks the page for over 50ms while it animates, so it stutters. `motion-layout`: a size or a position is animated and other content is squeezed or shoved sideways. `motion-inconsistent` (once per run): more than 2 different easing curves move things, or the durations follow no system (the same kind of thing opens over 3 or more different ones).
+- Fine: a menu, a popover, a tooltip or a tab that appears at once, a transition of 400 to 700ms that lets the user act at once, a fade at constant speed, a loop at constant speed (a shimmer, a spinner), a box that resizes as one piece (with the content after it following), and a drawer that slides over the page without moving anything else.
+- With the browser set to reduce motion, nothing should still slide, zoom or spin without need. That check is separate (`reduced-motion`).
+- Severity is usually 1 or 2. Use 3 when the stutter or the wait is on the main task.
+
 ## Judging visual leads from visual.mjs
 
 - **Decide every lead.** Each one gets a row in Script leads: the pain it became, or "Rejected:" and what you saw. A lead dropped silently is how an audit misses what the owner spots in a second.
 - **Confirm on the crop.** Reject a lead when the difference is intended (a featured card) or invisible at normal size, and say which.
 - **Several leads, one pain.** Misaligned dates and a big gap in the same cards can be one pain ("Card footers float"), but each lead still gets its row pointing to it.
 - **Cite the crop** as the evidence for the pain.
-- **Cause:** usually layout (V3 to V8, V10 to V19, V21 to V24) or copy (V1, V2, V9). V20 is usually rules or flow.
+- **Cause:** usually layout (V3 to V8, V10 to V19, V21 to V24) or copy (V1, V2, V9). V20 is usually rules or flow. V25 is usually a missing design system, and V26 is usually code (the transition).
 - **Severity:** usually 1 or 2. Use 3 when it hides the main action, misleads (V2), or repeats on every screen.

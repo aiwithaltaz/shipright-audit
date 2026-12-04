@@ -49,10 +49,11 @@ export async function inventoryTests(ok, { hasPw } = {}) {
     ];
     const lost = cases.filter(([, pass]) => !pass).map(([n]) => n);
     ok('gate: when consistency.mjs built the inventory, "Design system" quotes its summary line', lost.length === 0, lost.join(', ') || `${cases.length} cases`);
-    const tpl = readFileSync(join(root, 'skills/shipright-audit/templates/pain-map.md'), 'utf8'), skill = readFileSync(join(root, 'skills/shipright-audit/SKILL.md'), 'utf8');
+    const tpl = readFileSync(join(root, 'skills/shipright-audit/templates/pain-map.md'), 'utf8'), skill = readFileSync(join(root, 'skills/shipright-audit/SKILL.md'), 'utf8'), craft = readFileSync(join(root, 'skills/shipright-audit/references/visual-craft.md'), 'utf8');
     ok('design system: the template has the section and the skill says to copy the summary line and names the 3 leads',
       /## Design system\n[\s\S]*4 card styles, 3 button styles, 11 spacing values \(4 off-system\), 2 dropdown kinds \(native and custom\)/.test(tpl)
-      && /\*\*Design system\*\* section/.test(skill) && /\*\*off-system value\*\*/.test(skill) && /\*\*component versions\*\*/.test(skill) && /\*\*native and custom mixed\*\*/.test(skill), 'pain-map.md, SKILL.md');
+      && /\*\*Design system\*\* section/.test(skill) && /\*\*off-system value\*\*/.test(skill) && /\*\*component versions\*\*/.test(skill) && /\*\*native and custom mixed\*\*/.test(skill)
+      && /## V25\. One design system/.test(craft) && ['`off-system-value`', '`component-versions`', '`native-custom-mix`'].every(k => craft.includes(k)), 'pain-map.md, SKILL.md, visual-craft.md V25');
   }
   if (!hasPw) return;
   const [app, clean] = await Promise.all([inventory('tests/fixtures/system-app/index.html', 'plots.html,billing.html'), inventory('tests/fixtures/system-app/clean/index.html', 'plots.html,billing.html')]);

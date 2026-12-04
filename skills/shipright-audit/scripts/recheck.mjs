@@ -17,7 +17,8 @@
 //            Still there. They are kept in recheck.json, so a later run keeps them unless it names
 //            the pain again.
 // Reads, from the earlier folder: pain-map.md (the Pains table and the Script leads table), the leads in
-// visual.json, explore.json, samples.json, consistency.json and each walk.json, crawl.json, and the
+// visual.json, explore.json, samples.json, consistency.json, components.json, surface.json (0.11) and
+// each walk.json, crawl.json, and the
 // screenshots the pains cite. It never moves, renames or edits anything in the earlier folder.
 // Reads, from the new folder: the leads in the same JSON files, and recheck.json from an earlier run.
 // A lead then and a lead now are the same lead when they have the same kind and a page in common (the
@@ -136,8 +137,8 @@ if (args.includes('--verdicts')) {
 
 // ---- The script results of an audit folder --------------------------------------------------------
 // Only these files are opened. The session file and signin.json are never read here.
-const RESULT_FILES = ['crawl.json', 'visual.json', 'explore.json', 'samples.json', 'consistency.json', 'walk.json'];
-const SCRIPT = { visual: 'visual.mjs', explore: 'explore.mjs', samples: 'samples.mjs', consistency: 'consistency.mjs' };
+const RESULT_FILES = ['crawl.json', 'visual.json', 'explore.json', 'samples.json', 'consistency.json', 'components.json', 'surface.json', 'walk.json'];
+const SCRIPT = { visual: 'visual.mjs', explore: 'explore.mjs', samples: 'samples.mjs', consistency: 'consistency.mjs', components: 'components.mjs', surface: 'surface.mjs' };
 // A page, whatever the host or port: "/index.html#/library" and "http://127.0.0.1:5123/#/library" are one.
 const pageKey = u => {
   try {

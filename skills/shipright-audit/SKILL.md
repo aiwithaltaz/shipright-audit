@@ -368,7 +368,7 @@ Mark each pain Now, Next or Later. Now is what fits one release. Group the Now p
 - [ ] When `surface.mjs` ran: Backend and security (look only) has the line "This is not a penetration test. Nothing was attacked.", a row with a verdict for each check, and names every B## lead. No key or token stands in full anywhere: only its last 4 characters.
 - [ ] When the scripts saw a mode (Free or Pro, Live or Test, Personal or Team, Draft or Live): Mode switches has a row for each, with the 4 questions answered. A "No" names its pain.
 - [ ] Category conventions has at least 10 rows, each with a Kind, a Source and a verdict. At least 3 rows are "How it works". With a web tool, at least half the rows have a linked Source with the date checked.
-- [ ] First impression has a score and a reason for T1 to T9, and a verdict. Low taste scores need no pains of their own.
+- [ ] First impression has a score and a reason for T1 to T9, and a verdict. Low taste scores need no pains of their own. When `visual.mjs` counted slop signs, the T8 row quotes the count with the signs named ("5 of 10 slop signs: ...").
 - [ ] When the crawl saw features that depend on the device: Not verified has the part "Test on a real phone" and names each one, with the quality setting the app offers.
 - [ ] Every sign-in page on another site that a script did not follow is named in Not verified by its host.
 - [ ] In a re-check: the header says "Re-check of:", the Re-check table has a row for every earlier pain, each has a verdict (Fixed, Partly fixed or Still there) and its before and after image.
@@ -388,7 +388,7 @@ Mark each pain Now, Next or Later. Now is what fits one release. Group the Now p
 When the owner asks to check what got fixed ("re-check my app", "did my fixes work", or `/shipright-audit:audit <url> --recheck <earlier audit folder>`), run a re-check, not a new audit from zero.
 
 1. **A new folder.** Step 0 as usual: `setup.mjs --site` makes this re-check's own `<audit>`. The earlier audit's folder is never changed, moved or renamed.
-2. **The same screens and widths.** Run the normal scripts in the new folder (crawl, explore, samples, visual, consistency, and the same walks), so every earlier screenshot has its match.
+2. **The same screens and widths.** Run the normal scripts in the new folder (crawl, explore, samples, visual, consistency, components, surface, and the same walks), so every earlier screenshot has its match.
 3. **Compare.** Execute `node <skill>/scripts/recheck.mjs <index.html or url> --audit <audit> --recheck <earlier audit folder>`. Leave `--recheck` out (or write `latest`) and it takes the latest earlier audit of the same site, from `~/shipright-audits` or the current folder. It gives every earlier pain a verdict, **Fixed**, **Partly fixed** or **Still there**, with a before and after pair, and writes `<audit>/recheck.md` (pain, verdict, before, after), `recheck.json` and `<audit>/before-after/`: one side-by-side image per pain, before on the left, after on the right, the pain's one-line summary above, at 1280 and at 390.
 4. **Decide what the script could not.** A row that says **Decide** has no measured lead behind it. Open its before and after pair, judge it yourself, then run the command again with `--verdicts "P04=Fixed,P07=Still there"`. Never call a pain Fixed because nothing looked.
 5. **Anything new gets the normal audit.** Leads the earlier audit did not have are listed under **New** in `recheck.md`. Run Steps 2 to 10 on them as usual: pains, evidence, the gate. The header gets the line `Re-check of: <earlier audit folder> · <N> of <M> fixed, <K> new`, and the pain map gets the **Re-check** table copied from `recheck.md`.
@@ -403,9 +403,9 @@ Copy `templates/pain-map.md` to `<audit>/pain-map.md` and fill every section.
 Keep it short. In this order:
 
 1. **Verdict in one line:** how ready the app is, and the one theme to fix first. Then one line: "Gate: passed" or "Gate: failed on <box>". In a re-check the first line is "<N> of <M> fixed, <K> new".
-2. **First impression:** the 2 or 3 sentence taste verdict and the lowest-scoring T areas. When 3 or more taste scores are 3 or lower, add this line with those T areas: "The look is basic in places (T5, T8, T9). That's a redesign job: ShipRight's improve step will handle it."
+2. **First impression:** the 2 or 3 sentence taste verdict and the lowest-scoring T areas. When 3 or more taste scores are 3 or lower, add this line with those T areas: "The look is basic in places (T5, T8, T9). That's a redesign job: ShipRight's improve step will handle it." When the scripts made them, add the design-system line ("4 card styles, 3 button styles, ...") and the slop count with its signs.
 3. **Keeps:** the top 3, one line each.
-4. **Top pains:** up to 5 Blockers and Majors, each with its screenshot.
+4. **Top pains:** up to 5 Blockers and Majors, each with its screenshot. When Step 5d ran, add one line on the backend that starts "This is not a penetration test. Nothing was attacked." and names what it saw, with any key masked to its last 4 characters.
 5. **Themes:** 3 to 5, with the pain IDs in each.
 6. **Decisions for the owner:** up to 4. Each has 2 to 3 options, your pick first with the reason, and "You decide". Things that may be on purpose (a name, a tone, a style) are asked here, never listed as pains.
 7. **Confidence:** reviewers used, how much real data the screens held, and "These are expert findings. Test the top 3 with 3 to 5 real users." Offer a short user-test script. A feature with no convention whose screen does not say how to use it goes first on that user-test list.

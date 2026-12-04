@@ -349,6 +349,27 @@ export async function run11(ok, { hasPw } = {}) {
       rows.length === 10 && need.every((n, i) => rows[i].toLowerCase().includes(n.toLowerCase())) && phrases.every(x => doc.includes(x)) && /Slop alone is not a pain/.test(doc)
       && /references\/ai-slop\.md/.test(taste.split('## T8.')[1].split('## T9.')[0]) && /of 10 slop signs/.test(taste) && /references\/ai-slop\.md/.test(skill) && /of 10 slop signs/.test(skill) && /of 10 slop signs/.test(tpl), `${rows.length} signs`);
   }
+  // ---- Re-check mode reads the 0.11 leads -----------------------------------------------------------
+  // A pain that came from a component lead (U##) gets its verdict from the scripts in a re-check, like
+  // any other: Fixed when the lead is gone, Still there when it is measured again.
+  if (hasPw) {
+    const base = tmp('v11-recheck');
+    const page = (name, file) => { mkdirSync(join(base, name)); writeFileSync(join(base, name, 'index.html'), readFileSync(join(root, 'tests/fixtures/components-app', file))); return join(base, name, 'index.html'); };
+    const v1 = page('v1', 'passcode.html'), v2 = page('v2', 'good.html'), v3 = page('v3', 'dialog.html');
+    const folder = (group, date) => { const d = join(base, group, `${date}-recheck11-app`); mkdirSync(d, { recursive: true }); return d; };
+    const old = folder('old', '2026-11-20'), fixed = folder('fixed', '2026-12-04'), same = folder('same', '2026-12-04'), added = folder('added', '2026-12-04');
+    for (const [target, dir] of [[v1, old], [v2, fixed], [v1, same], [v3, added]]) { await runNode([S + 'crawl.mjs', target, '--audit', dir]); await runNode([S + 'components.mjs', target, '--audit', dir]); }
+    const lead = (readJson(join(old, 'components/components.json'), { leads: [] }).leads || [])[0] || { id: 'none', kind: 'none', what: 'components.mjs gave no lead', shot: 'none.png' };
+    const row = `| P01 | ${String(lead.what).replace(/\|/g, '/')} | Home, components/${lead.shot} | Everyone | Component: Text field | 3 | no submit control | Found |`;
+    writeFileSync(join(old, 'pain-map.md'), good.replace(/(## Pains\n\|[^\n]*\n\|[^\n]*\n)[\s\S]*?(\n\n## Missing)/, `$1${row}$2`) + `\n## Script leads\n| Lead | Check | Decision |\n|---|---|---|\n| ${lead.id} | ${lead.kind} | P01 |\n`);
+    const recheck = async dir => { const r = await runNode([S + 'recheck.mjs', dir === fixed ? v2 : dir === added ? v3 : v1, '--audit', dir, '--recheck', old]); return { r, json: readJson(join(dir, 'recheck.json'), { pains: [] }), md: existsSync(join(dir, 'recheck.md')) ? readFileSync(join(dir, 'recheck.md'), 'utf8') : '' }; };
+    const a = await recheck(fixed), b = await recheck(same), c = await recheck(added);
+    const verdict = x => ((x.json.pains || [])[0] || {}).verdict || `none (exit ${x.r.code} ${x.r.err.trim().slice(0, 120)})`;
+    ok('recheck: a pain from a component lead (U##) is Fixed when the lead is gone and Still there when it is measured again',
+      lead.kind === 'no-submit' && verdict(a) === 'Fixed' && /^1 of 1 fixed, 0 new/.test(a.md) && /U01 \(no-submit\) is not measured any more/.test(a.md) && verdict(b) === 'Still there' && /^0 of 1 fixed, 0 new/.test(b.md), `${lead.id} ${lead.kind}: ${verdict(a)}, then ${verdict(b)}`);
+    ok('recheck: a new component problem (a dialog with no way out) is listed under New, with its screenshot',
+      verdict(c) === 'Fixed' && /^1 of 1 fixed, 1 new/.test(c.md) && /## New[\s\S]*\| U01 \| no-dialog-exit \| The "Compare plans" dialog[^|]*\| `components\/U01-[^`]+\.png` \|/.test(c.md), c.md.split('\n')[0] || `exit ${c.r.code}`);
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
