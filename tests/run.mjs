@@ -375,6 +375,13 @@ if (hasPw) {
   await run11(ok, { hasPw });
 }
 
+// 24. The design-system inventory added in 0.11: tokens with counts, off-system values, component
+// versions, native vs custom (tests/v11-inventory.mjs).
+{
+  const { inventoryTests } = await import('./v11-inventory.mjs');
+  await inventoryTests(ok, { hasPw });
+}
+
 // 12. The gate runs from the command line with a relative path (the Windows bug in 0.3 skipped it silently)
 r = run(['skills/shipright-audit/scripts/check-stage.mjs', 'skills/shipright-audit/templates/pain-map.md']);
 ok('gate runs from the command line and fails an unfilled template', r.status === 1 && /^FAIL/.test(r.stdout), `exit ${r.status}`);

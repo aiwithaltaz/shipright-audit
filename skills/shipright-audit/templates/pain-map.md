@@ -73,6 +73,12 @@ Fill this when `components/components.md` exists: copy its table. One row for ev
 | Component | Where | Parts missing | States missing | Verdict |
 |---|---|---|---|---|
 
+## Design system
+
+Fill this when `consistency/consistency.md` exists: copy its summary line as it is, then say in a line or two what it means (which counts are too high, and what one system would look like). The off-system values, the components with 3 or more styles and the controls that are native on one screen and custom on another are C## leads: decide them in Script leads.
+
+<the summary line, like: 4 card styles, 3 button styles, 11 spacing values (4 off-system), 2 dropdown kinds (native and custom)>
+
 ## Keeps
 
 A Keep about the actions on an item points to the Item lifecycles rows that passed (for example "LC02, LC03").

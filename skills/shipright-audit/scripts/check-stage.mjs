@@ -32,6 +32,8 @@
 //     like the others, each field it typed into counts as an action, and "## Components checked" has a
 //     row for every kind of component it found: Component, Where, Parts missing, States missing, Verdict
 //     (Pass, the pain ID, or "Not verified:" and why).
+//   - When consistency/consistency.json holds the design-system inventory ("design_system"), the pain map
+//     has a "## Design system" section that quotes its summary line.
 //        node <skill>/scripts/check-stage.mjs --self-test
 // Exit 0 pass, 1 fail (fix and rerun), 2 usage. No dependencies.
 import { readFileSync, existsSync, readdirSync, statSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -472,6 +474,16 @@ export function check(md, dir = null) {
     }
     for (const host of outside) if (!notVerifiedText.includes(host.toLowerCase())) errors.push(`Not verified: a script did not follow a link or redirect to a sign-in page on another site. Add the line: "leads to ${host} sign-in, not followed".`);
     // A re-check of an earlier audit (new in 0.10): the header says which audit, every earlier pain has
+    // Design system (new in 0.11): when consistency.mjs built the inventory, the pain map has a "Design
+    // system" section that quotes its summary line (card styles, spacing values, dropdown kinds).
+    let dsLine = '';
+    try { const cj = find(dir, 'consistency.json'); if (cj) dsLine = ((JSON.parse(readFileSync(cj, 'utf8')).design_system || {}).summary || '').trim(); } catch {}
+    if (dsLine) {
+      const flat = t => String(t).toLowerCase().replace(/[`*>"]/g, '').replace(/\s+/g, ' ');
+      const sec = sections['Design system'];
+      if (!sec) errors.push(`Missing section "## Design system". consistency.mjs built the inventory: copy its summary line from consistency/consistency.md ("${dsLine}"), then say in a line or two what it means for the owner.`);
+      else if (!flat(sec.join(' ')).includes(flat(dsLine))) errors.push(`Design system: quote the summary line from consistency/consistency.md as it is: "${dsLine}".`);
+    }
     // Components checked (new in 0.11): components.mjs lists every kind of component it found. Each one
     // needs a row with a verdict, so no component is skipped: Pass, the pain ID, or Not verified and why.
     if (comp && (comp.checked || []).length) {

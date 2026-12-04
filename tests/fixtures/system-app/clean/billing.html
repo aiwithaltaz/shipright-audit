@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Orchard Club: Billing</title>
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<header class="top"><strong>Orchard Club</strong><nav aria-label="Main"><a href="index.html">Members</a><a href="plots.html">Plots</a><a href="billing.html">Billing</a></nav></header>
+<main>
+  <h1>Billing</h1>
+  <div class="tools">
+    <input class="field" type="text" placeholder="Name on the invoice" aria-label="Name on the invoice">
+    <label for="cycle">Billing cycle</label>
+    <select class="select" id="cycle"><option>Every year</option><option>Every 6 months</option><option>Every month</option></select>
+    <button class="btn" type="button">View all invoices</button>
+  </div>
+  <section class="grid">
+    <div class="card"><h2>Half plot</h2><p class="meta">Up to 3 trees, shared tools</p><span class="pill">40 a year</span></div>
+    <div class="card"><h2>Full plot</h2><p class="meta">Up to 6 trees, shared tools</p><span class="pill">70 a year</span></div>
+    <div class="card"><h2>Family plot</h2><p class="meta">Up to 10 trees, own shed</p><span class="pill">110 a year</span></div>
+  </section>
+  <p class="note">The next invoices go out on 1 March. Members who pay by 15 March keep their plot for the year.</p>
+  <table>
+    <thead><tr><th>Invoice</th><th>Member</th><th>Amount</th><th>Paid on</th></tr></thead>
+    <tbody>
+      <tr><td>2026-014</td><td>Ana Ruiz</td><td>70</td><td>3 March</td></tr>
+      <tr><td>2026-015</td><td>Tom Okafor</td><td>40</td><td>5 March</td></tr>
+      <tr><td>2026-016</td><td>Mei Tanaka</td><td>110</td><td>9 March</td></tr>
+    </tbody>
+  </table>
+</main>
+</body>
+</html>
