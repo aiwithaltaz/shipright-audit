@@ -28,6 +28,10 @@
 //   - "## Project brief" stands at the top, written before any judging (Step 0b), with 5 parts: what
 //     the app is, who it's for, its main promise, the 3 to 5 core jobs, and the moment each screen
 //     serves (a row for every screen in Screens). It also names its sources.
+//   - When components/components.json exists (components.mjs), its U## leads are decided in Script leads
+//     like the others, each field it typed into counts as an action, and "## Components checked" has a
+//     row for every kind of component it found: Component, Where, Parts missing, States missing, Verdict
+//     (Pass, the pain ID, or "Not verified:" and why).
 //        node <skill>/scripts/check-stage.mjs --self-test
 // Exit 0 pass, 1 fail (fix and rerun), 2 usage. No dependencies.
 import { readFileSync, existsSync, readdirSync, statSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -356,7 +360,7 @@ export function check(md, dir = null) {
     // Script leads ledger: no lead a script measured may vanish without a decision.
     let leads = [];
     const findAll = (d, name, depth = 0) => { if (depth > 4 || !existsSync(d)) return []; return readdirSync(d).flatMap(n => { const p = join(d, n); return n === name ? [p] : (statSync(p).isDirectory() ? findAll(p, name, depth + 1) : []); }); };
-    for (const name of ['visual.json', 'explore.json', 'samples.json', 'consistency.json']) {
+    for (const name of ['visual.json', 'explore.json', 'samples.json', 'consistency.json', 'components.json']) {
       const f = find(dir, name);
       if (!f) continue;
       try { const v = JSON.parse(readFileSync(f, 'utf8')); leads.push(...(v.leads || v.findings || []).map(l => l.id)); } catch {}
@@ -371,6 +375,9 @@ export function check(md, dir = null) {
       try { const v = JSON.parse(readFileSync(f, 'utf8')); leads.push(...(v.leads || []).map(l => l.id)); scriptActions += (v.used_actions || []).length; heldCost.push(...((v.spend || {}).held || []).map(x => String(x.target || ''))); } catch {}
     }
     try { const ex = find(dir, 'explore.json'); if (ex) { const use = JSON.parse(readFileSync(ex, 'utf8')).use || {}; scriptActions += (use.switches_flipped || 0) + (use.option_picks || 0) + (use.settings_changed || 0); heldCost.push(...(use.ask_owner || []).map(x => String(x.name || ''))); } } catch {}
+    // Each field components.mjs typed its one fake value into is an action too (new in 0.11).
+    let comp = null;
+    try { const cf = find(dir, 'components.json'); if (cf) { comp = JSON.parse(readFileSync(cf, 'utf8')); scriptActions += (comp.use || {}).fields_typed || 0; } } catch {}
     const plainly = t => String(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     for (const name of [...new Set(heldCost.filter(Boolean))]) {
       if (!plainly(notVerifiedText).includes(plainly(name))) errors.push(`Held for its cost: "${name}" was held because its cost was over the owner's limit or unclear. Ask the owner in the chat before you skip it. On yes, run it ("cost_ok") and it leaves this list. On no, or with nobody to ask, name "${name}" in Not verified with the answer.`);
@@ -387,7 +394,7 @@ export function check(md, dir = null) {
     // A dialog a script closed on load (a "What's new" notice) changed something for the owner: it may
     // not show again. Left behind must name it, with how it was closed.
     const closed = [];
-    for (const name of ['crawl.json', 'explore.json', 'visual.json', 'samples.json', 'consistency.json']) {
+    for (const name of ['crawl.json', 'explore.json', 'visual.json', 'samples.json', 'consistency.json', 'components.json']) {
       for (const f of findAll(dir, name)) { try { for (const d of (JSON.parse(readFileSync(f, 'utf8')).dialogs_closed || [])) if (d.how && !closed.some(c => c.dialog === d.dialog)) closed.push(d); } catch {} }
     }
     if (closed.length && !/dialog/i.test((sections['Left behind'] || []).join('\n'))) errors.push(`Left behind: the scripts closed ${closed.length === 1 ? 'a dialog' : `${closed.length} dialogs`} that covered a page (${closed.map(c => `"${c.dialog}" with ${c.how}`).join(', ')}). Name each one in Left behind, with how it was closed.`);
@@ -460,11 +467,33 @@ export function check(md, dir = null) {
     // A link or redirect a script did not follow, because it leads to a sign-in, consent or permission
     // page on another site (new in 0.10): Not verified names each host.
     const outside = new Set();
-    for (const name of ['crawl.json', 'explore.json', 'visual.json', 'samples.json', 'consistency.json', 'walk.json', 'recheck.json']) {
+    for (const name of ['crawl.json', 'explore.json', 'visual.json', 'samples.json', 'consistency.json', 'components.json', 'walk.json', 'recheck.json']) {
       for (const f of findAll(dir, name)) { try { for (const n of (JSON.parse(readFileSync(f, 'utf8')).not_followed || [])) if (n.host) outside.add(n.host); } catch {} }
     }
     for (const host of outside) if (!notVerifiedText.includes(host.toLowerCase())) errors.push(`Not verified: a script did not follow a link or redirect to a sign-in page on another site. Add the line: "leads to ${host} sign-in, not followed".`);
     // A re-check of an earlier audit (new in 0.10): the header says which audit, every earlier pain has
+    // Components checked (new in 0.11): components.mjs lists every kind of component it found. Each one
+    // needs a row with a verdict, so no component is skipped: Pass, the pain ID, or Not verified and why.
+    if (comp && (comp.checked || []).length) {
+      const cc = sections['Components checked'] ? table(sections['Components checked']) : null;
+      const kinds = comp.checked.map(c => c.component);
+      if (!cc || !cc.rows.length) errors.push(`${cc ? 'Components checked has no rows' : 'Missing section "## Components checked"'}. components.mjs found ${kinds.length} kind(s) of component (${kinds.join(', ')}). Copy the table from components/components.md and give every row a verdict: Pass, the pain ID, or "Not verified:" with the reason.`);
+      else {
+        for (const col of ['component', 'where', 'parts missing', 'states missing', 'verdict']) if (!cc.head.some(h => h.includes(col))) errors.push(`Components checked: add the column "${col}". The columns are Component, Where, Parts missing, States missing, Verdict.`);
+        const loose = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        const decided = new Map(table(sections['Script leads'] || []).rows.map(r => [r[0], r[r.length - 1] || '']));
+        for (const c of comp.checked) {
+          const r = cc.rows.find(row => loose(row[0]) === loose(c.component)) || cc.rows.find(row => loose(row[0]).includes(loose(c.component)));
+          if (!r) { errors.push(`Components checked: components.mjs found "${c.component}" on ${(c.pages || []).slice(0, 2).join(', ') || 'a screen'}, but it has no row here. Add it with its verdict.`); continue; }
+          const verdict = cell(cc, r, 'verdict') || '';
+          const pid = verdict.match(/\bP\d{2,}\b/);
+          if (!/^pass\b/i.test(verdict) && !pid && !/^not verified\W+\w+/i.test(verdict)) errors.push(`Components checked "${c.component}": the verdict must be Pass, the pain ID, or "Not verified:" with the reason.`);
+          if (pid && !ids.has(pid[0])) errors.push(`Components checked "${c.component}": ${pid[0]} is not in Pains.`);
+          const became = (c.leads || []).filter(id => /\bP\d{2,}\b/.test(decided.get(id) || ''));
+          if (/^pass\b/i.test(verdict) && became.length) errors.push(`Components checked "${c.component}": the verdict says Pass, but ${became.join(', ')} became a pain in Script leads. Write that pain ID as the verdict.`);
+        }
+      }
+    }
     // a verdict, and each has its before and after image.
     const rj = find(dir, 'recheck.json');
     if (rj) {

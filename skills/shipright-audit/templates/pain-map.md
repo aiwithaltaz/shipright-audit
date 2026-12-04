@@ -66,6 +66,13 @@ Fill this when any screen names an AI feature. One row per feature. "Can the use
 | Feature | What it decides | Can the user change it | At what level (a word, a line, one field, the whole draft) | Can they add their own |
 |---|---|---|---|---|
 
+## Components checked
+
+Fill this when `components/components.md` exists: copy its table. One row for every kind of component the script found. Add what you see by eye with `references/components.md` (anatomy, states, behavior, accessibility). Verdict: `Pass`, the pain ID (lens "Component: <name>"), or `Not verified:` and why. A component whose lead became a pain cannot say Pass.
+
+| Component | Where | Parts missing | States missing | Verdict |
+|---|---|---|---|---|
+
 ## Keeps
 
 A Keep about the actions on an item points to the Item lifecycles rows that passed (for example "LC02, LC03").
@@ -106,7 +113,7 @@ Only in a re-check (`recheck.md` is in this folder). Copy its table: one row per
 
 ## Script leads
 
-One row per lead in `visual/visual.md` (V##), `explore/explore.md` (E##), `samples/samples.md` (R##), `consistency/consistency.md` (C##) and each `walk.md` (W-...). Decision: the pain ID it became, or "Rejected: <what you saw>".
+One row per lead in `visual/visual.md` (V##), `explore/explore.md` (E##), `samples/samples.md` (R##), `consistency/consistency.md` (C##), `components/components.md` (U##) and each `walk.md` (W-...). Decision: the pain ID it became, or "Rejected: <what you saw>".
 
 | Lead | Check | Decision |
 |---|---|---|

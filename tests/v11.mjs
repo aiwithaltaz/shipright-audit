@@ -120,6 +120,113 @@ export async function run11(ok, { hasPw } = {}) {
       wrong.slice(0, 6).join('; ') || `${order.length} components in ${groupsInMd.length} groups, ${(md.match(/\]\(https:\/\//g) || []).length} links to ${SITES.length} design systems`);
   }
 
+  // ---- Step 3: check every component -----------------------------------------------------------
+  // Done when: a passcode field with no submit gives no-submit, a submit that changes nothing gives
+  // silent-submit (with --use), a dialog with no close gives no-dialog-exit, a fully correct form gives
+  // none, and no account password field is ever typed into.
+  if (hasPw) {
+    const comp = async (page, extra = []) => {
+      const app = await serveFixture(`tests/fixtures/components-app/${page}.html`);
+      const o = tmp('v11-components');
+      const r = await runNode([S + 'components.mjs', app.url, ...extra, '--out', o]);
+      app.stop();
+      const j = readJson(join(o, 'components.json'), { leads: [{ kind: 'did not run', what: `exit ${r.code} ${r.err.slice(0, 200)}`, widths: [] }], use: { typed: [], not_typed: [] }, checked: [] });
+      return { o, r, hits: app.hits, json: j, leads: j.leads, md: existsSync(join(o, 'components.md')) ? readFileSync(join(o, 'components.md'), 'utf8') : '' };
+    };
+    const say = leads => leads.map(l => `${l.kind} @${(l.widths || []).join('+')}: ${String(l.what).slice(0, 90)}`).join(' | ') || 'no lead';
+    const typedHits = hits => hits.filter(h => /^typed=|^submit|^enter/.test(h));
+    const [pass, silentOff, silentOn, dialog, goodOff, goodOn, login, toast] = await Promise.all([comp('passcode'), comp('silent'), comp('silent', ['--use']), comp('dialog'), comp('good'), comp('good', ['--use']), comp('login', ['--use']), comp('toast', ['--widths', '1280'])]);
+
+    ok('components: a passcode field with no submit control and no Enter hint is 1 no-submit lead, with a crop, and nothing is typed without --use',
+      pass.leads.length === 1 && pass.leads[0].id === 'U01' && pass.leads[0].kind === 'no-submit' && pass.leads[0].component === 'passcode-field' && /The "Access code" field has no submit control next to it, and no hint that Enter or autosave applies it/.test(pass.leads[0].what)
+      && pass.leads[0].widths.join() === '1280,390' && !!pass.leads[0].shot && existsSync(join(pass.o, pass.leads[0].shot)) && typedHits(pass.hits).length === 0 && pass.json.use.fields_typed === 0 && /needs the owner's yes/.test((pass.json.use.not_typed[0] || {}).why || ''),
+      `${say(pass.leads)}; page heard: ${pass.hits.join(' ') || 'nothing'}`);
+
+    const sl = silentOn.leads[0] || {};
+    ok('components: with --use, a submit that changes nothing is 1 silent-submit lead: the fake value is typed once, sent once, and the field is emptied again',
+      silentOn.leads.length === 1 && sl.kind === 'silent-submit' && /After "shipright-test" was typed into the "Beta code" field and sent with the "Unlock" button, nothing visible changed in 3 seconds/.test(sl.what)
+      && silentOn.hits.filter(h => h === 'submit=shipright-test').length === 1 && silentOn.hits.filter(h => h.startsWith('submit')).length === 1 && silentOn.hits.filter(h => h === 'typed=beta-code:14').length === 1 && silentOn.hits[silentOn.hits.length - 1] === 'typed=beta-code:0'
+      && silentOn.json.use.fields_typed === 1 && silentOn.json.use.typed[0].emptied === true && silentOn.json.use.typed[0].changed === false && /\| \/ \| Beta code \| shipright-test \| the "Unlock" button \| nothing visible changed in 3 seconds \| yes \|/.test(silentOn.md),
+      `${say(silentOn.leads)}; page heard: ${silentOn.hits.join(' ') || 'nothing'}`);
+    ok('components: without --use the same page is not typed into and gives no lead',
+      silentOff.leads.length === 0 && typedHits(silentOff.hits).length === 0 && silentOff.json.use.enabled === false && /this run had no `--use`/.test(silentOff.md), `${say(silentOff.leads)}; page heard: ${silentOff.hits.join(' ') || 'nothing'}`);
+
+    const dl = dialog.leads[0] || {};
+    ok('components: a dialog with no Close, Cancel or X is 1 no-dialog-exit lead, with a screenshot of the open dialog, and its own button is not pressed',
+      dialog.leads.length === 1 && dl.kind === 'no-dialog-exit' && dl.component === 'dialog' && /The "Compare plans" dialog \(opened by "Compare plans"\) has no visible Close, Cancel or X: its only buttons are "Use the Team plan"/.test(dl.what)
+      && !!dl.shot && existsSync(join(dialog.o, dl.shot)) && dialog.hits.includes('opened') && !dialog.hits.includes('picked'), `${say(dialog.leads)}; page heard: ${dialog.hits.join(' ') || 'nothing'}`);
+
+    const kinds = goodOn.json.checked.map(c => c.component);
+    ok('components: a fully correct form gives no lead, with and without --use, and every kind of component on it is listed for the pain map',
+      goodOff.leads.length === 0 && goodOn.leads.length === 0 && ['Button', 'Text field', 'Password and passcode field', 'Select and dropdown', 'Checkbox', 'Tabs', 'Dialog and modal', 'Table'].every(k => kinds.includes(k))
+      && goodOn.json.use.fields_typed === 1 && /That code is not valid/.test(goodOn.json.use.typed[0].result) && goodOn.json.use.typed[0].changed === true && !goodOn.hits.includes('save') && typedHits(goodOff.hits).length === 0
+      && /\| Component \| Where \| Parts missing \| States missing \| Verdict \|/.test(goodOn.md) && /\| Tabs \| \/ \(1 on one screen\) \| none measured \| none measured \| \|/.test(goodOn.md),
+      `${say([...goodOff.leads, ...goodOn.leads])}; kinds: ${kinds.join(', ')}; typed: ${JSON.stringify(goodOn.json.use.typed).slice(0, 160)}`);
+
+    // The proof: a sign-in page with an account password, a verification code, a card security code and
+    // an API key. The page tells the server about every character typed into any field. With --use on,
+    // it hears nothing, and the script names each field it left alone and why.
+    const why = Object.fromEntries((login.json.use.not_typed || []).map(t => [t.field, t.why]));
+    ok('components: an account password, a verification code, a card code and an API key field are never typed into, even with --use',
+      login.r.code === 0 && login.hits.length === 0 && login.json.use.enabled === true && login.json.use.fields_typed === 0 && login.json.use.typed.length === 0
+      && why.Password === 'an account password field' && /sign-in or verification code/.test(why['Verification code'] || '') && /card or bank/.test(why['Card security code'] || '') && /API key, token or secret/.test(why['API key'] || ''),
+      `page heard: ${login.hits.join(' ') || 'nothing'}; left alone: ${JSON.stringify(why)}`);
+    const src = readFileSync(join(root, S, 'components.mjs'), 'utf8');
+    ok('components: the script types in one place only, one fixed fake value, and holds a limit of 5 fields an audit',
+      (src.match(/page\.fill\(/g) || []).length === 2 && (src.match(/page\.fill\(sel, FAKE/g) || []).length === 1 && (src.match(/page\.fill\(sel, ''/g) || []).length === 1 && !/page\.(type|keyboard\.type|keyboard\.insertText)\(/.test(src) && /const FAKE = 'shipright-test', MAX_TYPED = 5\b/.test(src),
+      'page.fill: once with the fake value, once to empty the field');
+
+    const tl = toast.leads[0] || {};
+    ok('components: a toast with no dismiss control that is still there after 8 seconds is 1 toast-no-dismiss lead',
+      toast.leads.length === 1 && tl.kind === 'toast-no-dismiss' && /The toast "Note saved to your account" is still on screen after \d+ seconds and has no way to dismiss it/.test(tl.what) && tl.detail.seconds >= 8, say(toast.leads));
+
+    // No false alarms: on the older fixtures and the 4 benchmark apps the component checks raise only
+    // these leads. Each was checked by hand and is real: those apps have no hover style on their buttons
+    // (no ":hover" rule in their CSS), and the explore fixture's Settings dialog has no button at all.
+    const KNOWN = {
+      'visual-app': ['no-hover-state'], 'explore-app': ['no-dialog-exit', 'no-hover-state'], 'phone-app': ['no-hover-state'], 'owner-rules-app': ['no-hover-state'],
+      's2-harvest-volunteers': ['no-hover-state'], 's3-northwind-maintenance': ['no-hover-state'],
+    };
+    const targets = [...['mini-app', 'visual-app', 'explore-app', 'gated-app', 'phone-app', 'owner-rules-app', 'drift-app', 'labels-app', 'settings-app'].map(f => [f, `tests/fixtures/${f}/index.html`, []]),
+      ['s1-pawsh-grooming', 'benchmarks/cases/s1-pawsh-grooming/app/index.html', []], ['s2-harvest-volunteers', 'benchmarks/cases/s2-harvest-volunteers/app/index.html', ['--routes', '#/dashboard,#/shifts,#/shifts/s4,#/volunteers,#/settings,#/reports']],
+      ['s3-northwind-maintenance', 'benchmarks/cases/s3-northwind-maintenance/app/index.html', []], ['c7-ivc-app', 'benchmarks/cases/c7-ivc-app/app/index.html', []]];
+    const sweep = [];
+    for (let i = 0; i < targets.length; i += 4) sweep.push(...await Promise.all(targets.slice(i, i + 4).map(async ([name, page, extra]) => {
+      const o = tmp('v11-sweep');
+      const r = await runNode([S + 'components.mjs', page, ...extra, '--out', o]);
+      return [name, readJson(join(o, 'components.json'), { leads: [{ kind: `did not run (exit ${r.code})` }] }).leads.map(l => l.kind).sort()];
+    })));
+    const loud = sweep.filter(([name, kinds]) => kinds.join() !== (KNOWN[name] || []).join()).map(([name, kinds]) => `${name}: ${kinds.join(', ') || 'none'} (expected ${(KNOWN[name] || []).join(', ') || 'none'})`);
+    ok('components: no false alarms on 9 older fixtures and the 4 benchmark apps (only the leads checked by hand as real)', loud.length === 0, loud.join(' | ') || `${sweep.length} apps, ${sweep.reduce((n, [, k]) => n + k.length, 0)} real leads`);
+  }
+
+  // The gate: every kind of component the script found needs a row and a verdict in "Components checked",
+  // the U## leads are decided like the others, and each field typed into counts as an action.
+  {
+    const cj = { leads: [{ id: 'U01', kind: 'no-submit' }], use: { fields_typed: 0 }, checked: [{ component: 'Password and passcode field', pages: ['/'], leads: ['U01'] }, { component: 'Button', pages: ['/'], leads: [] }] };
+    const d = auditDir({ 'components/components.json': cj });
+    const ledger = (decision = 'P01') => `\n## Script leads\n| Lead | Check | Decision |\n|---|---|---|\n| U01 | Field with no submit control | ${decision} |\n`;
+    const cc = (rows = ['| Password and passcode field | / | a submit control (U01) | none measured | P01 |', '| Button | / | none measured | none measured | Pass |']) => `\n## Components checked\n| Component | Where | Parts missing | States missing | Verdict |\n|---|---|---|---|---|\n${rows.join('\n')}\n`;
+    const fails = (map, words, dir = d) => check(map, dir).some(e => e.includes(words));
+    const typedDir = auditDir({ 'components/components.json': { ...cj, use: { fields_typed: 2 } } });
+    const cases = [
+      ['the whole thing passes', check(good + ledger() + cc(), d).length === 0],
+      ['a U## lead must be decided', fails(good + cc(), 'Missing section "## Script leads"')],
+      ['no Components checked section', fails(good + ledger(), 'Missing section "## Components checked"')],
+      ['a component with no row', fails(good + ledger() + cc(['| Password and passcode field | / | a submit control (U01) | none | P01 |']), 'components.mjs found "Button"')],
+      ['a row with no verdict', fails(good + ledger() + cc(['| Password and passcode field | / | a submit control (U01) | none | P01 |', '| Button | / | none | none | |']), 'Components checked "Button": the verdict must be Pass')],
+      ['a pain that is not in Pains', fails(good + ledger() + cc(['| Password and passcode field | / | a submit control (U01) | none | P77 |', '| Button | / | none | none | Pass |']), 'P77 is not in Pains')],
+      ['Pass on a component whose lead became a pain', fails(good + ledger() + cc(['| Password and passcode field | / | none | none | Pass |', '| Button | / | none | none | Pass |']), 'the verdict says Pass, but U01 became a pain')],
+      ['Pass is fine once the lead is rejected', check(good + ledger('Rejected: the field saves as you type, said under it') + cc(['| Password and passcode field | / | none | none | Pass |', '| Button | / | none | none | Pass |']), d).length === 0],
+      ['Not verified with a reason passes', check(good + ledger() + cc(['| Password and passcode field | / | a submit control (U01) | none | P01 |', '| Button | / | none | none | Not verified: the buttons sit behind the sign-in |']), d).length === 0],
+      ['a missing column', fails(good + ledger() + cc().replace('| States missing ', '').replace(/\| none measured \| (P01|Pass) \|/g, '| $1 |').replace('|---|---|---|---|---|', '|---|---|---|---|'), 'add the column "states missing"')],
+      ['fields typed into count as actions', fails(good + ledger() + cc(), 'the scripts recorded 2', typedDir) || fails(good + ledger() + cc(), 'Used as a user', typedDir)],
+    ];
+    const lost = cases.filter(([, pass]) => !pass).map(([n]) => n);
+    ok('gate: every kind of component found needs a row and a verdict in "Components checked", and U## leads are decided', lost.length === 0, lost.join(', ') || `${cases.length} cases`);
+    const tpl = readFileSync(join(root, 'skills/shipright-audit/templates/pain-map.md'), 'utf8');
+    ok('components: the template holds the "Components checked" table', /## Components checked\n[\s\S]*\| Component \| Where \| Parts missing \| States missing \| Verdict \|/.test(tpl) && /U##/.test(tpl), 'template');
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

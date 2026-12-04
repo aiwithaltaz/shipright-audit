@@ -32,6 +32,7 @@ Audit progress:
 - [ ] 4. Pass 2: screens checked against the lenses
 - [ ] 4b. Category leaders researched live and compared (how they work, where things live)
 - [ ] 4c. AI choices checked: can the user change what the AI decided
+- [ ] 4d. Every component checked against the standards library: its parts and its states
 - [ ] 5. Pass 3: visual craft checked
 - [ ] 5b. Pass 4: taste checked, First impression filled
 - [ ] 6. Keeps named
@@ -222,6 +223,15 @@ AI output is a first draft. A user who cannot correct it has to accept it or sta
 
 Fill the pain map's **AI choices** table: feature, what it decides, can the user change it, at what level, can they add their own. A "No" (or "Partly") is a pain with the lens "AI control", and gets a Category conventions row that says how the leaders let users change it. Check it on the screen, or on an existing result (Step 1c): never generate anything to find out. What you could not see is "Not verified".
 
+## Step 4d: Check every component
+
+No component is skipped. `references/components.md` is the standard: for each of 37 kinds of component, from buttons to file uploads, it gives the anatomy, the states, the behavior, the accessibility needs and the common mistakes, with links to the design systems it rests on.
+
+1. Execute `node <skill>/scripts/components.mjs <index.html or url> --audit <audit>`. On every screen, at 1280 and at 390 wide, it finds each component and measures the parts and states it can: a text or passcode field with no submit control and no Enter hint (`no-submit`), a dialog, drawer or sheet with no Close, Cancel or X (`no-dialog-exit`; it opens only the controls `explore.mjs` saw open something, and closes them again), a toast with no dismiss that stays over 8 seconds (`toast-no-dismiss`), a choice with no label, a table with no headers, tabs where no option looks picked, buttons that do not change on hover, and a disabled control that looks enabled.
+2. **States that need use: only after the owner's yes.** Add `--use`. In each passcode or code field it types one fake value ("shipright-test") once, sends it once, waits 3 seconds and writes down what the app showed. Nothing visible is a `silent-submit` lead. It never types into an account password, a sign-in or verification code, a card field, or an API key, token or secret field, never into a field that sets a new code or already holds a value, and never into more than 5 fields an audit. Each field typed into is one action for the header and one row in Left behind.
+3. Copy the table from `components/components.md` into the pain map's **Components checked**: one row per kind of component found. Then judge by eye what the script cannot measure, against `references/components.md`, and give each row a verdict: `Pass`, the pain ID, or `Not verified:` and why. A pain uses the lens "Component: <name>" and names the part or state the standard asks for ("Dialog and modal: a way out").
+4. Decide every U## lead in Script leads.
+
 ## Step 5: Pass 3, visual craft
 
 Usability lenses miss what a design lead sees in a second: a sentence stuffed into a pill, a count that promises work that is not there, cards whose dates do not line up, a menu with the wrong corners hiding behind a sticky bar. Check these on purpose.
@@ -324,7 +334,8 @@ Mark each pain Now, Next or Later. Now is what fits one release. Group the Now p
 - [ ] Screens has an AI features column, and every AI feature named there has a row in AI choices (feature, what it decides, can the user change it, at what level, can they add their own). A "No" names its pain.
 - [ ] When any item type shows 3 or more states: Item lifecycles has a row for every state (ID, item, state, actions shown, verdict).
 - [ ] Every pain has a screen, a screenshot that exists, a heuristic or lens, a severity, one cause and a source.
-- [ ] Every script lead (visual V##, explore E##, existing results R##, design-system drift C##, walk results W-...) is decided in Script leads: a pain ID, or Rejected with a reason.
+- [ ] Every script lead (visual V##, explore E##, existing results R##, design-system drift C##, components U##, walk results W-...) is decided in Script leads: a pain ID, or Rejected with a reason.
+- [ ] When `components.mjs` ran: Components checked has a row for every kind of component it found, each with a verdict (Pass, the pain ID, or Not verified and why).
 - [ ] Category conventions has at least 10 rows, each with a Kind, a Source and a verdict. At least 3 rows are "How it works". With a web tool, at least half the rows have a linked Source with the date checked.
 - [ ] First impression has a score and a reason for T1 to T9, and a verdict. Low taste scores need no pains of their own.
 - [ ] When the crawl saw features that depend on the device: Not verified has the part "Test on a real phone" and names each one, with the quality setting the app offers.
