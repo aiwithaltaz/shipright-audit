@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Workshop</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: Arial, sans-serif; margin: 0; color: #1c1c1c; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; border-bottom: 1px solid #ddd; }
+main { padding: 24px; max-width: 760px; }
+button { padding: 8px 14px; font: inherit; border: 1px solid #999; border-radius: 8px; background: #fff; }
+.veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); display: grid; place-items: center; visibility: hidden; opacity: 0; transition: opacity 300ms ease-out, visibility 0s linear 300ms; }
+.card { width: min(520px, 92vw); max-height: 70vh; overflow: auto; background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 16px 48px rgba(0, 0, 0, .25); opacity: 0; transform: translateY(12px) scale(.98); transition: opacity 300ms ease-out, transform 300ms ease-out; }
+.card h2 { margin-top: 0; }
+.card li { padding: 6px 0; border-bottom: 1px solid #eee; }
+.card ul { list-style: none; padding: 0; }
+.veil.open { visibility: visible; opacity: 1; transition-delay: 0s; }
+.veil.open .card { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .card { transform: none; } }
+</style></head>
+<body>
+<header><strong>Workshop</strong><button id="open" aria-haspopup="dialog">Activity</button></header>
+<main>
+  <h1>Bench three</h1>
+  <p>Two jobs are on the bench today. The lathe is booked until four.</p>
+  <p>The next delivery of oak arrives on Monday morning.</p>
+</main>
+<div class="veil" id="veil">
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="title">
+    <h2 id="title">Activity this month</h2>
+    <ul id="rows"></ul>
+  </div>
+</div>
+<script>
+  const veil = document.getElementById('veil'), rows = document.getElementById('rows');
+  const fill = () => {
+    const until = performance.now() + 120;
+    let total = 0;
+    while (performance.now() < until) for (let i = 0; i < 2000; i++) total += Math.sqrt(i * 7 + total % 13);
+    rows.innerHTML = Array.from({ length: 12 }, (_, i) => `<li>Day ${i + 1}: ${3 + (i * 5 + Math.round(total) % 3) % 7} jobs finished</li>`).join('');
+  };
+  document.getElementById('open').onclick = () => {
+    veil.classList.add('open');
+    requestAnimationFrame(() => requestAnimationFrame(fill));
+  };
+  addEventListener('keydown', e => { if (e.key === 'Escape') veil.classList.remove('open'); });
+</script>
+</body>
+</html>

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Studio</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: Arial, sans-serif; margin: 0; color: #1c1c1c; }
+header { display: flex; gap: 12px; align-items: center; padding: 12px 24px; border-bottom: 1px solid #ddd; position: relative; }
+header strong { margin-right: auto; }
+main { padding: 24px; max-width: 760px; }
+button { padding: 8px 14px; font: inherit; border: 1px solid #999; border-radius: 8px; background: #fff; }
+.menu { position: absolute; right: 24px; top: 52px; width: 200px; background: #fff; border: 1px solid #ccc; border-radius: 10px; padding: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .15); }
+.menu button { display: block; width: 100%; border: 0; text-align: left; }
+.veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .4); visibility: hidden; opacity: 0; transition: opacity 250ms linear, visibility 0s linear 250ms; }
+.drawer { position: fixed; top: 0; bottom: 0; left: -300px; width: 300px; background: #fff; padding: 24px; box-shadow: 8px 0 32px rgba(0, 0, 0, .2); visibility: hidden; transition: left 250ms ease-out, visibility 0s linear 250ms; }
+.drawer a { display: block; padding: 10px 0; color: #1c1c1c; }
+.open.veil { visibility: visible; opacity: 1; transition-delay: 0s; }
+.open.drawer { visibility: visible; left: 0; transition-delay: 0s; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #2a7; animation: pulse 1s linear infinite; }
+@keyframes pulse { from { transform: scale(.6); } to { transform: scale(1.4); } }
+[role=tablist] { display: flex; gap: 8px; margin: 16px 0; }
+[role=tab][aria-selected=true] { background: #1c1c1c; color: #fff; }
+[role=tabpanel] { min-height: 160px; }
+@media (prefers-reduced-motion: reduce) { .drawer { transition: none; } .dot { animation: none; } }
+</style></head>
+<body>
+<header>
+  <strong>Studio</strong>
+  <button id="sections" aria-haspopup="dialog">Sections</button>
+  <button id="order" aria-haspopup="menu" aria-expanded="false">Order</button>
+  <div class="menu" role="menu" aria-label="Order" id="menu" hidden><button role="menuitem">Newest first</button><button role="menuitem">Oldest first</button><button role="menuitem">By name</button></div>
+</header>
+<main>
+  <h1>Autumn catalogue</h1>
+  <div role="tablist" aria-label="Catalogue">
+    <button role="tab" id="tab-a" aria-selected="true" aria-controls="panel-a">Pictures</button>
+    <button role="tab" id="tab-b" aria-selected="false" aria-controls="panel-b">Captions</button>
+  </div>
+  <div role="tabpanel" id="panel-a" aria-labelledby="tab-a"><p>Forty pictures are picked for the catalogue. Six still need a crop.</p><p>The cover picture is the one of the harbour at dusk.</p></div>
+  <div role="tabpanel" id="panel-b" aria-labelledby="tab-b" hidden><p>Every picture has a caption of one line. Twelve captions are still to be checked.</p><p>Captions are set in the same type as the page numbers.</p></div>
+</main>
+<div class="veil" id="veil"></div>
+<nav class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="Sections">
+  <p><span class="dot"></span> In step with the shared folder</p>
+  <a href="#/cover">Cover</a>
+  <a href="#/pictures">Pictures</a>
+  <a href="#/index">Index</a>
+</nav>
+<script>
+  const menu = document.getElementById('menu'), order = document.getElementById('order');
+  const veil = document.getElementById('veil'), drawer = document.getElementById('drawer');
+  const showMenu = on => { menu.hidden = !on; order.setAttribute('aria-expanded', String(on)); };
+  const showDrawer = on => { veil.classList.toggle('open', on); drawer.classList.toggle('open', on); };
+  order.onclick = () => showMenu(menu.hidden);
+  document.getElementById('sections').onclick = () => showDrawer(true);
+  veil.onclick = () => showDrawer(false);
+  addEventListener('keydown', e => { if (e.key === 'Escape') { showMenu(false); showDrawer(false); } });
+  for (const tab of document.querySelectorAll('[role=tab]')) tab.onclick = () => {
+    for (const t of document.querySelectorAll('[role=tab]')) { t.setAttribute('aria-selected', String(t === tab)); document.getElementById(t.getAttribute('aria-controls')).hidden = t !== tab; }
+  };
+</script>
+</body>
+</html>

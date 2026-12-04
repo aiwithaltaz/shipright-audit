@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Orders</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: Arial, sans-serif; margin: 0; color: #1c1c1c; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; border-bottom: 1px solid #ddd; }
+main { padding: 24px; max-width: 760px; }
+button { padding: 8px 14px; font: inherit; border: 1px solid #999; border-radius: 8px; background: #fff; }
+li { padding: 10px 0; border-bottom: 1px solid #eee; }
+ul { list-style: none; padding: 0; }
+.panel { position: fixed; top: 72px; right: 16px; width: min(340px, 92vw); height: 440px; background: #fff; border: 1px solid #ccc; border-radius: 12px; padding: 20px; box-shadow: 0 12px 36px rgba(0, 0, 0, .2); visibility: hidden; opacity: 0; transform: translateX(60px); transition: opacity 900ms ease-out, transform 900ms ease-out, visibility 0s linear 900ms; }
+.panel.open { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; }
+.panel h2 { margin-top: 0; }
+.panel label { display: block; margin: 12px 0; }
+@media (prefers-reduced-motion: reduce) { .panel { transform: none; } }
+</style></head>
+<body>
+<header><strong>Orders</strong><button id="open" aria-expanded="false" aria-controls="panel">Filters</button></header>
+<main>
+  <h1>This week</h1>
+  <ul>
+    <li>Order 1041, two chairs, waiting for pickup</li>
+    <li>Order 1042, one desk lamp, on its way</li>
+    <li>Order 1043, four shelves, delivered on Tuesday</li>
+  </ul>
+</main>
+<aside class="panel" id="panel" aria-label="Filters">
+  <h2>Filter the orders</h2>
+  <p>Show only the orders that match every box you tick below.</p>
+  <label><input type="radio" name="when" checked> Any day this week</label>
+  <label><input type="radio" name="when"> Today only</label>
+  <p>Orders that were delivered more than a month ago are kept in the yearly list.</p>
+</aside>
+<script>
+  const panel = document.getElementById('panel'), open = document.getElementById('open');
+  const set = on => { panel.classList.toggle('open', on); open.setAttribute('aria-expanded', String(on)); };
+  open.onclick = () => set(!panel.classList.contains('open'));
+  addEventListener('keydown', e => { if (e.key === 'Escape') set(false); });
+</script>
+</body>
+</html>

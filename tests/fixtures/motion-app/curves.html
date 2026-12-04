@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Recipes</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: Arial, sans-serif; margin: 0; color: #1c1c1c; }
+header { display: flex; gap: 12px; align-items: center; padding: 12px 24px; border-bottom: 1px solid #ddd; }
+header strong { margin-right: auto; }
+main { padding: 24px; max-width: 760px; }
+button { padding: 8px 14px; font: inherit; border: 1px solid #999; border-radius: 8px; background: #fff; }
+li { padding: 10px 0; border-bottom: 1px solid #eee; }
+ul { list-style: none; padding: 0; }
+.veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); display: grid; place-items: center; visibility: hidden; opacity: 0; transition: opacity 200ms ease-out, visibility 0s linear 200ms; }
+.card { width: min(480px, 92vw); background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 16px 48px rgba(0, 0, 0, .25); opacity: 0; transform: translateY(12px); transition: opacity 200ms ease-out, transform 200ms ease-out; }
+.card h2 { margin-top: 0; }
+.veil.open { visibility: visible; opacity: 1; transition-delay: 0s; }
+.veil.open .card { opacity: 1; transform: none; }
+.veil.open .card, .veil .card { transition-timing-function: ease-in-out; }
+.panel { position: fixed; top: 72px; right: 16px; width: min(340px, 92vw); height: 420px; background: #fff; border: 1px solid #ccc; border-radius: 12px; padding: 20px; box-shadow: 0 12px 36px rgba(0, 0, 0, .2); visibility: hidden; opacity: 0; transform: translateX(40px); transition: opacity 200ms ease-out, transform 200ms ease-out, visibility 0s linear 200ms; }
+.drawer { position: fixed; top: 0; bottom: 0; left: 0; width: 300px; background: #fff; padding: 24px; box-shadow: 8px 0 32px rgba(0, 0, 0, .2); visibility: hidden; transform: translateX(-300px); transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1), visibility 0s linear 200ms; }
+.drawer a { display: block; padding: 10px 0; color: #1c1c1c; }
+.panel.open { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; }
+.drawer.open { visibility: visible; transform: none; transition-delay: 0s; }
+.panel label { display: block; margin: 12px 0; }
+@media (prefers-reduced-motion: reduce) { .card, .panel, .drawer { transition: none; } }
+</style></head>
+<body>
+<header><strong>Recipes</strong><button data-opens="drawer" aria-haspopup="dialog">Sections</button><button data-opens="panel" aria-expanded="false" aria-controls="panel">Filters</button><button data-opens="card" aria-haspopup="dialog">Shortcuts</button></header>
+<main>
+  <h1>Suppers for the week</h1>
+  <ul>
+    <li>Leek and potato soup, ready in forty minutes</li>
+    <li>Baked rice with tomatoes and beans</li>
+    <li>Flatbreads with roast peppers</li>
+  </ul>
+</main>
+<nav class="drawer" id="drawer" data-layer role="dialog" aria-modal="true" aria-label="Sections">
+  <a href="#/soups">Soups</a>
+  <a href="#/bakes">Bakes</a>
+  <a href="#/breads">Breads</a>
+</nav>
+<aside class="panel" id="panel" data-layer aria-label="Filters">
+  <h2>Filter the recipes</h2>
+  <label><input type="radio" name="time" checked> Any cooking time</label>
+  <label><input type="radio" name="time"> Under half an hour</label>
+  <p>Recipes you have cooked before keep their star in this list.</p>
+</aside>
+<div class="veil" id="veil">
+  <div class="card" id="card" data-layer data-veil="veil" role="dialog" aria-modal="true" aria-labelledby="title">
+    <h2 id="title">Keyboard shortcuts</h2>
+    <p>Press N for a new recipe and F to find one. Press the arrow keys to move down the list.</p>
+    <button data-shut>Close</button>
+  </div>
+</div>
+<script>
+  const layers = [...document.querySelectorAll('[data-layer]')];
+  const show = (el, on) => { el.classList.toggle('open', on); const veil = document.getElementById(el.dataset.veil || ''); if (veil) veil.classList.toggle('open', on); };
+  for (const b of document.querySelectorAll('[data-opens]')) b.onclick = () => show(document.getElementById(b.dataset.opens), true);
+  for (const b of document.querySelectorAll('[data-shut]')) b.onclick = () => layers.forEach(el => show(el, false));
+  addEventListener('keydown', e => { if (e.key === 'Escape') layers.forEach(el => show(el, false)); });
+</script>
+</body>
+</html>

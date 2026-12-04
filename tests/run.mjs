@@ -382,6 +382,13 @@ if (hasPw) {
   await inventoryTests(ok, { hasPw });
 }
 
+// 25. Motion quality added in 0.11: abrupt, slow, linear, janky and layout-pushing motion
+// (tests/v11-motion.mjs).
+{
+  const { motionTests } = await import('./v11-motion.mjs');
+  await motionTests(ok, { hasPw });
+}
+
 // 12. The gate runs from the command line with a relative path (the Windows bug in 0.3 skipped it silently)
 r = run(['skills/shipright-audit/scripts/check-stage.mjs', 'skills/shipright-audit/templates/pain-map.md']);
 ok('gate runs from the command line and fails an unfilled template', r.status === 1 && /^FAIL/.test(r.stdout), `exit ${r.status}`);
