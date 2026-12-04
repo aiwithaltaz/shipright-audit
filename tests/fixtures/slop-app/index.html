@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Example Notes: notes for teams</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; color: #f4f4fb; background: #0d0b1f; }
+  main { position: relative; overflow: hidden; }
+  section { position: relative; padding: 72px 24px; text-align: center; }
+  h1 { font-size: 44px; margin: 0 0 16px; }
+  h2 { font-size: 30px; margin: 0 0 12px; }
+  p { margin: 0 auto 20px; max-width: 560px; line-height: 1.5; color: #cfcde6; }
+  .hero { background: linear-gradient(135deg, #7c3aed 0%, #2563eb 100%); min-height: 420px; }
+  .blob { position: absolute; width: 320px; height: 320px; border-radius: 50%; filter: blur(60px); background: #a855f7; opacity: .5; }
+  .blob.one { top: -80px; left: -60px; }
+  .blob.two { bottom: -120px; right: -40px; background: #38bdf8; }
+  .btn { display: inline-block; padding: 12px 28px; border: 0; border-radius: 999px; background: linear-gradient(90deg, #8b5cf6, #3b82f6); color: #fff; font-size: 16px; font-weight: 600; text-decoration: none; cursor: pointer; }
+  .btn:hover { opacity: .9; }
+  .row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; max-width: 960px; margin: 28px auto 0; }
+  .card { padding: 24px; border-radius: 20px; background: rgba(255, 255, 255, .08); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(255, 255, 255, .16); }
+  .card .icon { font-size: 32px; display: block; margin-bottom: 12px; }
+  .card h3 { margin: 0 0 8px; font-size: 18px; }
+  .card p { margin: 0; font-size: 15px; }
+  .bar { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+  @media (max-width: 700px) { .row { grid-template-columns: 1fr; } h1 { font-size: 32px; } }
+</style>
+</head>
+<body>
+<main>
+  <section class="hero">
+    <div class="blob one"></div>
+    <div class="blob two"></div>
+    <h1>Unlock the power of your team's notes</h1>
+    <p>Supercharge every meeting and seamlessly elevate the way your team works. A real game-changer.</p>
+    <div class="bar">
+      <a class="btn" href="#start">Get started</a>
+      <a class="btn" href="#demo">Watch the demo</a>
+    </div>
+  </section>
+  <section id="features">
+    <h2>Everything you need</h2>
+    <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit.</p>
+    <div class="row">
+      <div class="card"><span class="icon">🚀</span><h3>Fast</h3><p>Revolutionize how quickly your notes get written and shared.</p></div>
+      <div class="card"><span class="icon">✨</span><h3>Smart</h3><p>Effortlessly turn every meeting into a clear list of tasks.</p></div>
+      <div class="card"><span class="icon">🔒</span><h3>Secure</h3><p>Cutting-edge protection keeps every note safe and private.</p></div>
+    </div>
+  </section>
+  <section id="start">
+    <h2>Ready to take your notes to the next level?</h2>
+    <p>Join the teams that write less and remember more.</p>
+    <div class="bar">
+      <a class="btn" href="#start">Start free</a>
+      <a class="btn" href="#demo">Talk to sales</a>
+    </div>
+  </section>
+</main>
+</body>
+</html>

@@ -65,6 +65,10 @@
 // or Live, or a "Test mode" switch), and whether it sits in a settings page or panel. Not a lead: the
 // pain map answers 4 questions about each one. visual.mjs adds the lead mode-in-settings when a mode is
 // switched only inside Settings.
+// The generic AI-built look (new in 0.11, references/ai-slop.md): it returns "slop", the signs it can
+// measure out of the checklist's 10 (a purple-to-blue gradient, emoji as icons, glass blur on 3 or more
+// surfaces, every section centered, a grid of identical cards, decorative blobs, hype copy, placeholder
+// text, the same pill buttons everywhere). Signals for T8 in the First impression, never leads.
 // One more check lives in a second function at the end of this file, SHIPRIGHT_LAYERS (V16):
 //   see-through-layer    a sticky or fixed layer (top bar, chip, message box, bottom bar) with no solid
 //                        background, while page content sits under it. It looks at the page as it is
@@ -1431,6 +1435,90 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
     }
   } catch (e) {}
 
+  // ---- The generic AI-built look (new in 0.11, references/ai-slop.md) -----------------------------
+  // 10 signs of a page nobody made a decision about. 9 can be measured here; the 10th (a default
+  // component-library look) is judged by eye. These are signals for T8 in the First impression, never
+  // leads: slop alone is not a pain.
+  const slop = { of: 10, measured: 9, hits: [] };
+  try {
+    const hit = (sign, what, count) => slop.hits.push({ sign, what, count });
+    const vw = document.documentElement.clientWidth;
+    const rect = el => el.getBoundingClientRect();
+    const hue = c => { const r = c.r / 255, g = c.g / 255, b = c.b / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (d < 0.12 || mx < 0.25) return null; let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; return h < 0 ? h + 360 : h; };
+    const hues = img => (String(img).match(/rgba?\([^)]+\)/g) || []).map(rgba).filter(c => c && c.a > 0.3).map(hue).filter(h => h !== null);
+    const all = [...document.querySelectorAll('body *')].filter(shown);
+    const BUTTON = 'button, [role=button], a[class*=btn i], a[class*=button i], input[type=submit]';
+
+    // 1. A purple-to-blue (or purple-to-pink) gradient on the hero, on buttons or on headline text.
+    const grads = all.filter(el => {
+      const st = getComputedStyle(el);
+      if (!/gradient/.test(st.backgroundImage)) return false;
+      const r = rect(el), clip = /text/.test(st.webkitBackgroundClip || st.backgroundClip || '');
+      if (!(r.width >= vw * 0.5 && r.height >= 120) && !el.matches(BUTTON) && !clip) return false;
+      const hs = hues(st.backgroundImage);
+      return hs.some(h => h >= 255 && h <= 300) && hs.some(h => (h >= 195 && h < 255) || (h > 300 && h <= 340));
+    });
+    if (grads.length) hit('purple-gradient', `a purple-to-blue gradient on ${grads.some(el => el.matches(BUTTON)) ? 'buttons' : 'the hero'}${grads.length > 1 ? ` (${grads.length} places)` : ''}`, grads.length);
+
+    // 2. Emoji used as icons: an emoji alone in a tile, or leading a button, a link or a card title.
+    const EMOJI = /\p{Emoji_Presentation}|\p{Extended_Pictographic}️/u, LEAD = /^(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}️)/u;
+    const emoji = all.filter(el => { const t = ownText(el); if (!t || !EMOJI.test(t)) return false; return (t.length <= 6 && !/[\p{L}\p{N}]/u.test(t)) || (el.matches('button, a, [role=button], h1, h2, h3, h4, li, summary') && LEAD.test(t)); });
+    if (emoji.length >= 3) hit('emoji-icons', `${emoji.length} emoji used as icons (${emoji.slice(0, 4).map(el => (ownText(el).match(EMOJI) || [''])[0]).join(' ')})`, emoji.length);
+
+    // 3. Glass blur on most surfaces.
+    const glass = all.filter(el => { const st = getComputedStyle(el); return /blur\(/.test(st.backdropFilter || st.webkitBackdropFilter || '') && rect(el).width >= 120 && rect(el).height >= 40; });
+    if (glass.length >= 3) hit('glass-blur', `glass blur on ${glass.length} surfaces`, glass.length);
+
+    // 4. Every section centered.
+    let host = document.querySelector('main') || document.body;
+    for (let kids = [...host.children].filter(shown); kids.length === 1 && kids[0].children.length; kids = [...host.children].filter(shown)) host = kids[0];
+    const secs = [...host.children].filter(el => shown(el) && !el.matches('nav, footer, script, style') && rect(el).height >= 100 && text(el).length > 20);
+    const centered = secs.filter(sec => { const h = sec.matches('h1, h2, h3') ? sec : (sec.querySelector('h1, h2, h3') || sec); return /center/.test(getComputedStyle(h).textAlign); });
+    slop.centered_sections = secs.length ? `${centered.length} of ${secs.length}` : null;
+    if (secs.length >= 3 && centered.length >= secs.length * 0.8) hit('all-centered', `${centered.length} of ${secs.length} sections are centered`, centered.length);
+
+    // 5. A grid of identical cards: an icon, a title and a line or two, 3 or more times.
+    const isIcon = el => { const r = rect(el); return (el.matches('svg, img, i, [class*=icon i]') && r.width <= 72 && r.height <= 72 && r.width >= 12) || (ownText(el) && ownText(el).length <= 6 && EMOJI.test(ownText(el)) && !/[\p{L}\p{N}]/u.test(ownText(el))); };
+    const plainCard = el => {
+      if (el.querySelector('input, select, textarea, table, video')) return false;
+      const parts = [...el.querySelectorAll('*')].filter(shown);
+      const titles = parts.filter(x => x.matches('h2, h3, h4, h5, strong, [class*=title i]') && ownText(x)), body = parts.filter(x => x.matches('p, span, div') && ownText(x).length > 20);
+      return parts.some(isIcon) && titles.length === 1 && body.length === 1 && ownText(body[0]).length <= 160 && parts.filter(x => x.matches('button, a')).length <= 1;
+    };
+    const grid = groups.map(g => g.items.filter(shown)).find(items => items.length >= 3 && items.every(plainCard) && items.some((x, i) => i && Math.abs(rect(x).top - rect(items[0]).top) <= 4));
+    if (grid) hit('identical-cards', `a grid of ${grid.length} identical cards (icon, title, a line or two)`, grid.length);
+
+    // 6. Decorative blobs and abstract shapes: big, blurred or round, holding nothing.
+    const blobs = all.filter(el => {
+      const st = getComputedStyle(el), r = rect(el);
+      if (el.matches('img, svg, picture') && /blob|abstract|\b3d\b|shape|mesh|\borb/i.test([el.getAttribute('src') || '', el.getAttribute('alt') || '', el.getAttribute('class') || ''].join(' '))) return r.width >= 120;
+      if (r.width < 160 || r.height < 160 || (el.textContent || '').trim() || el.children.length) return false;
+      const blur = /blur\(([\d.]+)px/.exec(st.filter || ''), rad = st.borderTopLeftRadius;
+      const round = rad.endsWith('%') ? parseFloat(rad) >= 40 : parseFloat(rad) >= Math.min(r.width, r.height) / 2 - 2;
+      const painted = /gradient/.test(st.backgroundImage) || ((rgba(st.backgroundColor) || { a: 0 }).a > 0.05);
+      return painted && /absolute|fixed/.test(st.position) && ((blur && Number(blur[1]) >= 24) || round);
+    });
+    if (blobs.length) hit('blobs', `${blobs.length} decorative blob${blobs.length === 1 ? '' : 's'} or abstract shape${blobs.length === 1 ? '' : 's'}`, blobs.length);
+
+    // 7. Hype copy: 2 or more stock phrases.
+    const copy = (document.body.innerText || '').replace(/\s+/g, ' ');
+    const HYPE = [/unlock the (full )?power of/i, /supercharge/i, /revolutioni[sz]e/i, /seamless(ly)?/i, /\belevate\b/i, /game[- ]?chang(er|ing)/i, /\bunleash\b/i, /effortless(ly)?/i, /next[- ]level|to the next level/i, /cutting[- ]edge/i, /transform the way/i, /like never before/i];
+    const hype = HYPE.map(re => (copy.match(re) || [null])[0]).filter(Boolean);
+    if (hype.length >= 2) hit('hype-copy', `hype copy (${hype.slice(0, 5).map(h => `"${h}"`).join(', ')})`, hype.length);
+
+    // 8. Placeholder text left in.
+    const filler = (copy.match(/lorem ipsum|dolor sit amet|your (text|title|headline|description|content) (goes )?here|(title|description|text|content) goes here|\bcard title\b|\bfeature (one|two|three)\b/i) || [null])[0];
+    if (filler || findings.some(f => f.kind === 'template-text')) hit('placeholder-text', `placeholder text left in ("${filler || 'template text'}")`, 1);
+
+    // 9. A default component-library look: judged by eye (references/ai-slop.md).
+
+    // 10. The same fully rounded pill buttons everywhere.
+    const btns = all.filter(el => el.matches(BUTTON) && rect(el).height >= 28 && rect(el).width >= 48 && /[\p{L}\p{N}]/u.test(text(el) || el.value || ''));
+    const round = btns.filter(el => radius(el) >= rect(el).height / 2 - 1);
+    if (btns.length >= 4 && round.length >= btns.length * 0.9) hit('pill-buttons', `${round.length} of ${btns.length} buttons are the same rounded pill`, round.length);
+    slop.signs = slop.hits.length;
+  } catch (e) { slop.signs = slop.hits.length; }
+
   // Corner scale: what radius do cards and buttons use?
   const rounded = [...groups.flatMap(g => g.items), ...document.querySelectorAll('button, input, select, textarea, [role=button]')]
     .filter(vis).map(el => ({ el, r: radius(el), h: el.getBoundingClientRect().height })).filter(x => x.r < x.h / 2 - 1);
@@ -1472,7 +1560,7 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
   const main = document.querySelector('main') || document.body;
   const empty = /\b(no ([\w-]+ ){0,3}(yet|found)|nothing (here|yet)|get started|create your first|you (don't|do not) have any|is empty)\b/i.test(text(main));
   const kept = opts.only ? findings.filter(f => opts.only.includes(f.kind)) : findings;
-  return { findings: kept, medianRadius, scale, counts, empty, style, craft, modes, shift, motion, item_states: itemStates, title: document.title, width: document.documentElement.clientWidth };
+  return { findings: kept, medianRadius, scale, counts, empty, style, craft, modes, slop, shift, motion, item_states: itemStates, title: document.title, width: document.documentElement.clientWidth };
 };
 
 // ---- Sticky and fixed layers need a solid background (new in 0.9) -----------------------------------

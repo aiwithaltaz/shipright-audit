@@ -37,6 +37,8 @@
 //   - When visual/visual.json lists modes ("modes": Free or Pro, Live or Test, Personal or Team, Draft
 //     or Live), "## Mode switches" has a row for each, with the 4 questions answered (Yes, No, Not
 //     needed or Not verified). A "No" names its pain. A control that is no mode says "Not a mode:" and why.
+//   - When visual/visual.json counts slop signs ("slop", references/ai-slop.md), the T8 row of the First
+//     impression quotes the count with the signs named ("5 of 10 slop signs: ...").
 //        node <skill>/scripts/check-stage.mjs --self-test
 // Exit 0 pass, 1 fail (fix and rerun), 2 usage. No dependencies.
 import { readFileSync, existsSync, readdirSync, statSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -508,6 +510,16 @@ export function check(md, dir = null) {
           if (/^pass\b/i.test(verdict) && became.length) errors.push(`Components checked "${c.component}": the verdict says Pass, but ${became.join(', ')} became a pain in Script leads. Write that pain ID as the verdict.`);
         }
       }
+    }
+    // The generic look (new in 0.11): when visual.mjs counted slop signs (references/ai-slop.md), the T8
+    // row quotes the count with the signs named, like "5 of 10 slop signs: ...".
+    let slopSeen = null;
+    try { const vj = find(dir, 'visual.json'); if (vj) slopSeen = JSON.parse(readFileSync(vj, 'utf8')).slop || null; } catch {}
+    if (slopSeen && slopSeen.signs >= 1 && sections['First impression']) {
+      const fi = table(sections['First impression']);
+      const row = fi.rows.find(r => /^T8\b/.test(r[0]));
+      const why = row ? cell(fi, row, 'why') : '';
+      if (row && !/\b\d+ of 10 slop signs?\b\W+\w+/i.test(why)) errors.push(`First impression T8: the scripts counted ${slopSeen.line || slopSeen.signs + ' of 10 slop signs'}. Quote the count and name the signs in the T8 row, like "${slopSeen.signs} of 10 slop signs: ...", with your own count if you saw more or fewer (references/ai-slop.md).`);
     }
     // Mode switches (new in 0.11): every mode the scripts saw (Free or Pro, Live or Test, Personal or
     // Team, Draft or Live) needs a row with the 4 questions answered. A "No" names its pain.

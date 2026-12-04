@@ -248,6 +248,8 @@ Usability lenses miss what a design lead sees in a second: a sentence stuffed in
 
 Owners often say "it works, but I'm not a fan of the UI", and checklists never catch it. Read `references/taste.md` and judge each main screen at full desktop width, then phone width: the 5-second first impression, one focal point, type, color, space, surfaces, icons and imagery, the generic look, and polish. Use the **Style inventory** in `visual.md` as signals.
 
+**T8 counts the slop signs.** Read `references/ai-slop.md` (10 signs of a generic, AI-built look). `visual.md` measures 9 of them under "Generic look (for T8)". Quote its line in the T8 row with the signs named, like "5 of 10 slop signs: a purple-to-blue gradient on the hero, 6 emoji used as icons, ...", add the signs your own eye sees, and judge it against the main promise in the Project brief. Slop alone is not a pain: it goes to the improve step.
+
 Fill the **First impression** section of the pain map: a score of 1 to 5 for T1 to T9, one line each, and a 2 or 3 sentence verdict a designer would sign. Turn what you can point to on a screenshot into pains with the lens "Taste: T#". Say in the reply that taste is judgment and the owner decides.
 
 **A basic look is a redesign job, not a list of pains.** When 3 or more taste scores are 3 or lower, do not write pains for taste alone. The reply says: "The look is basic in places (T5, T8, T9). That's a redesign job: ShipRight's improve step will handle it." (with the T areas that scored 3 or lower). The gate does not ask for a pain per low score.

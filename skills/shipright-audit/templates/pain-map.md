@@ -27,6 +27,8 @@ One row for every screen in Screens.
 
 <2 or 3 sentences: what a new user feels in the first 5 seconds, and the one change that would help most>
 
+T8 quotes the slop count from `visual/visual.md` ("Generic look") with the signs named, like: 5 of 10 slop signs: a purple-to-blue gradient on the hero, 6 emoji used as icons. See `references/ai-slop.md`. Slop alone is not a pain.
+
 | Area | Score (1-5) | Why |
 |---|---|---|
 | T1 First impression | | |

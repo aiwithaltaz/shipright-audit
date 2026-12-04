@@ -306,6 +306,49 @@ export async function run11(ok, { hasPw } = {}) {
       /## Mode switches\n[\s\S]*\| Mode \| Where it is switched \| Current mode always visible \| Says what changes first \|/.test(tpl) && /## Step 5c: Mode switches and settings in context/.test(skill) && /lens "Mode switch"/.test(skill) && /lens "Settings in context"/.test(skill) && /suggest presets/.test(skill)
       && /\*\*L11\. Mode switch\.\*\*/.test(lenses) && /\*\*L12\. Settings in context\.\*\*/.test(lenses) && ['Q1.', 'Q2.', 'Q3.', 'Q4.'].every(q => lenses.split('**L11.')[1].split('**L12.')[0].includes(q)), 'template, SKILL.md, heuristics.md');
   }
+  // ---- Step 8: the AI slop checklist ---------------------------------------------------------------
+  // Done when: a "slop" fixture page scores 6 or more hits and a crafted fixture scores 1 or fewer.
+  if (hasPw) {
+    const visual = async page => {
+      const o = tmp('v11-slop');
+      const r = await runNode([S + 'visual.mjs', `tests/fixtures/slop-app/${page}.html`, '--no-click', '--out', o]);
+      const j = readJson(join(o, 'visual.json'), { leads: [{ kind: 'did not run', what: `exit ${r.code} ${r.err.slice(0, 200)}` }], slop: { signs: -1, hits: [], line: 'did not run' } });
+      return { json: j, slop: j.slop || { signs: -1, hits: [], line: 'no slop in visual.json' }, md: existsSync(join(o, 'visual.md')) ? readFileSync(join(o, 'visual.md'), 'utf8') : '' };
+    };
+    const [bad, crafted] = await Promise.all([visual('index'), visual('crafted')]);
+    const signs = bad.slop.hits.map(h => h.sign);
+    ok('slop: the slop page scores 6 or more of the 10 signs, each named with what was seen',
+      bad.slop.signs >= 6 && bad.slop.of === 10 && ['purple-gradient', 'emoji-icons', 'glass-blur', 'all-centered', 'identical-cards', 'hype-copy'].every(x => signs.includes(x)) && bad.slop.hits.every(h => h.what && h.pages.length === 1)
+      && new RegExp(`^${bad.slop.signs} of 10 slop signs: a purple-to-blue gradient`).test(bad.slop.line) && /hype copy \("Unlock the power of", "Supercharge"/.test(bad.slop.line), bad.slop.line);
+    ok('slop: the crafted page scores 1 or fewer', crafted.slop.signs >= 0 && crafted.slop.signs <= 1 && /^[01] of 10 slop signs/.test(crafted.slop.line), crafted.slop.line);
+    ok('slop: the count is written to visual.md for T8, and slop alone is never a lead',
+      bad.md.includes(`## Generic look (for T8)`) && bad.md.includes(`**${bad.slop.line}.**`) && crafted.md.includes('**0 of 10 slop signs.**')
+      && !bad.json.leads.some(l => /slop|gradient|emoji|hype|pill|blob|glass|centered/.test(l.kind)) && crafted.json.leads.length === 0, `slop page leads: ${bad.json.leads.map(l => l.kind).join(', ') || 'none'}; crafted leads: ${crafted.json.leads.map(l => l.kind).join(', ') || 'none'}`);
+  }
+  {
+    const slop = { of: 10, measured: 9, signs: 5, hits: [], line: '5 of 10 slop signs: a purple-to-blue gradient on the hero, 6 emoji used as icons' };
+    const d = auditDir({ 'visual/visual.json': { leads: [], slop } });
+    const T8 = '| T8 Area | 3 | fine but plain here |';
+    const quoted = good.replace(T8, '| T8 Area | 2 | 5 of 10 slop signs: a purple-to-blue gradient on the hero, 6 emoji used as icons. A real screen of the product would change it most |');
+    const cases = [
+      ['the sample map has the T8 row', good.includes(T8)],
+      ['T8 that quotes the count and the signs passes', check(quoted, d).length === 0],
+      ['T8 with no count', check(good, d).some(e => e.includes('First impression T8: the scripts counted 5 of 10 slop signs'))],
+      ['T8 with the count but no signs named', check(good.replace(T8, '| T8 Area | 2 | 5 of 10 slop signs |'), d).some(e => e.includes('Quote the count and name the signs'))],
+      ['the auditor may change the count', check(quoted.replace('5 of 10 slop signs: a', '6 of 10 slop signs: a'), d).length === 0],
+      ['no signs counted needs no quote', check(good, auditDir({ 'visual/visual.json': { leads: [], slop: { ...slop, signs: 0, line: '0 of 10 slop signs' } } })).length === 0],
+      ['an older visual.json with no slop needs no quote', check(good, auditDir({ 'visual/visual.json': { leads: [] } })).length === 0],
+    ];
+    const lost = cases.filter(([, pass]) => !pass).map(([n]) => n);
+    ok('gate: when the scripts counted slop signs, T8 quotes the count with the signs named', lost.length === 0, lost.join(', ') || `${cases.length} cases`);
+    const doc = readFileSync(join(REF, 'ai-slop.md'), 'utf8'), taste = readFileSync(join(REF, 'taste.md'), 'utf8'), skill = readFileSync(join(root, 'skills/shipright-audit/SKILL.md'), 'utf8'), tpl = readFileSync(join(root, 'skills/shipright-audit/templates/pain-map.md'), 'utf8');
+    const rows = doc.split('## The 10 signs')[1].split('## What the script measures')[0].split('\n').filter(l => /^\| \d+ \|/.test(l));
+    const need = ['Purple-to-blue gradient', 'Emoji as icons', 'Glass blur', 'Every section centered', 'identical cards', 'Blobs', 'Hype copy', 'Placeholder text', 'Default component-library look', 'pill buttons'];
+    const phrases = ['Unlock the power of', 'Supercharge', 'Revolutionize', 'Seamlessly', 'Elevate', 'Game-changer'];
+    ok('slop: references/ai-slop.md lists the 10 signs and the hype phrases, and taste.md, the skill and the template point T8 at it',
+      rows.length === 10 && need.every((n, i) => rows[i].toLowerCase().includes(n.toLowerCase())) && phrases.every(x => doc.includes(x)) && /Slop alone is not a pain/.test(doc)
+      && /references\/ai-slop\.md/.test(taste.split('## T8.')[1].split('## T9.')[0]) && /of 10 slop signs/.test(taste) && /references\/ai-slop\.md/.test(skill) && /of 10 slop signs/.test(skill) && /of 10 slop signs/.test(tpl), `${rows.length} signs`);
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
