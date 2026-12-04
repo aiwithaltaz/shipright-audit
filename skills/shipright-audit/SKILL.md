@@ -21,10 +21,11 @@ Copy this into your working notes and tick each line as you finish it. Do not st
 ```
 Audit progress:
 - [ ] 0. Started: one line and the use-it question to the owner, tools ready, audit folder made, owner's rules read, door checked, signed in with the profile
+- [ ] 0b. Project brief drafted from the landing page, the app's own copy and the folder's docs: what it is, who it's for, its main promise
 - [ ] 1. Every screen reached, signed in and signed out
 - [ ] 1b. Every safe control opened
 - [ ] 1c. Existing results opened (read-only)
-- [ ] 2. Core tasks named
+- [ ] 2. Core tasks named, and the Project brief finished: the 3 to 5 core jobs and the moment each screen serves
 - [ ] 2b. Item lifecycles mapped: every state of each main item type, and the actions in each
 - [ ] 2c. The use-it answer is in (yes, no, or yes with limits), or the session is unattended. No answer yet: do 4b while you wait, then stop and wait
 - [ ] 3. Pass 1: tasks walked
@@ -87,6 +88,21 @@ The owner asked for an audit, so start it. Do not open with a list of questions:
 
 If the owner gives instructions at any point (what to skip, what is allowed), follow them and say which reading you took.
 
+## Step 0b: Project brief (before any judging)
+
+A designer who does not know what the app is for judges it against the wrong job. Write the brief first, at the top of the pain map, under `## Project brief`. It has 5 parts:
+
+1. **What it is**, in one line.
+2. **Who it's for.**
+3. **Its main promise:** what it says the user gets.
+4. **The 3 to 5 core jobs** (the tasks of Step 2, each as a user goal).
+5. **The moment each screen serves**, one row per screen: "Before recording: set up once", "While recording: nothing to read but the script", "After: review and export".
+
+- **Sources, named on a `Sources:` line:** the landing page, the app's own copy (headings, empty states, onboarding), the README or docs in the folder (the ones `owner-rules.mjs` lists), and the owner's answer if they gave one. Never a complaints file, and never a guess: what no source says goes in Decisions for the owner as a question.
+- Draft parts 1 to 3 now, from the landing page and the folder. Finish parts 4 and 5 after Step 2, when every screen is known. No pain, Keep or score is written before the brief is whole.
+- **Later steps quote the brief when they judge.** A setting is early or late for the moment its screen serves (Step 5c). A mode switch matters because of who the app is for. The generic look (T8) is measured against the promise. Write the quoted line into the pain: `Brief: "Before recording: set up once"`.
+- The gate fails a pain map with no Project brief, or one that lacks any of the 5 parts or a row for a screen in Screens.
+
 **Scope deep, not wide.** If the app has more than about 15 screens, audit the 3 to 5 core tasks deeply. Write what was out of scope.
 
 ## Step 1: Reach every screen
@@ -145,7 +161,7 @@ The owner's own data is the best test data. A generated image that never shows, 
 
 ## Step 2: Name the core tasks
 
-From the app's own labels, docs and data, name the 3 to 5 tasks it exists for. Write each as a user goal ("Register a family of 4"), not a feature ("Use the form"). Note the business goal each task serves.
+From the app's own labels, docs and data, name the 3 to 5 tasks it exists for. They are the core jobs of the Project brief (Step 0b): write them there, then add the moment each screen serves. Write each as a user goal ("Register a family of 4"), not a feature ("Use the form"). Note the business goal each task serves.
 
 ## Step 2b: Item lifecycles
 
@@ -296,6 +312,7 @@ Mark each pain Now, Next or Later. Now is what fits one release. Group the Now p
 2. Fix every failed box, then check again. Repeat up to 3 times. If a box still fails, stop and report which one and why.
 
 - [ ] Scope, out of scope and reviewer count are stated.
+- [ ] Project brief stands at the top with its 5 parts: what the app is, who it's for, its main promise, the 3 to 5 core jobs, and the moment each screen serves (a row for every screen in Screens), plus a Sources line.
 - [ ] The header says how many controls were opened.
 - [ ] The header states "Phone coverage: X of Y in-scope screens", and every screen in Screens has a 390 screenshot or is named in Not verified.
 - [ ] The header says "Used as a user: yes (N actions)", "yes with limits: "<owner's words>" (N actions)", "no" or "not answered (unattended)". On yes, Left behind lists every action. On no or not answered, Not verified says "How features behave when used (switches, sending, results)". "not answered" without "unattended" fails: in a live session you wait for the answer.
@@ -376,6 +393,7 @@ Keep it short. In this order:
 - Claim a check, a width or a state you did not see.
 - Write a review with no Keeps.
 - Praise or fault an item's buttons before its states are mapped (Step 2b).
+- Judge anything before the Project brief is written, or fill it with a guess no source backs.
 - Close a dialog that covers a page with OK or Got it when Escape or its close button works.
 - Report a floating label as a missing label, or a rail that opens on hover as missing tooltips.
 - Call a requirement hidden before you checked that it is required.

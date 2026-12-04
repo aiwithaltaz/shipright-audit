@@ -24,6 +24,10 @@
 //     in a script's JSON) is named in Not verified by its host.
 //   - When the audit folder holds recheck.md (a re-check of an earlier audit), the header says "Re-check
 //     of:", and every earlier pain has a verdict: Fixed, Partly fixed or Still there.
+// New in 0.11:
+//   - "## Project brief" stands at the top, written before any judging (Step 0b), with 5 parts: what
+//     the app is, who it's for, its main promise, the 3 to 5 core jobs, and the moment each screen
+//     serves (a row for every screen in Screens). It also names its sources.
 //        node <skill>/scripts/check-stage.mjs --self-test
 // Exit 0 pass, 1 fail (fix and rerun), 2 usage. No dependencies.
 import { readFileSync, existsSync, readdirSync, statSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -31,7 +35,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, basename, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const SECTIONS = ['First impression', 'Category conventions', 'Screens', 'Task walks', 'Keeps', 'Pains', 'Missing', 'Fix map', 'Themes', 'Not verified', 'Left behind'];
+const SECTIONS = ['Project brief', 'First impression', 'Category conventions', 'Screens', 'Task walks', 'Keeps', 'Pains', 'Missing', 'Fix map', 'Themes', 'Not verified', 'Left behind'];
 const CAUSES = ['layout', 'flow', 'copy', 'missing feature', 'data model', 'rules or prerequisites', 'performance', 'trust', 'access'];
 const SEVERITY_WORDS = { blocker: 4, major: 3, minor: 2, polish: 1 };
 
@@ -132,6 +136,43 @@ export function check(md, dir = null) {
   if (header.includes('Phone coverage:')) {
     if (!coverage) errors.push('Header "Phone coverage:" must read "X of Y in-scope screens".');
     else if (screens.rows.length && (Number(coverage[1]) !== onPhone || Number(coverage[2]) !== screens.rows.length)) errors.push(`Header says "Phone coverage: ${coverage[1]} of ${coverage[2]}", but Screens lists ${screens.rows.length} screen(s) and ${onPhone} with a 390 screenshot. Write "Phone coverage: ${onPhone} of ${screens.rows.length} in-scope screens".`);
+  }
+
+  // Project brief (new in 0.11, Step 0b): written before any judging, at the top of the pain map. Its
+  // 5 parts: what the app is, who it's for, its main promise, the 3 to 5 core jobs, and the moment each
+  // screen serves. Later steps quote it when they judge (settings in context, mode switches, the generic look).
+  if (sections['Project brief']) {
+    const pb = sections['Project brief'];
+    const said = re => { const m = pb.map(l => l.match(re)).find(Boolean); return m ? m[1].replace(/\*+/g, '').trim() : null; };
+    const words = t => String(t || '').split(/\s+/).filter(Boolean).length;
+    const LINES = [
+      ['What it is', /^\s*[-*]?\s*\**\s*what (?:it|the app|this app) is\**\s*:\s*(.*)$/i, 'the app in one line', 3],
+      ["Who it's for", /^\s*[-*]?\s*\**\s*who (?:it['’]?s|it is|the app is) for\**\s*:\s*(.*)$/i, 'the people it is built for', 2],
+      ['Main promise', /^\s*[-*]?\s*\**\s*(?:its |the )?main promise\**\s*:\s*(.*)$/i, 'what it promises them', 3],
+      ['Sources', /^\s*[-*]?\s*\**\s*sources?\**\s*:\s*(.*)$/i, 'where the brief comes from (the landing page, the app\'s own copy, a README, the owner\'s answer)', 2],
+    ];
+    for (const [name, re, what, min] of LINES) {
+      const v = said(re);
+      if (v === null) errors.push(`Project brief: add the line "${name}:" (${what}).`);
+      else if (words(v) < min) errors.push(`Project brief, "${name}:": say ${what}.`);
+    }
+    // Core jobs: 3 to 5, on the line (split by ";") or as a list under it.
+    const at = pb.findIndex(l => /^\s*[-*]?\s*\**\s*(?:the )?core jobs\**\s*:/i.test(l));
+    if (at < 0) errors.push('Project brief: add the line "Core jobs:" with the 3 to 5 jobs the app exists for, each as a user goal.');
+    else {
+      const jobs = pb[at].replace(/^.*?:/, '').split(';').map(x => x.replace(/\*+/g, '').trim()).filter(Boolean);
+      for (let i = at + 1; i < pb.length && /^\s+(?:[-*]|\d+[.)])\s+\S/.test(pb[i]); i++) jobs.push(pb[i].trim());
+      if (jobs.length < 3 || jobs.length > 5) errors.push(`Project brief, "Core jobs:": ${jobs.length} job(s). Name the 3 to 5 jobs the app exists for (split them with ";" or list them under the line).`);
+    }
+    // The moment each screen serves ("Before recording: set up once"): a row for every screen in Screens.
+    const mt = table(pb);
+    if (col(mt, 'screen') < 0 || col(mt, 'moment') < 0 || !mt.rows.length) errors.push('Project brief: add the table "| Screen | The moment it serves |" with a row for every screen in Screens (for example "Before recording: set up once").');
+    else {
+      const loose = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      const have = mt.rows.filter(r => words(cell(mt, r, 'moment')) >= 2).map(r => loose(r[col(mt, 'screen')]));
+      const lost = screens.rows.map(r => r[0]).filter(n => n && !have.some(h => h && (h === loose(n) || h.includes(loose(n)) || loose(n).includes(h))));
+      if (lost.length) errors.push(`Project brief: say the moment each screen serves. No row (or an empty one) for: ${lost.join(', ')}.`);
+    }
   }
 
   const walks = table(sections['Task walks'] || []);
@@ -467,6 +508,17 @@ Scope: booking
 Out of scope: admin
 Context used: none given
 
+## Project brief
+- What it is: A booking page for a small hair salon
+- Who it's for: Local clients who book on their phone, and the owner who runs the calendar
+- Main promise: Book a visit in under a minute, without calling
+- Core jobs: Book a visit; Find prices; Cancel or move a booking
+- Sources: the landing page and the app's own copy
+
+| Screen | The moment it serves |
+|---|---|
+| Home | Before booking: see what is offered and start |
+
 ## First impression
 It reads as a calm booking tool, but four equal stat cards compete with the booking button. One clear focal point would help most.
 | Area | Score (1-5) | Why |
@@ -585,7 +637,8 @@ function selfTest() {
   console.log(dirMissed.length === 0 ? `PASS  folder checks caught all ${dirExpect.length} problems` : `FAIL  folder checks missed: ${dirMissed.join(', ')}`);
   console.log(dirGood.length === 0 ? 'PASS  a complete ledger passes' : `FAIL  complete ledger: ${dirGood.join(' | ')}`);
   // Phone coverage: a wrong count fails, a missing 390 file fails, and a screen named in Not verified passes.
-  const twoScreens = good.replace('| Home | Start | Book | 4 | default | screens/home-1280.png, screens/home-390.png |', '| Home | Start | Book | 4 | default | screens/home-1280.png, screens/home-390.png |\n| Admin | Manage | Add | 9 | default | screens/admin-1280.png |');
+  const twoScreens = good.replace('| Home | Start | Book | 4 | default | screens/home-1280.png, screens/home-390.png |', '| Home | Start | Book | 4 | default | screens/home-1280.png, screens/home-390.png |\n| Admin | Manage | Add | 9 | default | screens/admin-1280.png |')
+    .replace('| Home | Before booking: see what is offered and start |', '| Home | Before booking: see what is offered and start |\n| Admin | After hours: the owner manages the calendar |');
   const cov = [
     ['a screen with no 390 screenshot fails', check(twoScreens.replace('Phone coverage: 1 of 1', 'Phone coverage: 1 of 2')).some(e => e.includes('"Admin": has no 390 screenshot'))],
     ['a screen named in Not verified passes', check(twoScreens.replace('Phone coverage: 1 of 1', 'Phone coverage: 1 of 2').replace('- Screen reader behavior', '- Screen reader behavior\n- Admin at 390 wide: the page needs a role this account does not have')).length === 0],
@@ -723,6 +776,20 @@ function selfTest() {
     ['re-check: a pain still on "Decide" fails', check(reHead + reTable, dReOpen).some(e => e.includes('P02 has no verdict yet'))],
     ['re-check: an earlier pain with no row fails', check(reHead + reTable.replace(/\| P02 .*\n/, ''), dRe).some(e => e.includes('P02 from the earlier audit has no row'))],
     ['settings changed count as actions', (() => { const x = dirWith({}); mkdirSync(join(x, 'explore')); writeFileSync(join(x, 'explore/explore.json'), JSON.stringify({ leads: [], use: { switches_flipped: 1, option_picks: 0, settings_changed: 4 } })); return check(listed.replace('yes (3 actions)', 'yes (5 actions)'), x).length === 0 && check(listed, x).some(e => e.includes('the scripts recorded 5')); })()],
+  );
+  // New in 0.11. The Project brief is written before any judging and has all 5 parts.
+  const briefPart = good.split('## Project brief')[1].split('## First impression')[0];
+  const swapBrief = f => good.replace(briefPart, f(briefPart));
+  cov.push(
+    ['brief: a pain map with no Project brief fails (new in 0.11)', check(good.replace('## Project brief' + briefPart, '')).some(e => e.includes('Missing section "## Project brief"'))],
+    ['brief: no "What it is" line fails', check(swapBrief(t => t.replace(/- What it is:.*\n/, ''))).some(e => e.includes('add the line "What it is:"'))],
+    ['brief: no "Who it\'s for" line fails', check(swapBrief(t => t.replace(/- Who it's for:.*\n/, ''))).some(e => e.includes('add the line "Who it\'s for:"'))],
+    ['brief: an empty "Main promise" fails', check(swapBrief(t => t.replace(/- Main promise:.*\n/, '- Main promise:\n'))).some(e => e.includes('"Main promise:": say'))],
+    ['brief: 2 core jobs fail, 3 to 5 pass', check(swapBrief(t => t.replace('; Cancel or move a booking', ''))).some(e => e.includes('"Core jobs:": 2 job(s)')) && check(swapBrief(t => t.replace(/- Core jobs:.*\n/, '- Core jobs:\n  1. Book a visit\n  2. Find prices\n  3. Cancel a booking\n  4. Move a booking\n'))).length === 0],
+    ['brief: 6 core jobs fail', check(swapBrief(t => t.replace('; Cancel or move a booking', '; Cancel; Move; Pay; Review'))).some(e => e.includes('"Core jobs:": 6 job(s)'))],
+    ['brief: no moment table fails', check(swapBrief(t => t.replace(/\| Screen \| The moment[\s\S]*$/, '\n'))).some(e => e.includes('add the table "| Screen | The moment it serves |"'))],
+    ['brief: a screen with no moment fails', check(swapBrief(t => t.replace('| Home | Before booking: see what is offered and start |', '| Prices | While choosing: compare services |'))).some(e => e.includes('No row (or an empty one) for: Home'))],
+    ['brief: no Sources line fails', check(swapBrief(t => t.replace(/- Sources:.*\n/, ''))).some(e => e.includes('add the line "Sources:"'))],
   );
   const covFailed = cov.filter(([, pass]) => !pass).map(([name]) => name);
   console.log(covFailed.length === 0 ? `PASS  header, research, owner-rule, use-limit, lifecycle and 0.10 checks: ${cov.length} cases` : `FAIL  header, research, owner-rule, use-limit, lifecycle and 0.10 checks: ${covFailed.join(', ')}`);

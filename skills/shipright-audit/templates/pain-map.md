@@ -7,6 +7,22 @@ Scope: <the core tasks audited>
 Out of scope: <what was not audited>
 Context used: <users, business goal, analytics, owner rules read (owner-rules.md), files skipped for fairness: or "none given">
 
+## Project brief
+
+Written before any judging (Step 0b). Later steps quote it: settings in context, mode switches, the generic look. Core jobs: 3 to 5, split with ";" or listed under the line. Sources: the landing page, the app's own copy, the README or docs in the folder, the owner's answer.
+
+- What it is: <the app in one line>
+- Who it's for: <the people it is built for>
+- Main promise: <what it says the user gets>
+- Core jobs: <job 1; job 2; job 3>
+- Sources: <where each part comes from>
+
+One row for every screen in Screens.
+
+| Screen | The moment it serves |
+|---|---|
+| <screen> | <for example "Before recording: set up once"> |
+
 ## First impression
 
 <2 or 3 sentences: what a new user feels in the first 5 seconds, and the one change that would help most>

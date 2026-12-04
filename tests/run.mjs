@@ -367,6 +367,14 @@ if (hasPw) {
   await recheckTests(ok, { hasPw });
 }
 
+// 23. Everything added in 0.11: the Project brief, the component standards library and the component
+// checks, pixel-level craft, mode switches and settings in context, the AI slop checklist and the gate
+// (tests/v11.mjs).
+{
+  const { run11 } = await import('./v11.mjs');
+  await run11(ok, { hasPw });
+}
+
 // 12. The gate runs from the command line with a relative path (the Windows bug in 0.3 skipped it silently)
 r = run(['skills/shipright-audit/scripts/check-stage.mjs', 'skills/shipright-audit/templates/pain-map.md']);
 ok('gate runs from the command line and fails an unfilled template', r.status === 1 && /^FAIL/.test(r.stdout), `exit ${r.status}`);
