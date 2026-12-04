@@ -1,9 +1,9 @@
 # Visual craft lens
 
-Use in Step 5 (Pass 3). Look at each main screen at full desktop width, then at 390. Name the item (V1 to V20) a pain breaks.
-These are the problems a design lead spots in a second and usability checklists miss. `visual.mjs` measures V1, V2, V5, V6, V7, V8 and V9 to V20, and flags the clearest cases of V3 (too many labels on a card) and V4 (the only action buried at the bottom of a tall card). Density and placement still need your eyes on every main screen.
+Use in Step 5 (Pass 3). Look at each main screen at full desktop width, then at 390. Name the item (V1 to V24) a pain breaks.
+These are the problems a design lead spots in a second and usability checklists miss. `visual.mjs` measures V1, V2, V5, V6, V7, V8 and V9 to V24, and flags the clearest cases of V3 (too many labels on a card) and V4 (the only action buried at the bottom of a tall card). Density and placement still need your eyes on every main screen.
 
-Contents: V1 Pills · V2 Counts · V3 Density · V4 Where the main action sits · V5 Alignment · V6 Spacing · V7 Shape and elevation · V8 Layering · V9 Template text · V10 Faint icons · V11 Overflowing its box · V12 Duplicates on one screen · V13 Stacked control rows · V14 Component borders · V15 Padding that matches · V16 Solid sticky and fixed layers · V17 Lists with statuses · V18 Set-once settings on work screens · V19 Label placement · V20 Risky checkboxes
+Contents: V1 Pills · V2 Counts · V3 Density · V4 Where the main action sits · V5 Alignment · V6 Spacing · V7 Shape and elevation · V8 Layering · V9 Template text · V10 Faint icons · V11 Overflowing its box · V12 Duplicates on one screen · V13 Stacked control rows · V14 Component borders · V15 Padding that matches · V16 Solid sticky and fixed layers · V17 Lists with statuses · V18 Set-once settings on work screens · V19 Label placement · V20 Risky checkboxes · V21 On the grid · V22 One icon size · V23 Content width · V24 Even gaps
 
 ## V1. Pills and badges are labels, not sentences
 
@@ -166,11 +166,37 @@ A work screen (a dashboard, a list, an inbox) is for today's work. A control you
 - Pain example: "The new rule form ticks 'Turn on right away' by default, so Create rule starts the rule at once."
 - Cause: rules or prerequisites, or flow. Severity: 2, or 3 when going live sends something to other people.
 
+## V21. Blocks sit on one edge
+
+- Blocks stacked in one column share its left edge. A block 1 to 6px off that edge looks like a mistake, because it is one: an extra margin, a border counted twice, a wrapper with its own padding.
+- The script (`off-grid`) looks at stacks of 4 or more blocks where at least 3 share an edge, and reports the block that is 1 to 6px off it: "A block sits 4px right of the edge the 5 blocks around it share".
+- Fine: an indent of more than 6px (a quote, a nested list), and a block that is narrower or wider by the same amount on both sides.
+
+## V22. Icons in one row are one size
+
+- Icons in one toolbar, tab row or rail share a size. A 24px icon among 20px ones reads as heavier and more important than its neighbors.
+- The script (`icon-size-mix`) measures the icon of each control in a row or rail of 3 or more and reports the odd one: "4 are 20px, and "Link" is 24px".
+- Fine: a small arrow after a label, an avatar or a logo, and one button made much bigger on purpose (more than 1.6 times the others).
+
+## V23. Content is as wide as its job needs
+
+- A working screen (lists, cards, tools) uses the desktop screen it has. One column under 60% of the width, with nothing beside it and more than a screen of scrolling, is a phone layout shown on a desktop.
+- Reading text is the opposite: 45 to 75 characters a line reads best, and past 90 the eye loses its place when it returns to the left.
+- The script (`content-width`) reports both, one lead each: the narrow column at 1280 wide ("a column 392px wide, 31% of a 1280px desktop screen"), and text lines of more than 95 characters ("lines run about 150 characters wide").
+- Fine: a form, a sign-in card, a short message and an article, which are meant to be narrow.
+
+## V24. Gaps between siblings are the same
+
+- Items of one kind in a stack or a row sit the same distance apart. One gap of 24px among gaps of 16px looks like a slip.
+- This extends V6: V6 finds the hole inside a card, V24 finds the uneven gap between cards.
+- The script (`uneven-gaps`) looks at 5 or more neighbors of one kind and reports a gap that is 5 to 12px off the others, with every gap listed: "16, 16, 24, 16, 16px".
+- Fine: a much bigger gap (it groups things on purpose), and anything with a heading or a divider between the two items.
+
 ## Judging visual leads from visual.mjs
 
 - **Decide every lead.** Each one gets a row in Script leads: the pain it became, or "Rejected:" and what you saw. A lead dropped silently is how an audit misses what the owner spots in a second.
 - **Confirm on the crop.** Reject a lead when the difference is intended (a featured card) or invisible at normal size, and say which.
 - **Several leads, one pain.** Misaligned dates and a big gap in the same cards can be one pain ("Card footers float"), but each lead still gets its row pointing to it.
 - **Cite the crop** as the evidence for the pain.
-- **Cause:** usually layout (V3 to V8, V10 to V19) or copy (V1, V2, V9). V20 is usually rules or flow.
+- **Cause:** usually layout (V3 to V8, V10 to V19, V21 to V24) or copy (V1, V2, V9). V20 is usually rules or flow.
 - **Severity:** usually 1 or 2. Use 3 when it hides the main action, misleads (V2), or repeats on every screen.

@@ -227,6 +227,38 @@ export async function run11(ok, { hasPw } = {}) {
     const tpl = readFileSync(join(root, 'skills/shipright-audit/templates/pain-map.md'), 'utf8');
     ok('components: the template holds the "Components checked" table', /## Components checked\n[\s\S]*\| Component \| Where \| Parts missing \| States missing \| Verdict \|/.test(tpl) && /U##/.test(tpl), 'template');
   }
+
+  // ---- Step 5: pixel-level craft -----------------------------------------------------------------
+  // Done when: each check has a fixture that triggers it once and a clean fixture that triggers none.
+  // (0 new leads on the older fixtures and the benchmark apps is checked in tests/run.mjs, section 19.)
+  if (hasPw) {
+    const CRAFT = ['off-grid', 'icon-size-mix', 'content-width', 'uneven-gaps'];
+    const visual = async page => {
+      const o = tmp('v11-pixel');
+      const r = await runNode([S + 'visual.mjs', `tests/fixtures/pixel-app/${page}.html`, '--no-click', '--out', o]);
+      const j = readJson(join(o, 'visual.json'), { leads: [{ kind: 'did not run', what: `exit ${r.code} ${r.err.slice(0, 200)}`, widths: [] }] });
+      return { o, all: j.leads, leads: j.leads.filter(l => CRAFT.includes(l.kind) || l.kind === 'did not run') };
+    };
+    const say = leads => leads.map(l => `${l.kind} @${(l.widths || []).join('+')}: ${String(l.what).slice(0, 100)}`).join(' | ') || 'no lead';
+    const [off, icons, narrow, long, gaps, clean] = await Promise.all(['off-grid', 'icons', 'narrow', 'long-lines', 'gaps', 'clean'].map(visual));
+    const one = (run, kind) => run.leads.length === 1 && run.leads[0].kind === kind && !!run.leads[0].shot && existsSync(join(run.o, run.leads[0].shot));
+    ok('off-grid: one card 4px right of the edge the others share is 1 lead, with a crop',
+      one(off, 'off-grid') && /A block sits 4px right of the edge the 5 blocks around it share: section\.card "Order 1044/.test(off.leads[0].what) && off.leads[0].detail.off_px === 4 && off.leads[0].widths.join() === '1280,390', say(off.leads));
+    ok('icon-size-mix: one 24px icon among four 20px icons in a toolbar is 1 lead',
+      one(icons, 'icon-size-mix') && /Icons in one row of controls have different sizes: 4 are 20px, and "Link" is 24px/.test(icons.leads[0].what) && icons.leads[0].detail.sizes.join() === '20,20,24,20,20', say(icons.leads));
+    ok('content-width: a working screen in a 392px column that scrolls on a 1280 screen is 1 lead, at 1280 only',
+      one(narrow, 'content-width') && narrow.leads[0].detail.how === 'narrow column' && narrow.leads[0].detail.share === 31 && narrow.leads[0].widths.join() === '1280' && /sits in a column 392px wide, 31% of a 1280px desktop screen, with nothing beside it/.test(narrow.leads[0].what), say(narrow.leads));
+    ok('content-width: text lines far over 90 characters are 1 lead, at 1280 only',
+      one(long, 'content-width') && long.leads[0].detail.how === 'long lines' && long.leads[0].detail.chars_per_line > 120 && long.leads[0].widths.join() === '1280' && /Text lines run about \d+ characters wide/.test(long.leads[0].what), say(long.leads));
+    ok('uneven-gaps: one gap of 24px among gaps of 16px between 6 cards is 1 lead that lists every gap',
+      one(gaps, 'uneven-gaps') && gaps.leads[0].detail.gaps_px.join() === '16,16,24,16,16' && gaps.leads[0].detail.usual_px === 16 && gaps.leads[0].detail.odd_px === 24 && /16, 16, 24, 16, 16px\. One gap is 24px where the others are 16px/.test(gaps.leads[0].what), say(gaps.leads));
+    ok('pixel craft: the clean page gives none (an indented quote, a card inset on both sides, one big round button, an arrow after a label, a gap that groups, lines of 62 characters)',
+      clean.all.length === 0, say(clean.all));
+    const crossed = [['off-grid', off], ['icons', icons], ['narrow', narrow], ['long-lines', long], ['gaps', gaps]].filter(([, run]) => run.leads.length !== 1).map(([n, run]) => `${n}: ${say(run.leads)}`);
+    ok('pixel craft: each fixture triggers its own check and none of the other three', crossed.length === 0, crossed.join(' | ') || '5 fixtures, 1 lead each');
+    const craftDoc = readFileSync(join(REF, 'visual-craft.md'), 'utf8');
+    ok('pixel craft: visual-craft.md explains the 4 checks (V21 to V24)', ['## V21. ', '## V22. ', '## V23. ', '## V24. ', '`off-grid`', '`icon-size-mix`', '`content-width`', '`uneven-gaps`'].every(x => craftDoc.includes(x)), 'references/visual-craft.md');
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

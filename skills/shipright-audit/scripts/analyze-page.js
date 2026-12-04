@@ -52,6 +52,12 @@
 //                        themselves, while the content starts at the top
 //   risky-default        a checkbox or switch on a create or edit form with go-live words ("Turn on
 //                        right away", "Publish"), ticked by default, with no preview of what goes live
+// Four checks added in 0.11, pixel-level craft (V21 to V24 in references/visual-craft.md):
+//   off-grid             a block whose left edge is 1 to 6px off the edge most blocks in its stack share
+//   icon-size-mix        icons of different sizes in one row or rail of 3 or more controls
+//   content-width        at 1100 wide or more: a working screen in one column under 60% of the width,
+//                        with nothing beside it, that scrolls. At any width: text lines over 95 characters
+//   uneven-gaps          5 or more neighbors of one kind where one gap is 5 to 12px off the others
 // One more check lives in a second function at the end of this file, SHIPRIGHT_LAYERS (V16):
 //   see-through-layer    a sticky or fixed layer (top bar, chip, message box, bottom bar) with no solid
 //                        background, while page content sits under it. It looks at the page as it is
@@ -1175,6 +1181,160 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
     motion.moving = motion.moving.map(x => ({ what: x.what, props: x.props, ms: x.ms, forever: x.forever }));
   } catch (e) {}
 
+  // ---- Pixel-level craft (new in 0.11, V21 to V24) ------------------------------------------------
+  // What a senior designer sees at a glance: a block a few pixels off the column the others share, icons
+  // of different sizes in one row, a working screen squeezed into a narrow column (or lines too long to
+  // read), and gaps between siblings that are almost, but not quite, the same.
+  const craft = { content_width: null };
+  try {
+    const vw = document.documentElement.clientWidth, vh = innerHeight;
+    const rect = el => el.getBoundingClientRect();
+    const hasWords = t => /[\p{L}\p{N}]/u.test(t || '');
+    const styleOf = el => getComputedStyle(el);
+    const inFlow = el => { const st = styleOf(el); return st.position !== 'absolute' && st.position !== 'fixed' && st.position !== 'sticky' && st.float === 'none' && st.display !== 'contents'; };
+    const still = el => { const st = styleOf(el); return st.transform === 'none' && st.translate === 'none'; };
+    const most = nums => { const m = new Map(); for (const n of nums) { const k = Math.round(n * 2) / 2; m.set(k, (m.get(k) || 0) + 1); } return [...m.entries()].sort((a, b) => b[1] - a[1])[0] || [0, 0]; };
+
+    // off-grid: a block whose left edge is 1 to 6px off the edge most of its siblings share.
+    {
+      const OFF_MIN = 1, OFF_MAX = 6;
+      let worst = null;
+      for (const parent of document.querySelectorAll('body, body *')) {
+        if (parent.children.length < 4 || !inScope(parent) || parent.closest('svg, table, pre, code, select, [role=toolbar], [role=tablist], [role=menu]')) continue;
+        const kids = [...parent.children].filter(k => shown(k) && inFlow(k) && still(k) && !/^inline/.test(styleOf(k).display) && !k.matches('hr, br, input, svg, img') && rect(k).width >= 80 && rect(k).height >= 14);
+        if (kids.length < 4) continue;
+        // One under the other: a stack, not a row.
+        const rs = kids.map(rect);
+        if (rs.some((r, i) => i && r.top < rs[i - 1].bottom - 1)) continue;
+        const [edge, n] = most(rs.map(r => r.left));
+        if (n < 3 || n < kids.length * 0.6) continue;
+        const [rightEdge] = most(rs.filter(r => Math.abs(r.left - edge) <= 0.5).map(r => r.right));
+        const odd = kids.map((k, i) => ({ k, i, d: rs[i].left - edge, dr: rightEdge - rs[i].right })).filter(o => Math.abs(o.d) >= OFF_MIN && Math.abs(o.d) <= OFF_MAX);
+        if (!odd.length || odd.length > 2) continue;
+        // Every other block is on the edge: a mix of 3 or more edges is a layout, not a slip.
+        if (kids.length - n - odd.length > 0) continue;
+        for (const o of odd) {
+          // Narrower or wider by the same amount on both sides: an inset on purpose (a focus ring, a bleed).
+          if (Math.abs(o.d - o.dr) <= 0.75) continue;
+          if (!worst || Math.abs(o.d) > Math.abs(worst.d)) worst = { ...o, n, kids, rs };
+        }
+      }
+      if (worst) {
+        const near = worst.rs[worst.i ? worst.i - 1 : worst.i + 1], px = Math.round(Math.abs(worst.d) * 10) / 10;
+        add({ kind: 'off-grid', group: 'off-grid', what: `A block sits ${px}px ${worst.d > 0 ? 'right' : 'left'} of the edge the ${worst.n} blocks around it share: ${describe(worst.k)}`, detail: { off_px: px, side: worst.d > 0 ? 'right' : 'left', shared_by: worst.n, block: describe(worst.k) }, crop: pageBox([worst.rs[worst.i], near], 12) }, worst.k);
+      }
+    }
+
+    // icon-size-mix: icons of different sizes in one row or one rail of controls.
+    {
+      const CONTROL = 'button, a[href], [role=button], [role=tab], [role=menuitem]';
+      const iconOf = ctl => {
+        const ic = [...ctl.querySelectorAll('svg, img, i[class*=icon i], span[class*=icon i], [class*=material-icons i], [class*=material-symbols i]')].filter(shown).find(x => { const r = rect(x); return r.width >= 8 && r.width <= 40 && r.height >= 8 && r.height <= 40 && Math.abs(r.width - r.height) <= Math.max(r.width, r.height) * 0.3; });
+        if (!ic) return null;
+        if (/avatar|logo|photo|profile|flag|brand|emoji|spinner|loader/i.test([typeof ic.className === 'string' ? ic.className : (ic.getAttribute('class') || ''), ic.getAttribute('alt') || '', ic.getAttribute('src') || ''].join(' '))) return null;
+        if (ic.matches('img') && parseFloat(styleOf(ic).borderTopLeftRadius) >= rect(ic).width / 2 - 1) return null;
+        // An arrow or caret after the words is not the control's own icon.
+        if (hasWords(text(ctl))) { const range = document.createRange(); range.selectNodeContents(ctl); const words = [...range.getClientRects()].filter(r => r.width > 2 && !(r.left >= rect(ic).left - 1 && r.right <= rect(ic).right + 1)); if (words.length && rect(ic).left >= Math.min(...words.map(r => r.left)) + 4) return null; }
+        return ic;
+      };
+      let worst = null;
+      const seen = new Set();
+      for (const ctl of document.querySelectorAll(CONTROL)) {
+        const host = ctl.parentElement && ctl.parentElement.matches('li') ? ctl.parentElement.parentElement : ctl.parentElement;
+        if (!host || seen.has(host) || !inScope(host)) continue;
+        seen.add(host);
+        const ctls = [...host.querySelectorAll(CONTROL)].filter(c => shown(c) && (c.parentElement === host || (c.parentElement.matches('li') && c.parentElement.parentElement === host)));
+        const icons = ctls.map(c => ({ c, ic: iconOf(c) })).filter(x => x.ic).map(x => ({ ...x, r: rect(x.ic), size: Math.round(Math.max(rect(x.ic).width, rect(x.ic).height)) }));
+        if (icons.length < 3) continue;
+        // One row (the same height on screen) or one rail (the same distance from the left).
+        const mid = a => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)];
+        const cy = mid(icons.map(x => x.r.top + x.r.height / 2)), cx = mid(icons.map(x => x.r.left + x.r.width / 2));
+        const row = icons.filter(x => Math.abs(x.r.top + x.r.height / 2 - cy) <= 8), rail = icons.filter(x => Math.abs(x.r.left + x.r.width / 2 - cx) <= 8);
+        const line = row.length >= rail.length ? row : rail;
+        if (line.length < 3) continue;
+        const [size, n] = most(line.map(x => x.size));
+        if (n < line.length / 2) continue;
+        const odd = line.filter(x => Math.abs(x.size - size) >= 2 && Math.max(x.size, size) / Math.min(x.size, size) <= 1.6);
+        if (!odd.length || line.length - n - odd.length > 0) continue;
+        if (!worst || odd.length > worst.odd.length) worst = { host, line, odd, size, n, rail: line === rail && line !== row };
+      }
+      if (worst) {
+        const name = x => (text(x.c) || x.c.getAttribute('aria-label') || x.c.getAttribute('title') || 'no name').slice(0, 24);
+        add({ kind: 'icon-size-mix', group: 'icon-size-mix', what: `Icons in one ${worst.rail ? 'rail' : 'row'} of controls have different sizes: ${worst.n} are ${worst.size}px, and ${worst.odd.map(x => `"${name(x)}" is ${x.size}px`).join(', ')}`, detail: { sizes: worst.line.map(x => x.size), usual_px: worst.size, odd: worst.odd.map(x => ({ control: name(x), px: x.size })) }, crop: pageBox(worst.line.map(x => rect(x.c)), 10) }, worst.host);
+      }
+    }
+
+    // content-width: on a desktop screen, a working screen squeezed into a narrow column with nothing
+    // beside it; and at any width, text lines too long to read.
+    if (!opts.within) {
+      const pieces = [...document.querySelectorAll('body *')].filter(el => shown(el) && (ownText(el).length > 1 || el.matches('img, video, canvas, input, select, textarea, button')) && rect(el).width > 0 && rect(el).width <= vw + 2);
+      if (pieces.length) {
+        const left = Math.max(0, Math.min(...pieces.map(el => rect(el).left))), right = Math.min(vw, Math.max(...pieces.map(el => rect(el).right)));
+        const controls = [...document.querySelectorAll('button, a[href], input, select, textarea, [role=button], [role=tab], [role=switch]')].filter(shown).length;
+        const all = pieces.reduce((n, el) => n + ownText(el).length, 0);
+        const prose = [...document.querySelectorAll('p, li, blockquote, dd')].filter(el => shown(el) && ownText(el).length > 120).reduce((n, el) => n + ownText(el).length, 0);
+        const pageH = document.documentElement.scrollHeight;
+        craft.content_width = { px: Math.round(right - left), share: Math.round((right - left) / vw * 100), viewport: vw, controls, scrolls: pageH > vh + 40 };
+        const signIn = !!document.querySelector('input[type=password]');
+        const fields = [...document.querySelectorAll('input:not([type=hidden]):not([type=search]), select, textarea')].filter(shown).length;
+        // A reading page is meant to be narrow, and so are a form, a sign-in card and a short message. A
+        // working screen with many controls that scrolls while most of the width stays empty is not.
+        if (vw >= 1100 && right - left >= 240 && right - left < vw * 0.6 && controls >= 8 && fields < controls * 0.3 && pageH > vh * 1.25 && prose < all * 0.4 && !signIn) {
+          add({ kind: 'content-width', group: 'content-width|narrow', what: `The whole screen sits in a column ${Math.round(right - left)}px wide, ${Math.round((right - left) / vw * 100)}% of a ${vw}px desktop screen, with nothing beside it, and it scrolls for ${Math.round(pageH / vh * 10) / 10} screens. ${controls} controls share that column while the rest of the width stays empty`, detail: { how: 'narrow column', column_px: Math.round(right - left), share: Math.round((right - left) / vw * 100), viewport: vw, controls, screens_tall: Math.round(pageH / vh * 10) / 10 }, crop: { x: 0, y: 0, width: vw, height: Math.min(vh, 900) } }, document.querySelector('main') || document.body);
+        }
+      }
+      let long = null;
+      for (const el of document.querySelectorAll('p, li, dd, blockquote')) {
+        if (!shown(el) || !inScope(el) || el.closest('pre, code, [contenteditable=true]') || ownText(el).length < 240) continue;
+        const range = document.createRange(); range.selectNodeContents(el);
+        const fs = parseFloat(styleOf(el).fontSize) || 16;
+        const tops = [...range.getClientRects()].filter(r => r.width > 2).map(r => r.top).sort((a, b) => a - b);
+        const lines = tops.filter((t, i) => !i || t - tops[i - 1] > fs * 0.6).length;
+        if (lines < 3) continue;
+        const per = Math.round(text(el).length / (lines - 0.5));
+        if (per > 95 && (!long || per > long.per)) long = { el, per, lines };
+      }
+      if (long) add({ kind: 'content-width', group: 'content-width|long-lines', what: `Text lines run about ${long.per} characters wide (45 to 75 reads best, over 90 the eye loses its place): "${text(long.el).slice(0, 60)}..."`, detail: { how: 'long lines', chars_per_line: long.per, lines: long.lines, width_px: Math.round(rect(long.el).width) } }, long.el);
+    }
+
+    // uneven-gaps: siblings of one kind where one gap is a few pixels off the others. A gap that is
+    // much bigger groups things on purpose; a gap 5 to 12px off is a slip.
+    {
+      const DIFF_MIN = 4, DIFF_MAX = 12;
+      let worst = null;
+      for (const parent of document.querySelectorAll('body, body *')) {
+        if (parent.children.length < 5 || !inScope(parent) || parent.closest('svg, table, pre, code, select')) continue;
+        const kids = [...parent.children].filter(k => shown(k) && inFlow(k) && still(k) && styleOf(k).display !== 'inline');
+        // Runs of 5 or more neighbors of the same kind, with nothing else between them.
+        for (let i = 0; i < kids.length;) {
+          // The same kind: the same tag and the same size across the stack or row. Not the same class
+          // list, because the odd gap often comes from one extra spacing class.
+          const alike = (x, y) => { const p = rect(x), q = rect(y); return x.tagName === y.tagName && ((Math.abs(p.left - q.left) <= 2 && Math.abs(p.width - q.width) <= 2) || (Math.abs(p.top - q.top) <= 2 && Math.abs(p.height - q.height) <= 2)); };
+          let j = i + 1;
+          while (j < kids.length && alike(kids[i], kids[j])) j++;
+          const run = kids.slice(i, j); i = j;
+          if (run.length < 5 || rect(run[0]).width < 24 || rect(run[0]).height < 12) continue;
+          const rs = run.map(rect);
+          const stacked = rs.every((r, k) => !k || (Math.abs(r.left - rs[0].left) <= 2 && r.top >= rs[k - 1].bottom - 1));
+          const inRow = rs.every((r, k) => !k || (Math.abs(r.top - rs[0].top) <= 2 && r.left >= rs[k - 1].right - 1));
+          if (!stacked && !inRow) continue;
+          const gaps = rs.slice(1).map((r, k) => Math.round((stacked ? r.top - rs[k].bottom : r.left - rs[k].right) * 2) / 2);
+          const [usual, n] = most(gaps);
+          const odd = gaps.map((g, k) => ({ g, k })).filter(x => Math.abs(x.g - usual) > 1);
+          if (!odd.length || odd.length > 2 || n < 3 || n + odd.length !== gaps.length) continue;
+          const slips = odd.filter(x => Math.abs(x.g - usual) > DIFF_MIN && Math.abs(x.g - usual) <= DIFF_MAX);
+          if (slips.length !== odd.length) continue;
+          const o = slips.sort((a, b) => Math.abs(b.g - usual) - Math.abs(a.g - usual))[0];
+          if (!worst || Math.abs(o.g - usual) > Math.abs(worst.o.g - worst.usual)) worst = { run, rs, gaps, usual, o, stacked };
+        }
+      }
+      if (worst) {
+        const a = worst.run[worst.o.k], b = worst.run[worst.o.k + 1];
+        add({ kind: 'uneven-gaps', group: 'uneven-gaps', what: `The gaps between ${worst.run.length} ${worst.stacked ? 'stacked' : 'side-by-side'} items of one kind are not the same: ${worst.gaps.join(', ')}px. One gap is ${worst.o.g}px where the others are ${worst.usual}px, and nothing sits between those two items to explain it (${describe(a)})`, detail: { gaps_px: worst.gaps, usual_px: worst.usual, odd_px: worst.o.g, items: worst.run.length, between: [describe(a), describe(b)] }, crop: pageBox([rect(a), rect(b)], 12) }, b);
+      }
+    }
+  } catch (e) {}
+
   // Corner scale: what radius do cards and buttons use?
   const rounded = [...groups.flatMap(g => g.items), ...document.querySelectorAll('button, input, select, textarea, [role=button]')]
     .filter(vis).map(el => ({ el, r: radius(el), h: el.getBoundingClientRect().height })).filter(x => x.r < x.h / 2 - 1);
@@ -1216,7 +1376,7 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
   const main = document.querySelector('main') || document.body;
   const empty = /\b(no ([\w-]+ ){0,3}(yet|found)|nothing (here|yet)|get started|create your first|you (don't|do not) have any|is empty)\b/i.test(text(main));
   const kept = opts.only ? findings.filter(f => opts.only.includes(f.kind)) : findings;
-  return { findings: kept, medianRadius, scale, counts, empty, style, shift, motion, item_states: itemStates, title: document.title, width: document.documentElement.clientWidth };
+  return { findings: kept, medianRadius, scale, counts, empty, style, craft, shift, motion, item_states: itemStates, title: document.title, width: document.documentElement.clientWidth };
 };
 
 // ---- Sticky and fixed layers need a solid background (new in 0.9) -----------------------------------
