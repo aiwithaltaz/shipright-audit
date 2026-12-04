@@ -25,6 +25,17 @@ const runNode = (args, env = {}) => new Promise(res => {
   p.stdout.on('data', d => { out += d; }); p.stderr.on('data', d => { err += d; });
   p.on('close', code => res({ code, out, err }));
 });
+// Serve one fixture page over http at "/" (so the scripts treat it as a live app) and record every call to /api/.
+async function serveFixture(file) {
+  const hits = [];
+  const server = createServer((req, res) => {
+    if (req.url.startsWith('/api/')) { hits.push(decodeURIComponent(req.url.slice(5))); res.writeHead(204); return res.end(); }
+    if (req.url.split('?')[0] !== '/') { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'content-type': 'text/html' }); res.end(readFileSync(join(root, file)));
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  return { url: `http://127.0.0.1:${server.address().port}/`, hits, stop: () => server.close() };
+}
 // An audit folder with the files the sample pain map cites, plus any others (JSON is written as text).
 const auditDir = (files = {}) => {
   const d = tmp('v11-gate');
@@ -59,6 +70,56 @@ export async function run11(ok, { hasPw } = {}) {
     const skill = readFileSync(join(root, 'skills/shipright-audit/SKILL.md'), 'utf8');
     ok('brief: the template puts it at the top, and the skill writes it before any judging', tpl.indexOf('## Project brief') > 0 && tpl.indexOf('## Project brief') < tpl.indexOf('## First impression') && ['What it is:', "Who it's for:", 'Main promise:', 'Core jobs:', 'The moment it serves', 'Sources:'].every(x => tpl.includes(x)) && /## Step 0b: Project brief \(before any judging\)/.test(skill) && skill.indexOf('## Step 0b') < skill.indexOf('## Step 1:'), 'template and SKILL.md');
   }
+
+  // ---- Step 2: the component standards library ---------------------------------------------------
+  // Done when: components.md and components.json exist, cover every component in the brief, and every
+  // component in the JSON has anatomy, states, behavior, accessibility, mistakes and a source link in
+  // the markdown.
+  {
+    const lib = readJson(join(REF, 'components.json'), { components: [] });
+    const md = existsSync(join(REF, 'components.md')) ? readFileSync(join(REF, 'components.md'), 'utf8') : '';
+    const BRIEF = {
+      Actions: ['Button', 'Icon button', 'Link'],
+      'Text inputs': ['Text field', 'Password and passcode field', 'Search field', 'Text area'],
+      Choices: ['Select and dropdown', 'Combobox', 'Checkbox', 'Radio group', 'Switch', 'Slider', 'Segmented control'],
+      Navigation: ['Tabs', 'Nav bar', 'Sidebar or rail', 'Breadcrumbs', 'Pagination', 'Back control'],
+      Layers: ['Dialog and modal', 'Drawer or sheet', 'Popover', 'Menu', 'Tooltip'],
+      Feedback: ['Toast and snackbar', 'Banner and alert', 'Progress and loading', 'Empty state', 'Error state'],
+      Content: ['Card', 'List', 'Table', 'Badge and pill', 'Avatar'],
+      'Date and file': ['Date and time picker', 'File upload'],
+    };
+    const wanted = Object.entries(BRIEF).flatMap(([group, names]) => names.map(name => ({ group, name })));
+    const names = lib.components.map(c => c.name);
+    const notInJson = wanted.filter(w => !lib.components.some(c => c.name === w.name && c.group === w.group)).map(w => w.name);
+    const bad = lib.components.filter(c => !c.id || !(c.selectors || []).length || !(c.required_parts || []).length || !(c.required_states || []).length || c.required_parts.some(p => !p.part || (p.check && !lib.checks[p.check]))).map(c => c.name);
+    ok('library: components.json covers the 37 components of the brief in its 8 groups, each with selectors, required parts and required states',
+      lib.components.length === 37 && wanted.length === 37 && notInJson.length === 0 && bad.length === 0 && new Set(names).size === 37 && new Set(lib.components.map(c => c.id)).size === 37,
+      `${lib.components.length} components; not in the JSON: ${notInJson.join(', ') || 'none'}; incomplete: ${bad.join(', ') || 'none'}`);
+
+    // Each component's own part of the markdown: from its "### <name>" heading to the next heading.
+    const section = name => { const m = md.split(new RegExp(`^### ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'm'))[1]; return m === undefined ? null : m.split(/^#{2,3} /m)[0]; };
+    const LABELS = ['Anatomy', 'States', 'Behavior', 'Accessibility', 'Common mistakes', 'Sources'];
+    const part = (sec, label) => { const m = sec.split(`**${label}:**`)[1]; return m === undefined ? '' : m.split(/^\*\*(?:Anatomy|States|Behavior|Accessibility|Common mistakes|Sources):\*\*/m)[0].trim(); };
+    const wrong = [];
+    for (const c of lib.components) {
+      const sec = section(c.name);
+      if (sec === null) { wrong.push(`${c.name}: no "### ${c.name}" heading`); continue; }
+      for (const label of LABELS.slice(0, 4)) if (part(sec, label).length < 60) wrong.push(`${c.name}: ${label} is missing or too short`);
+      const mistakes = part(sec, 'Common mistakes').split('\n').filter(l => /^- \S/.test(l)).length;
+      if (mistakes < 3 || mistakes > 6) wrong.push(`${c.name}: ${mistakes} common mistakes (3 to 6)`);
+      const links = part(sec, 'Sources').match(/\]\(https:\/\/[^)\s]+\)/g) || [];
+      if (links.length < 1) wrong.push(`${c.name}: no source link`);
+      const states = part(sec, 'States').toLowerCase();
+      for (const st of c.required_states) if (!states.includes(String(st).toLowerCase())) wrong.push(`${c.name}: the state "${st}" is not described`);
+    }
+    const groupsInMd = [...md.matchAll(/^## (.+?)\s*$/gm)].map(m => m[1]);
+    const order = [...md.matchAll(/^### (.+?)\s*$/gm)].map(m => m[1]);
+    const SITES = ['component.gallery', 'm3.material.io', 'developer.apple.com/design/human-interface-guidelines', 'w3.org/WAI/ARIA/apg', 'design-system.service.gov.uk', 'carbondesignsystem.com'];
+    ok('library: components.md gives every component in the JSON its anatomy, states, behavior, accessibility, 3 to 6 common mistakes and a source link',
+      md.length > 0 && wrong.length === 0 && order.join('|') === names.join('|') && Object.keys(BRIEF).every(g => groupsInMd.includes(g)) && SITES.every(s => md.includes(s)),
+      wrong.slice(0, 6).join('; ') || `${order.length} components in ${groupsInMd.length} groups, ${(md.match(/\]\(https:\/\//g) || []).length} links to ${SITES.length} design systems`);
+  }
+
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
