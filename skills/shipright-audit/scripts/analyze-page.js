@@ -58,6 +58,13 @@
 //   content-width        at 1100 wide or more: a working screen in one column under 60% of the width,
 //                        with nothing beside it, that scrolls. At any width: text lines over 95 characters
 //   uneven-gaps          5 or more neighbors of one kind where one gap is 5 to 12px off the others
+// Mode switches and settings in context (new in 0.11, lenses L11 and L12 in references/heuristics.md):
+//   many-settings-before-action  on a work screen, more than 8 choice controls (dropdowns, switches,
+//                        checkboxes, choice groups, sliders) above the screen's main action
+// It also returns "modes": each mode control found (Free or Pro, Live or Test, Personal or Team, Draft
+// or Live, or a "Test mode" switch), and whether it sits in a settings page or panel. Not a lead: the
+// pain map answers 4 questions about each one. visual.mjs adds the lead mode-in-settings when a mode is
+// switched only inside Settings.
 // One more check lives in a second function at the end of this file, SHIPRIGHT_LAYERS (V16):
 //   see-through-layer    a sticky or fixed layer (top bar, chip, message box, bottom bar) with no solid
 //                        background, while page content sits under it. It looks at the page as it is
@@ -1335,6 +1342,95 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
     }
   } catch (e) {}
 
+  // ---- Mode switches, and settings before the main action (new in 0.11) ---------------------------
+  // A mode changes what the whole app does: Free or Pro, Live or Test, Personal or Team, Draft or Live.
+  // Every mode control found is returned in "modes" (not a lead: the pain map answers 4 questions about
+  // each one in its Mode switches table). A control that sits in a settings page or panel is marked, so
+  // visual.mjs can report a mode that is switched only inside Settings (mode-in-settings).
+  // many-settings-before-action: on a work screen, more than 8 choice controls (dropdowns, switches,
+  // checkboxes, choice groups, sliders, number fields) above the screen's main action ("Start", "Record",
+  // "Generate"). The user passes them all first. Text fields are content, not settings. A settings page
+  // and a data-entry form are not flagged.
+  const modes = [];
+  try {
+    const rect = el => el.getBoundingClientRect();
+    const SETTINGS = /\b(settings?|preferences|account|profile|options|configuration|config)\b/i;
+    const pageIsSettings = SETTINGS.test(decodeURIComponent(location.pathname + location.hash).replace(/[-_/.#]+/g, ' ')) || SETTINGS.test(text(document.querySelector('h1') || document.createElement('i'))) || SETTINGS.test(document.title);
+    const inSettings = el => {
+      if (pageIsSettings) return true;
+      for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
+        if (!box.matches('[role=dialog], dialog, aside, section, details, form, fieldset, [class*=settings i], [class*=preferences i], [id*=settings i], [class*=drawer i], [class*=panel i], [class*=popover i], [role=menu]')) continue;
+        const head = box.querySelector('h1, h2, h3, h4, [role=heading], summary, legend');
+        if (SETTINGS.test([box.getAttribute('aria-label') || '', box.id || '', typeof box.className === 'string' ? box.className : '', head ? text(head) : ''].join(' ').replace(/[-_]+/g, ' '))) return true;
+      }
+      return false;
+    };
+    const labelOf = el => {
+      const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => document.getElementById(id)).filter(Boolean).map(text).join(' ');
+      const lab = el.id ? [...document.querySelectorAll(`label[for="${CSS.escape(el.id)}"]`)].map(text).join(' ') : '';
+      const wrap = el.closest('label');
+      return (el.getAttribute('aria-label') || by || lab || (wrap ? text(wrap) : '') || text(el) || el.getAttribute('title') || '').replace(/\s+/g, ' ').trim();
+    };
+    const PAIRS = [
+      ['Free / Pro', /^(free|basic|starter|lite)( plan| mode| tier)?$/i, /^(pro|premium|plus|paid)( plan| mode| tier)?$/i],
+      ['Live / Test', /^(live|production|real)( mode| data| keys)?$/i, /^(test|sandbox|demo|staging)( mode| data| keys)?$/i],
+      ['Personal / Team', /^(personal|individual|just me|solo)( account| mode| workspace)?$/i, /^(team|work|business|organi[sz]ation|company)( account| mode| workspace)?$/i],
+      ['Draft / Live', /^(draft|unpublished)( mode)?$/i, /^(live|published|public)( mode)?$/i],
+    ];
+    const ONE = /\b(test|sandbox|demo|live|production|pro|team|draft) mode\b/i;
+    const note = (mode, el, options, current) => {
+      const where = inSettings(el);
+      const have = modes.find(m => m.mode.toLowerCase() === mode.toLowerCase() && m.in_settings === where);
+      if (have) { have.shown = have.shown || shown(el); return; }
+      modes.push({ mode, options, current: current || null, shown: shown(el), in_settings: where, control: describe(el), mark: shown(el) ? tag(el) : null });
+    };
+    for (const g of document.querySelectorAll('[role=radiogroup], fieldset, select, [role=group], [class*=segment i], [class*=switcher i], [class*=toggle-group i], [class*=mode i]')) {
+      if (g.closest('[role=tablist]') || !inScope(g)) continue;
+      let options;
+      if (g.matches('select')) options = [...g.options].map(o => ({ t: o.textContent.replace(/\s+/g, ' ').trim(), on: o.selected }));
+      else options = [...g.querySelectorAll('[role=radio], [aria-pressed], [aria-checked], input[type=radio], button')].filter(o => !o.matches('[role=tab]')).map(o => ({ t: labelOf(o), on: o.checked === true || ['aria-pressed', 'aria-checked', 'aria-selected'].some(k => o.getAttribute(k) === 'true') }));
+      options = options.filter(o => o.t);
+      if (options.length < 2 || options.length > 4) continue;
+      const pair = PAIRS.find(([, a, b]) => options.some(o => a.test(o.t)) && options.some(o => b.test(o.t)));
+      if (pair) note(pair[0], g, options.map(o => o.t), (options.find(o => o.on) || {}).t);
+    }
+    for (const sw of document.querySelectorAll('[role=switch], input[type=checkbox]')) {
+      const l = labelOf(sw), m = l.length <= 48 && l.match(ONE);
+      if (m && inScope(sw)) note(m[0].replace(/^\w/, c => c.toUpperCase()), sw, ['on', 'off'], (sw.checked === true || sw.getAttribute('aria-checked') === 'true') ? 'on' : 'off');
+    }
+
+    if (!opts.within && !pageIsSettings) {
+      const START = /^(start|begin|record|go live|launch|run|play|generate|create|make|build|render|export|send|publish|post|book|scan|analy[sz]e|convert|translate|upload|import)\b/i;
+      const nameOf = b => (text(b) || b.value || b.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+      const filled = b => { const c = rgba(getComputedStyle(b).backgroundColor); const under = backdrop(b); return !!c && c.a > 0.5 && (!under || contrast(c, under) >= 1.6); };
+      const main = [...document.querySelectorAll('button, [role=button], input[type=submit], a[class*=btn i], a[class*=button i]')]
+        .filter(b => shown(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true' && START.test(nameOf(b)) && nameOf(b).length <= 32 && !b.closest('nav, header, [role=dialog], dialog, [role=menu], [role=toolbar], li, tr, article, [class*=card i]'))
+        .sort((x, y) => (filled(y) - filled(x)) || (rect(y).width * rect(y).height - rect(x).width * rect(x).height))[0];
+      if (main) {
+        const top = rect(main).top;
+        const KINDS = [['dropdown', 'select, [role=combobox], button[aria-haspopup=listbox]'], ['switch', '[role=switch], input[type=checkbox][class*=switch i], input[type=checkbox][class*=toggle i]'], ['checkbox', 'input[type=checkbox], [role=checkbox]'], ['choice group', '[role=radiogroup], input[type=radio], [role=radio]'], ['slider', 'input[type=range], [role=slider]'], ['number field', 'input[type=number]'], ['color picker', 'input[type=color]']];
+        const seen = new Set(), tally = {}, names = [];
+        for (const [kind, sel] of KINDS) for (const el of document.querySelectorAll(sel)) {
+          // A choice group counts once, whatever it is built from.
+          const one = el.closest('[role=radiogroup]') || (el.matches('input[type=radio]') && el.name ? document.querySelector(`input[type=radio][name="${CSS.escape(el.name)}"]`) : el);
+          if (seen.has(one) || !shown(el) || el.disabled || rect(el).bottom > top + 2 || el.closest('nav, header, [role=dialog], dialog, [role=menu]')) continue;
+          seen.add(one);
+          tally[kind] = (tally[kind] || 0) + 1;
+          const l = (one === el ? labelOf(el) : (one.getAttribute('aria-label') || labelOf(el))).slice(0, 30);
+          if (l) names.push(l);
+        }
+        const count = seen.size;
+        const form = main.closest('form');
+        const dataEntry = !!form && [...form.querySelectorAll('input:not([type]), input[type=text], input[type=email], input[type=tel], input[type=url], textarea')].filter(shown).length >= 3;
+        if (count > 8 && !dataEntry) {
+          const list = Object.entries(tally).map(([k, c]) => `${c} ${k}${c === 1 ? '' : (k.endsWith('x') || k.endsWith('ch') ? 'es' : 's')}`).join(', ');
+          const first = [...seen].filter(el => el.isConnected).map(rect).sort((x, y) => x.top - y.top)[0];
+          add({ kind: 'many-settings-before-action', group: 'many-settings-before-action', what: `${count} settings sit above "${nameOf(main)}", the screen's main action: ${list}. The user passes all of them first. Which ones matter at this moment, and which are set once? (Lens: Settings in context)`, detail: { settings: count, action: nameOf(main), kinds: tally, names: names.slice(0, 16) }, crop: pageBox([first, rect(main)], 16) }, main);
+        }
+      }
+    }
+  } catch (e) {}
+
   // Corner scale: what radius do cards and buttons use?
   const rounded = [...groups.flatMap(g => g.items), ...document.querySelectorAll('button, input, select, textarea, [role=button]')]
     .filter(vis).map(el => ({ el, r: radius(el), h: el.getBoundingClientRect().height })).filter(x => x.r < x.h / 2 - 1);
@@ -1376,7 +1472,7 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
   const main = document.querySelector('main') || document.body;
   const empty = /\b(no ([\w-]+ ){0,3}(yet|found)|nothing (here|yet)|get started|create your first|you (don't|do not) have any|is empty)\b/i.test(text(main));
   const kept = opts.only ? findings.filter(f => opts.only.includes(f.kind)) : findings;
-  return { findings: kept, medianRadius, scale, counts, empty, style, craft, shift, motion, item_states: itemStates, title: document.title, width: document.documentElement.clientWidth };
+  return { findings: kept, medianRadius, scale, counts, empty, style, craft, modes, shift, motion, item_states: itemStates, title: document.title, width: document.documentElement.clientWidth };
 };
 
 // ---- Sticky and fixed layers need a solid background (new in 0.9) -----------------------------------

@@ -259,6 +259,53 @@ export async function run11(ok, { hasPw } = {}) {
     const craftDoc = readFileSync(join(REF, 'visual-craft.md'), 'utf8');
     ok('pixel craft: visual-craft.md explains the 4 checks (V21 to V24)', ['## V21. ', '## V22. ', '## V23. ', '## V24. ', '`off-grid`', '`icon-size-mix`', '`content-width`', '`uneven-gaps`'].every(x => craftDoc.includes(x)), 'references/visual-craft.md');
   }
+
+  // ---- Step 7: mode switches and settings in context ------------------------------------------------
+  // Done when: the gate requires a "Mode switches" row per mode found, and a fixture with 12 settings
+  // above its Start button gives the lead.
+  if (hasPw) {
+    const visual = async (page, extra = []) => {
+      const o = tmp('v11-mode');
+      const r = await runNode([S + 'visual.mjs', `tests/fixtures/mode-app/${page}.html`, ...extra, '--no-click', '--out', o]);
+      const j = readJson(join(o, 'visual.json'), { leads: [{ kind: 'did not run', what: `exit ${r.code} ${r.err.slice(0, 200)}`, widths: [] }], modes: [] });
+      return { o, json: j, leads: j.leads, md: existsSync(join(o, 'visual.md')) ? readFileSync(join(o, 'visual.md'), 'utf8') : '' };
+    };
+    const say = leads => leads.map(l => `${l.kind} @${(l.widths || []).join('+')}: ${String(l.what).slice(0, 110)}`).join(' | ') || 'no lead';
+    const [many, both, fine] = await Promise.all([visual('index'), visual('index', ['--routes', 'settings.html']), visual('ok')]);
+    const ml = many.leads[0] || {};
+    ok('settings in context: 12 settings above the Start button is 1 many-settings-before-action lead, with a crop',
+      many.leads.length === 1 && ml.kind === 'many-settings-before-action' && /^12 settings sit above "Start", the screen's main action: 4 dropdowns, 4 checkboxes, 2 sliders, 2 number fields/.test(ml.what) && ml.detail.settings === 12 && ml.detail.action === 'Start' && !!ml.shot && existsSync(join(many.o, ml.shot)), say(many.leads));
+    const inSet = both.leads.filter(l => l.kind === 'mode-in-settings');
+    ok('mode switch: a "Test mode" switch that exists only on the Settings page is 1 mode-in-settings lead, and the mode is listed for the gate',
+      both.leads.length === 2 && inSet.length === 1 && /^"Test mode" is switched only inside Settings\. On the screens where the user works, no control changes it/.test(inSet[0].what) && inSet[0].widths.join() === '1280,390' && !!inSet[0].shot && existsSync(join(both.o, inSet[0].shot))
+      && both.json.modes.length === 1 && both.json.modes[0].mode === 'Test mode' && both.json.modes[0].only_in_settings === true && /## Mode switches seen \(for Step 5c\)[\s\S]*\| Test mode \| on, off \| off \| \/settings\.html \| yes \|/.test(both.md), `${say(both.leads)}; modes: ${JSON.stringify(both.json.modes)}`);
+    ok('mode switch and settings: 3 settings above Start and a Live or Test control in the top bar give no lead, and the mode is still listed',
+      fine.leads.length === 0 && fine.json.modes.length === 1 && fine.json.modes[0].mode === 'Live / Test' && fine.json.modes[0].current === 'Live' && fine.json.modes[0].only_in_settings === false, `${say(fine.leads)}; modes: ${JSON.stringify(fine.json.modes)}`);
+  }
+  {
+    const d = auditDir({ 'visual/visual.json': { leads: [], modes: [{ mode: 'Live / Test', options: ['Live', 'Test'], pages: ['/'] }, { mode: 'Test mode', options: ['on', 'off'], pages: ['/settings'] }] } });
+    const HEAD = '\n## Mode switches\n| Mode | Where it is switched | Current mode always visible | Says what changes first | Confirms when it costs, hides data or goes live | Way back | Verdict |\n|---|---|---|---|---|---|---|\n';
+    const rowA = '| Live / Test | The top bar, on every screen | Yes: a "Live" pill in the top bar | Yes: "Test: nothing is sent" under the control | Not needed: it only changes which data shows | Yes: the same control | Pass |';
+    const rowB = '| Test mode | Settings only | No: nothing on the Home screen says it is on | Not verified: the switch was not flipped | Not needed | Yes: the same switch | P01 |';
+    const fails = (rows, words) => check(good + HEAD + rows.join('\n') + '\n', d).some(e => e.includes(words));
+    const cases = [
+      ['both rows pass', check(good + HEAD + rowA + '\n' + rowB + '\n', d).length === 0],
+      ['no Mode switches section', check(good, d).some(e => e.includes('Missing section "## Mode switches"'))],
+      ['a mode with no row', fails([rowA], 'the scripts saw the mode "Test mode"')],
+      ['an answer that is not Yes, No, Not needed or Not verified', fails([rowA.replace('Yes: a "Live" pill in the top bar', 'A pill in the top bar'), rowB], '"Current mode always visible" must start with Yes, No, Not needed or Not verified')],
+      ['a No with no pain', fails([rowA, rowB.replace('| P01 |', '| Pass |')], 'a "No" is a pain with the lens "Mode switch"')],
+      ['a pain that is not in Pains', fails([rowA, rowB.replace('| P01 |', '| P88 |')], 'P88 is not in Pains')],
+      ['no verdict', fails([rowA.replace('| Pass |', '| |'), rowB], 'the verdict must be Pass, the pain ID')],
+      ['"Not a mode" with a reason passes', check(good + HEAD + rowA + '\n| Test mode | Settings | | | | | Not a mode: it only labels the demo data set |\n', d).length === 0],
+      ['a pain map with no modes seen needs no section', check(good, auditDir({ 'visual/visual.json': { leads: [], modes: [] } })).length === 0],
+    ];
+    const lost = cases.filter(([, pass]) => !pass).map(([n]) => n);
+    ok('gate: every mode the scripts saw needs a row in "Mode switches" with the 4 questions answered, and a "No" names its pain', lost.length === 0, lost.join(', ') || `${cases.length} cases`);
+    const tpl = readFileSync(join(root, 'skills/shipright-audit/templates/pain-map.md'), 'utf8'), skill = readFileSync(join(root, 'skills/shipright-audit/SKILL.md'), 'utf8'), lenses = readFileSync(join(REF, 'heuristics.md'), 'utf8');
+    ok('mode switches and settings in context: the template, the skill (Step 5c) and the lenses (L11, L12) hold the written rules',
+      /## Mode switches\n[\s\S]*\| Mode \| Where it is switched \| Current mode always visible \| Says what changes first \|/.test(tpl) && /## Step 5c: Mode switches and settings in context/.test(skill) && /lens "Mode switch"/.test(skill) && /lens "Settings in context"/.test(skill) && /suggest presets/.test(skill)
+      && /\*\*L11\. Mode switch\.\*\*/.test(lenses) && /\*\*L12\. Settings in context\.\*\*/.test(lenses) && ['Q1.', 'Q2.', 'Q3.', 'Q4.'].every(q => lenses.split('**L11.')[1].split('**L12.')[0].includes(q)), 'template, SKILL.md, heuristics.md');
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

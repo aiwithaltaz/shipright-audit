@@ -79,6 +79,13 @@ Fill this when `consistency/consistency.md` exists: copy its summary line as it 
 
 <the summary line, like: 4 card styles, 3 button styles, 11 spacing values (4 off-system), 2 dropdown kinds (native and custom)>
 
+## Mode switches
+
+Fill this when the app has modes (Free or Pro, Live or Test, Personal or Team, Draft or Live). One row per mode, and one for every mode listed in `visual/visual.md` under "Mode switches seen". Each answer starts with Yes, No, Not needed or Not verified. A "No" is a pain with the lens "Mode switch": write its pain ID as the verdict. Verdict: `Pass`, the pain ID, `Not verified:` and why, or `Not a mode:` and why. Write "None: the app has no modes" if there are none.
+
+| Mode | Where it is switched | Current mode always visible | Says what changes first | Confirms when it costs, hides data or goes live | Way back | Verdict |
+|---|---|---|---|---|---|---|
+
 ## Keeps
 
 A Keep about the actions on an item points to the Item lifecycles rows that passed (for example "LC02, LC03").
@@ -89,7 +96,7 @@ Convention: the convention each Keep follows (a Category conventions row, or a p
 
 ## Pains
 
-Lenses added in 0.10: "AI control" (the user cannot change what the AI decided, cannot change it at the level they work at, or cannot add their own) and "IA: IA3" for a set-once setting on a work screen. Taste scores never need pains of their own: a low score is handed to the improve step in the reply.
+Lenses added in 0.11: "Component: <name>" (a required part or state is missing, Step 4d), "Mode switch" (Step 5c) and "Settings in context" (a set-once or later-only setting before the main action, judged against the Project brief). Lenses added in 0.10: "AI control" (the user cannot change what the AI decided, cannot change it at the level they work at, or cannot add their own) and "IA: IA3" for a set-once setting on a work screen. Taste scores never need pains of their own: a low score is handed to the improve step in the reply.
 
 | ID | What happens | Where (screens + screenshot) | Who | Heuristic or lens | Severity (1-4) | Cause | Source |
 |---|---|---|---|---|---|---|---|

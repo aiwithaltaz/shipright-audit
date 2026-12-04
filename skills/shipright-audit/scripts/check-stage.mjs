@@ -34,6 +34,9 @@
 //     (Pass, the pain ID, or "Not verified:" and why).
 //   - When consistency/consistency.json holds the design-system inventory ("design_system"), the pain map
 //     has a "## Design system" section that quotes its summary line.
+//   - When visual/visual.json lists modes ("modes": Free or Pro, Live or Test, Personal or Team, Draft
+//     or Live), "## Mode switches" has a row for each, with the 4 questions answered (Yes, No, Not
+//     needed or Not verified). A "No" names its pain. A control that is no mode says "Not a mode:" and why.
 //        node <skill>/scripts/check-stage.mjs --self-test
 // Exit 0 pass, 1 fail (fix and rerun), 2 usage. No dependencies.
 import { readFileSync, existsSync, readdirSync, statSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -503,6 +506,32 @@ export function check(md, dir = null) {
           if (pid && !ids.has(pid[0])) errors.push(`Components checked "${c.component}": ${pid[0]} is not in Pains.`);
           const became = (c.leads || []).filter(id => /\bP\d{2,}\b/.test(decided.get(id) || ''));
           if (/^pass\b/i.test(verdict) && became.length) errors.push(`Components checked "${c.component}": the verdict says Pass, but ${became.join(', ')} became a pain in Script leads. Write that pain ID as the verdict.`);
+        }
+      }
+    }
+    // Mode switches (new in 0.11): every mode the scripts saw (Free or Pro, Live or Test, Personal or
+    // Team, Draft or Live) needs a row with the 4 questions answered. A "No" names its pain.
+    let modesSeen = [];
+    try { const vj = find(dir, 'visual.json'); if (vj) modesSeen = JSON.parse(readFileSync(vj, 'utf8')).modes || []; } catch {}
+    if (modesSeen.length) {
+      const ms = sections['Mode switches'] ? table(sections['Mode switches']) : null;
+      const said = modesSeen.map(m => `${m.mode} on ${(m.pages || []).join(', ') || 'a screen'}`).join('; ');
+      if (!ms || !ms.rows.length) errors.push(`${ms ? 'Mode switches has no rows' : 'Missing section "## Mode switches"'}. The scripts saw ${modesSeen.length} mode(s) (${said}). Add one row for each: Mode, Where it is switched, Current mode always visible, Says what changes first, Confirms when it costs, hides data or goes live, Way back, Verdict.`);
+      else {
+        const loose = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        for (const m of modesSeen) {
+          // "Live / Test", "Live or Test" and "Test and Live" name the same mode.
+          const key = t => loose(t).split(' ').filter(w => w && !['or', 'and', 'vs', 'the'].includes(w)).sort().join(' ');
+          const r = ms.rows.find(row => row[0] && (key(row[0]) === key(m.mode) || loose(row[0]).includes(loose(m.mode))));
+          if (!r) { errors.push(`Mode switches: the scripts saw the mode "${m.mode}" (${(m.options || []).join(', ')}) on ${(m.pages || []).join(', ') || 'a screen'}, but it has no row here. Add it with the 4 questions answered.`); continue; }
+          const verdict = cell(ms, r, 'verdict') || '';
+          if (/^not a mode\W+\w+/i.test(verdict)) continue;
+          const answers = [['visible', 'Current mode always visible'], ['what changes', 'Says what changes first'], ['confirm', 'Confirms when it costs, hides data or goes live'], ['way back', 'Way back']].map(([key, name]) => [name, cell(ms, r, key)]);
+          for (const [name, v] of answers) if (!/^(yes|no|not needed|not verified)\b/i.test(v)) errors.push(`Mode switches "${r[0]}": "${name}" must start with Yes, No, Not needed or Not verified.`);
+          const pid = verdict.match(/\bP\d{2,}\b/);
+          if (!/^pass\b/i.test(verdict) && !pid && !/^not verified\W+\w+/i.test(verdict)) errors.push(`Mode switches "${r[0]}": the verdict must be Pass, the pain ID, "Not verified:" with the reason, or "Not a mode:" with the reason.`);
+          if (answers.some(([, v]) => /^no\b/i.test(v)) && !pid) errors.push(`Mode switches "${r[0]}": a "No" is a pain with the lens "Mode switch". Write its pain ID as the verdict.`);
+          if (pid && !ids.has(pid[0])) errors.push(`Mode switches "${r[0]}": ${pid[0]} is not in Pains.`);
         }
       }
     }

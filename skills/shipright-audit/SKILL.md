@@ -35,6 +35,7 @@ Audit progress:
 - [ ] 4d. Every component checked against the standards library: its parts and its states
 - [ ] 5. Pass 3: visual craft checked
 - [ ] 5b. Pass 4: taste checked, First impression filled
+- [ ] 5c. Mode switches and settings in context judged against the Project brief
 - [ ] 6. Keeps named
 - [ ] 7. Pains written and merged
 - [ ] 8. Missing pages and jobs found
@@ -251,6 +252,13 @@ Fill the **First impression** section of the pain map: a score of 1 to 5 for T1 
 
 **A basic look is a redesign job, not a list of pains.** When 3 or more taste scores are 3 or lower, do not write pains for taste alone. The reply says: "The look is basic in places (T5, T8, T9). That's a redesign job: ShipRight's improve step will handle it." (with the T areas that scored 3 or lower). The gate does not ask for a pain per low score.
 
+## Step 5c: Mode switches and settings in context
+
+Both are judged against the Project brief, never alone. Read L11 and L12 in `references/heuristics.md`.
+
+1. **Mode switches.** A mode changes what the whole app does: Free or Pro, Live or Test, Personal or Team, Draft or Live. `visual.md` lists the ones the script saw under **Mode switches seen**. Add any it missed. For each, fill a row in the pain map's **Mode switches** table with 4 answers: is the current mode always visible where the user works, does switching say what changes before it happens, is there a confirm when the switch costs money, hides data or changes what goes live, and is there an obvious way back. A "No" is a pain with the lens "Mode switch". The lead `mode-in-settings` means the control that switches it sits only inside Settings. A control the script took for a mode and that is none gets the verdict `Not a mode:` and why.
+2. **Settings in context.** For each screen that holds settings, quote its moment from the brief and judge every setting against it: needed now, set once, or only later? Set-once and later-only settings shown before the main action are a pain with the lens "Settings in context". When the user sets the same group again each session, suggest presets in the fix. The lead `many-settings-before-action` means more than 8 choice controls sit above the screen's main action.
+
 ## Step 6: Name the Keeps
 
 List at least 3 things that work and why: clear patterns, good copy, useful data, fast paths. Keeps are locked unless the owner says otherwise. A review with no Keeps is not trusted.
@@ -337,6 +345,7 @@ Mark each pain Now, Next or Later. Now is what fits one release. Group the Now p
 - [ ] Every script lead (visual V##, explore E##, existing results R##, design-system drift C##, components U##, walk results W-...) is decided in Script leads: a pain ID, or Rejected with a reason.
 - [ ] When `consistency.mjs` ran: Design system quotes its summary line.
 - [ ] When `components.mjs` ran: Components checked has a row for every kind of component it found, each with a verdict (Pass, the pain ID, or Not verified and why).
+- [ ] When the scripts saw a mode (Free or Pro, Live or Test, Personal or Team, Draft or Live): Mode switches has a row for each, with the 4 questions answered. A "No" names its pain.
 - [ ] Category conventions has at least 10 rows, each with a Kind, a Source and a verdict. At least 3 rows are "How it works". With a web tool, at least half the rows have a linked Source with the date checked.
 - [ ] First impression has a score and a reason for T1 to T9, and a verdict. Low taste scores need no pains of their own.
 - [ ] When the crawl saw features that depend on the device: Not verified has the part "Test on a real phone" and names each one, with the quality setting the app offers.
