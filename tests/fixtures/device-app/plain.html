@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About · Clipnote</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 0; color: #1f2421; background: #f6f5f1; }
+  nav { display: flex; gap: 16px; padding: 14px 20px; background: #ffffff; border-bottom: 1px solid #d9d6cd; }
+  nav a { color: #1f2421; }
+  main { max-width: 640px; margin: 0 auto; padding: 20px; }
+  .clips { list-style: none; padding: 0; }
+  .clips li { display: flex; justify-content: space-between; padding: 12px 14px; margin-bottom: 8px; background: #ffffff; border: 1px solid #d9d6cd; border-radius: 8px; }
+  .button, button { display: inline-block; padding: 10px 16px; border: 0; border-radius: 8px; background: #1f5f4a; color: #ffffff; font-size: 16px; text-decoration: none; }
+  .preview { display: block; width: 100%; aspect-ratio: 16 / 9; background: #1f2421; border-radius: 8px; }
+  .row { display: flex; align-items: center; gap: 12px; margin: 14px 0; flex-wrap: wrap; }
+  select { padding: 9px 10px; font-size: 16px; border: 1px solid #8a8f88; border-radius: 8px; background: #ffffff; }
+  .status { color: #4a514c; }
+  html[data-touch] .button, html[data-touch] button { padding: 14px 18px; }
+</style>
+</head>
+<body>
+<nav><a href="index.html">Home</a> <a href="record.html">Record</a> <a href="plain.html">About</a></nav>
+<main>
+  <h1>About</h1>
+  <p>Clipnote is made by a team of 4 in Rotterdam.</p>
+  <p>Download our brochure by mail: write to the address below and we send you a printed copy.</p>
+  <p>You can also export your notes to paper at the front desk, and pay at the counter.</p>
+  <address>Clipnote, Postbus 100, Rotterdam</address>
+</main>
+<script>
+  const touch = navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
+  if (touch) document.documentElement.dataset.touch = '1';
+  if (location.protocol.startsWith('http') && document.cookie.includes('sr_tell=1')) {
+    const page = location.pathname.split('/').pop() || 'index.html';
+    const ua = /iPhone/.test(navigator.userAgent) ? 'iphone' : 'desktop';
+    fetch(`/api/seen?page=${page}&touch=${touch ? 1 : 0}&ua=${ua}&width=${innerWidth}`, { method: 'POST' }).catch(() => {});
+  }
+</script>
+</body>
+</html>

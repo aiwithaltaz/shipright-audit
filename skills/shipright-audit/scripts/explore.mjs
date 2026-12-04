@@ -63,6 +63,40 @@
 //     not reported: a lone box with a hint is the usual pattern there.
 //   - A rail that opens on hover counts as labeled. When hovering an icon-only control makes its text
 //     label appear (the rail grows, or the full sidebar opens), no "no-tooltip" lead is reported.
+// And that settings stick (new in 0.10). Only with --use (the owner said yes), or when the run is not
+// signed in, where nothing is saved to an account. At the first width, once per page:
+//   - For each setting on a settings panel or a settings page (a slider, a switch, a dropdown, a radio
+//     group or segmented control) it changes the setting, loads the page again, and reads it. A setting
+//     that shows its old value again is lost on every reload. All of them on one screen are one
+//     "setting-not-kept" lead: "6 of 8 settings reset after a reload: font size, reading line, ...".
+//     When none is kept the lead asks the reviewer to check the leaders for presets or saved profiles.
+//     Then it puts the setting back and checks it is back. One that could not be put back is a
+//     "setting-not-restored" lead.
+//   - A settings place is: a page whose URL or title says settings, preferences, options, appearance or
+//     display, a panel whose heading or label says so, or what a button with such a name opens (it is
+//     clicked again after each reload). A slider, switch or dropdown named for a display preference
+//     (font size, line height, reading line, speed, theme, zoom, mirror, width) counts wherever it sits.
+//   - Never changed, and listed with the reason: anything with risky or account-wide words (see
+//     DANGER, ACCOUNT_NAME, OPTION_RISK), anything the owner's limits hold, a control that sits with a
+//     Save, Apply, Update or Submit button (it is meant to reset unless saved, and Save is never
+//     pressed), a control on every row of a list, media controls (seek, volume, playback), filters,
+//     sort and search controls, and anything disabled. On a plain "Settings" screen only a control
+//     named for a display preference is changed: a switch there may do anything. On a panel that is
+//     itself about display ("Display settings", "Appearance", "Reading") every control is tried,
+//     unless the run is signed in. The others are listed: they need their own yes.
+//   - With --use (the owner said yes) every setting on a settings page or panel is tried, whatever its
+//     name, up to 40 a page. One that sits with a plain Save button (Save, Apply, Update, Submit,
+//     Confirm) is changed, saved with that button, and read after a reload. Then every changed setting
+//     is put back, saved again when it has a Save button, and read after one more reload: it counts as
+//     back only when that fresh load shows the first value.
+//   - Never touched, with or without --use (NEVER_TOUCH in browser.mjs): deleting or closing the
+//     account, payment, billing or plan, API keys, tokens, secrets, passwords, the email address,
+//     connecting or disconnecting an integration, sharing, roles or permissions, exporting or
+//     deleting data. The setting's name, its options, the heading it sits under, the page and its
+//     Save button are all read against that list. A setting that shows a cost is held and listed
+//     under "Ask the owner" (ask in the chat before skipping it; "cost_ok" in use-limits.json lets it run),
+//     and so is one that acts for other people the moment it is on (it publishes, or it sends,
+//     replies, posts or invites by itself).
 // --profile / --session: stay signed in (see crawl.mjs). The profile is tried first. If the app no longer
 // knows us it stops with exit 3 and never explores signed out by accident.
 // For each control it records: its name, whether it is icon-only, the tooltip shown on hover, what opened
@@ -75,6 +109,8 @@
 // A button named create, add or new is clicked only when it shows that it opens something
 // (aria-haspopup, aria-expanded, or it is a link to a new page) or the owner allowed it (--allow, or
 // "allow_controls" in use-limits.json). Otherwise it is held: "could create an item".
+// A button that spends money or credits (generate, render, buy, upgrade and the like, or a cost in its
+// name) is never clicked here, even one the owner named: walk.mjs reads its cost first.
 // --allow names extra controls the owner said yes to. Icon-only controls are always hovered, never
 // clicked unless they have a safe name. File pickers and browser dialogs are cancelled.
 // Switches (role=switch, checkboxes, aria-pressed buttons) are never flipped, unless you pass --use.
@@ -89,7 +125,7 @@
 // format is in browser.mjs). --use reads it (--limits <file>, or the nearest one above --out) and holds
 // every switch whose name matches a held action: it is listed as held, with the owner's words, never flipped.
 // Writes explore.json, explore.md and E##-*.png to --out. Exit 0 ran, 2 usage or missing Playwright.
-import { openContext, signInFlags, openTarget, pagesToVisit, widthsFlag, viewportFor, analyzeScript, mergeLeads, settle, useLimits, heldBy, auditPaths, landedOn, normUrl, uncover, dialogList, dialogNote, parkMouse, DANGER } from './browser.mjs';
+import { openContext, signInFlags, openTarget, pagesToVisit, widthsFlag, viewportFor, analyzeScript, mergeLeads, settle, useLimits, heldBy, auditPaths, landedOn, normUrl, uncover, dialogList, dialogNote, notFollowedList, notFollowedNote, parkMouse, DANGER, CHANGES, neverTouch, costsIn, SPENDS, costOk } from './browser.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 
@@ -283,6 +319,9 @@ async function flipToggles({ url, width, routeId, opener, reopen }) {
     else if (ACCOUNT_NAME.test(t.name)) row.skipped = 'an account-wide setting: needs its own yes';
     else if (t.perItem || ITEM_ACTION.test(t.name)) row.skipped = 'changes one of the user\'s items, not a setting: needs its own yes';
     else if (ACCOUNT_PLACE.test(where) || ACCOUNT_PLACE.test(t.place) || ACCOUNT_PLACE.test(opener || '')) row.skipped = 'on a settings or account screen: needs its own yes';
+    else if (neverTouch(t.name)) row.skipped = `never touched: ${neverTouch(t.name)}`;
+    else if (costsIn(t.name).length && !costOk(limits, t.name)) { row.skipped = `shows a cost (${costsIn(t.name)[0].text}): stop and ask the owner in the chat before skipping it`; row.ask = askSetting(t.name, costsIn(t.name)[0].text); }
+    else if (ACTS_NOW.test(t.name)) row.skipped = 'acts for other people the moment it is on (it publishes, sends or replies): needs its own yes';
     else if (toggles.filter(x => x.flipped && x.page === row.page).length >= MAX_FLIPS) row.skipped = 'page limit reached';
     if (row.skipped) continue;
     const sel = `[data-srt="${t.i}"]`;
@@ -823,6 +862,422 @@ async function optionPass(url, width) {
     await markControls();
   }
 }
+// ---- Settings must stick (new in 0.10) ----------------------------------------------------------
+// Words that make a heading, a label or a page title a settings place. "Options", "Appearance" and
+// "Display" count only at the start, or as "Display options": "Shipping options" is not settings.
+const SETTING_PLACE = /\b(settings|preferences)\b|^\s*(options|appearance|display)\b|\b(display|view|reading|reader|text|theme|appearance|accessibility) options\s*$/i;
+// A button that opens the settings. It is clicked to reach them, and again after each reload.
+const SETTING_OPENER = /^(open |show )?((display|appearance|view|reading|reader|text|theme|app) )?(settings|preferences|options|appearance|display)( settings| options| menu| panel)?$/i;
+// A control named for how the app looks or reads. It counts as a setting wherever it sits.
+const PREF_NAME = /\bfont\b|\b(text|type|letter)[ -]?(size|scale|colou?r)\b|\b(line|letter|word|paragraph)[ -]?(height|spacing)\b|\breading[ -]?(line|guide|ruler|mode)\b|\bspeed\b|\btheme\b|\b(dark|light|night)[ -]?mode\b|\bcontrast\b|\bdensity\b|\bzoom\b|\bmirror(ed|ing)?\b|\b(page|text|line|column|content|reading|max|full)?[ -]?width\b|\bmargins?\b|\bbrightness\b|\bopacity\b|\breduced? motion\b/i;
+// Not settings: a player's controls, and the controls that narrow or order a list.
+const MEDIA_NAME = /\b(seek|progress|timeline|volume|mute|scrub\w*|playback|position|current time|elapsed|duration)\b/i;
+const FILTER_NAME = /\b(sort|sorted|filter|order by|group by|per page|page size|show only|only show|search)\b/i;
+// A button that saves what the controls next to it hold. Changing them without it is meant to reset.
+const SAVE_NAME = /^(save|apply|update|submit|confirm)\b/i;
+// A panel or page that is itself about how the app looks or reads: every control on it is a display setting.
+const DISPLAY_PLACE = /\b(display|appearance|view|reading|reader|text|theme|accessibility)\b/i;
+// Screens where a change reaches further than this browser: never a display place, whatever the heading says.
+const ACCOUNT_AREA = /account|billing|profile|admin|security|notification|privacy|team|members|integrations|workspace|organi[sz]ation|cookie|consent/i;
+const MAX_SETTINGS = 10; // changed per page
+// A setting that shows a cost is a question for the owner, asked in the chat before it is skipped.
+const askSetting = (name, shown) => `Before I skip it: the setting "${name}" shows a cost (${shown}). May I change it, then put it back? Reply yes or no.`;
+const MAX_SETTINGS_USE = 40; // with the owner's yes every setting on a settings page is tried
+// A switch that acts for other people the moment it is on: it publishes, or it sends, replies, posts,
+// invites or charges by itself. A yes to "change settings" is not a yes to that.
+const ACTS_NOW = /\b(publish|go live|post now)\b|\bauto[- ]?(send|repl(y|ies)|respond|post|dm|message|comment|invite|pay|charge|renew|approve|follow|like|delete|archive)|\b(send|repl(y|ies)|respond|post|dm|message|comment|invite|charge|approve)s? (\w+ ){0,3}(automatically|on (my|your) behalf|for (me|you))\b|\bautomatically (send|repl(y|ies)|respond|post|dm|message|comment|invite|charge|approve)/i;
+// Every control in view that could be a setting, with its value now and what is known about where it
+// sits. Each one gets a fresh mark, so this is also how a control is found again after a reload.
+//   slider: input[type=range] or role=slider · switch: role=switch, a checkbox, a button that stays pressed
+//   select: a dropdown · group: a radio group, or a row of buttons where exactly one is pressed
+const FIND_SETTINGS = ([placeSrc, mediaSrc, filterSrc, saveSrc]) => {
+  const PLACE = new RegExp(placeSrc, 'i'), MEDIA = new RegExp(mediaSrc, 'i'), FILTER = new RegExp(filterSrc, 'i'), SAVE = new RegExp(saveSrc, 'i');
+  const vis = el => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const text = el => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+  // The words of a label without the control inside it or the value it shows: "Font size 18px" and
+  // "Font size 20px" are one name, or the control could not be found again once its value changed.
+  const words = el => { const c = el.cloneNode(true); c.querySelectorAll('select, input, textarea, output, button, [role=switch], [role=slider], [role=radio], [aria-live], style, script').forEach(x => x.remove()); return (c.textContent || '').replace(/\s+/g, ' ').trim(); };
+  const clean = t => String(t || '').replace(/\s+/g, ' ').trim().replace(/[\s:]*[-+]?\d+([.,]\d+)?\s?(px|pt|em|rem|%|x|ms|s|wpm)?$/i, '').replace(/[\s:]+$/, '').slice(0, 60);
+  const byId = el => (el.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => document.getElementById(id)).filter(Boolean).map(words).join(' ');
+  const nameOf = el => {
+    const label = el.labels?.[0] || el.closest('label');
+    const own = /^(BUTTON|A|SPAN|DIV)$/.test(el.tagName) ? text(el) : '';
+    const prev = el.previousElementSibling;
+    const near = prev && /^(LABEL|SPAN|P|DT|H[2-6]|STRONG|B|DIV)$/.test(prev.tagName) && !prev.querySelector('input, select, button, [role=switch], [role=slider]') ? words(prev) : '';
+    const row = el.closest('li, tr, [role=row], [role=listitem]') || el.parentElement;
+    const rowWords = row ? words(row) : '';
+    // A switch that shows "On" or "Off" is not named by that.
+    return clean(el.getAttribute('aria-label') || byId(el) || (label && words(label)) || (/^(on|off|yes|no)?$/i.test(own) ? '' : own) || el.getAttribute('title') || (near.length <= 40 ? near : '') || (rowWords.length <= 60 ? rowWords : ''));
+  };
+  const off = el => !!el.disabled || el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true' || !!el.readOnly || !!el.closest('[aria-disabled=true], [inert]');
+  const pageSays = PLACE.test(document.title) || (location.pathname + location.hash).split(/[\/#?&=.]+/).some(seg => /^(options|appearance|display|prefs)$/i.test(seg) || /settings|preferences/i.test(seg));
+  // The panel a control sits in, when its heading, its label or its class says settings.
+  const PANEL = 'dialog, aside, section, details, fieldset, form, main, article, [role=dialog], [role=alertdialog], [role=group], [role=region], [role=tabpanel], [role=complementary], [popover]';
+  const placeOf = el => {
+    for (let box = el.parentElement; box && box !== document.body && box !== document.documentElement; box = box.parentElement) {
+      // The headings that stand before the control: the first one names the panel, the last one the part of it.
+      const heads = box.matches(PANEL) ? [...box.querySelectorAll('h1, h2, h3, h4, h5, h6, legend, summary, [role=heading]')].filter(h => !h.contains(el) && (h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) : [];
+      const said = [box.getAttribute('aria-label') || '', (box.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => document.getElementById(id)).filter(Boolean).map(text).join(' '), heads[0] ? text(heads[0]) : '', heads.length > 1 ? text(heads[heads.length - 1]) : ''];
+      const hit = said.find(t => t && PLACE.test(t)) || (/settings|preferences|\bprefs\b/i.test((typeof box.className === 'string' ? box.className : '') + ' ' + box.id) ? (said.find(Boolean) || 'settings') : '');
+      if (hit) return { box, says: hit.slice(0, 60) };
+    }
+    return null;
+  };
+  // A Save button in this box: any button named so, and in a form any button that submits it.
+  // Each such button gets a mark, so the one a control is saved with can be pressed (only with --use).
+  const saves = [];
+  const saveIn = box => {
+    if (!box) return null;
+    for (const b of box.querySelectorAll('button, [role=button], input[type=submit], input[type=button]')) {
+      if (!vis(b)) continue;
+      const n = (b.getAttribute('aria-label') || b.value || text(b) || '').trim();
+      const submits = box.tagName === 'FORM' && (b.getAttribute('type') === 'submit' || (b.tagName === 'BUTTON' && !['type', 'role', 'aria-pressed', 'aria-haspopup', 'aria-expanded'].some(a => b.hasAttribute(a))));
+      if (SAVE.test(n) || submits) {
+        if (!saves.includes(b)) { saves.push(b); b.dataset.srsetsave = String(saves.length - 1); }
+        return { name: (n || 'Submit').slice(0, 30), i: saves.indexOf(b), plain: SAVE.test(n), off: !!b.disabled || b.getAttribute('aria-disabled') === 'true' };
+      }
+    }
+    return null;
+  };
+  const saveFor = (el, place) => saveIn(el.closest('form')) || saveIn(el.closest('dialog, [role=dialog], [role=alertdialog], [aria-modal=true]')) || saveIn(place && place.box)
+    || (pageSays ? saveIn(document.querySelector('main, [role=main]') || document.body) : place ? null : saveIn(el.closest('section, aside, details, fieldset, [role=region], [role=tabpanel]')));
+  // The same, in the 3 boxes around the control: for a panel that has no heading and no role.
+  const saveNear = el => { for (let box = el.parentElement, d = 0; box && d < 3 && !box.matches('body, main, [role=main]'); box = box.parentElement, d++) { const s = saveIn(box); if (s) return s; } return null; };
+  const media = (el, name) => MEDIA.test(name) || !!el.closest('[class*=player-control i], [class*=media-control i], [class*=video-player i], [class*=audio-player i], [class*=plyr i], [class*=vjs-]')
+    || [el.parentElement, el.parentElement && el.parentElement.parentElement].some(x => x && x !== document.body && !!x.querySelector('video, audio'));
+  const filter = (el, name) => FILTER.test(name) || !!el.closest('[role=search], [class*=filter i], [class*=sort i], [class*=facet i], [class*=pagination i], thead');
+  document.querySelectorAll('[data-srset], [data-srsetopt], [data-srsetsave]').forEach(x => { delete x.dataset.srset; delete x.dataset.srsetopt; delete x.dataset.srsetsave; });
+  const out = [], lists = new Map();
+  // The heading a control sits under: the last one before it on the page ("Billing", "Danger zone").
+  const heads = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6, legend, summary, [role=heading]')].filter(vis);
+  const sectionOf = el => { let last = ''; for (const h of heads) { if (h.contains(el)) continue; if (h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) last = text(h); else break; } return last.slice(0, 80); };
+  // How many rows of the list around a control hold the same kind of control, and whether their names
+  // repeat ("Select row" on every row). Worked out once per list: a table may have a thousand rows.
+  const listOf = (el, sel) => {
+    const row = el.closest('li, tr, [role=row], [role=listitem], [role=option]');
+    if (!row || !row.parentElement) return { rows: 0, repeat: false };
+    if (!lists.has(row.parentElement)) { const held = [...row.parentElement.children].map(r => (r.matches(sel) ? r : r.querySelector(sel))).filter(Boolean), names = held.slice(0, 50).map(nameOf); lists.set(row.parentElement, { rows: held.length, repeat: new Set(names).size < names.length }); }
+    return lists.get(row.parentElement);
+  };
+  // el: the control, or the first option of a group. sel: what a list would repeat on each of its rows.
+  // At most 200 are read on one page.
+  const add = (el, kind, sel, name, more) => {
+    const i = out.length;
+    if (i >= 200) return -1;
+    if (kind !== 'group') el.dataset.srset = String(i);
+    const list = listOf(el, sel), place = placeOf(el), sv = saveFor(el, place), svNear = saveNear(el);
+    out.push({ i, kind, name, id: el.id || '', disabled: off(el), media: media(el, name), filter: filter(el, name), rows: list.rows, rows_repeat: list.repeat, place: place ? place.says : '', section: sectionOf(el), page: pageSays, save: sv ? sv.name : null, save_near: svNear ? svNear.name : null, save_button: sv || svNear || null, ...more });
+    return i;
+  };
+  for (const el of document.querySelectorAll('input[type=range], [role=slider]')) {
+    if (!vis(el)) continue;
+    const native = el.matches('input[type=range]');
+    const num = (a, b, d) => { const n = Number(native ? el[a] : el.getAttribute(b)); return Number.isFinite(n) && (native ? el[a] !== '' : el.hasAttribute(b)) ? n : d; };
+    add(el, 'slider', 'input[type=range], [role=slider]', nameOf(el), { native, value: String(native ? el.value : (el.getAttribute('aria-valuenow') ?? '')), min: num('min', 'aria-valuemin', 0), max: num('max', 'aria-valuemax', 100), step: native && Number(el.step) > 0 ? Number(el.step) : 1 });
+  }
+  const SWITCH = '[role=switch], [role=checkbox], input[type=checkbox], button[aria-pressed]';
+  for (const el of document.querySelectorAll(SWITCH)) {
+    const label = el.labels?.[0] || el.closest('label');
+    if ((!vis(el) && !(label && vis(label))) || el.getAttribute('aria-checked') === 'mixed') continue;
+    // One of a row of buttons where exactly one is pressed is an option of a group, listed below.
+    const sibs = el.hasAttribute('aria-pressed') && el.parentElement ? [...el.parentElement.children].filter(vis) : [];
+    if (sibs.length >= 2 && sibs.every(k => k.hasAttribute('aria-pressed')) && sibs.filter(k => k.getAttribute('aria-pressed') === 'true').length === 1) continue;
+    const on = (el.getAttribute('aria-checked') ?? el.getAttribute('aria-pressed') ?? (typeof el.checked === 'boolean' ? String(el.checked) : null) ?? (/^(checked|on)$/.test(el.dataset.state || '') ? 'true' : 'false')) === 'true';
+    add(el, 'switch', SWITCH, nameOf(el), { value: on ? 'on' : 'off', click_label: !vis(el) });
+  }
+  for (const el of document.querySelectorAll('select')) {
+    if (!vis(el) || el.multiple) continue;
+    const opts = [...el.options], t = o => (o.text || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    add(el, 'select', 'select', nameOf(el), { value: opts[el.selectedIndex] ? t(opts[el.selectedIndex]) : '', options: opts.map(t), at: el.selectedIndex, off: opts.map(o => o.disabled || o.value === '' || (o.parentElement.tagName === 'OPTGROUP' && o.parentElement.disabled)) });
+  }
+  const taken = new Set();
+  const group = (box, items, isOn) => {
+    items = items.filter(x => !taken.has(x) && (vis(x) || !!(x.labels?.[0] && vis(x.labels[0]))));
+    if (items.length < 2 || items.length > 8) return;
+    const optName = x => clean(x.getAttribute('aria-label') || (x.tagName === 'INPUT' ? ((x.labels?.[0] || x.closest('label')) ? words(x.labels?.[0] || x.closest('label')) : '') : text(x)) || x.getAttribute('title') || '').slice(0, 40);
+    const names = items.map(optName);
+    if (names.some(n => !n) || new Set(names).size < names.length) return;
+    items.forEach(x => taken.add(x));
+    const field = box.closest('fieldset'), legend = field && field.querySelector('legend');
+    const prev = box.previousElementSibling, near = prev && /^(LABEL|LEGEND|H[1-6]|SPAN|P|DT)$/.test(prev.tagName) ? words(prev) : '';
+    const at = items.findIndex(isOn);
+    const i = add(items[0], 'group', '[role=radiogroup], input[type=radio], button[aria-pressed]', clean(box.getAttribute('aria-label') || byId(box) || (legend ? words(legend) : '') || (near.length <= 40 ? near : '')), { value: at >= 0 ? names[at] : '', options: names, at, off: items.map(off), click_label: items.map(x => !vis(x)) });
+    if (i >= 0) items.forEach((x, j) => { x.dataset.srsetopt = `${i}:${j}`; });
+  };
+  for (const box of document.querySelectorAll('[role=radiogroup]')) group(box, [...box.querySelectorAll('[role=radio], input[type=radio]')], x => x.getAttribute('aria-checked') === 'true' || x.checked === true);
+  const radios = new Map();
+  for (const r of document.querySelectorAll('input[type=radio][name]')) { if (taken.has(r)) continue; const k = (r.form ? [...document.forms].indexOf(r.form) : -1) + '|' + r.name; (radios.get(k) || radios.set(k, []).get(k)).push(r); }
+  for (const list of radios.values()) group(list[0].closest('fieldset, [role=group]') || list[0].closest('label')?.parentElement || list[0].parentElement, list, x => x.checked);
+  for (const box of new Set([...document.querySelectorAll('button[aria-pressed], [role=button][aria-pressed]')].filter(b => vis(b) && !taken.has(b)).map(b => b.parentElement))) {
+    const kids = [...box.children].filter(vis);
+    if (kids.length >= 2 && kids.every(k => k.hasAttribute('aria-pressed')) && kids.filter(k => k.getAttribute('aria-pressed') === 'true').length === 1) group(box, kids, x => x.getAttribute('aria-pressed') === 'true');
+  }
+  // Two controls of one kind with one name cannot be told apart after a reload.
+  for (const c of out) c.dupe = out.some(o => o !== c && o.kind === c.kind && o.name === c.name);
+  return out;
+};
+// The buttons in view that open the settings, and whether each one shows that it is open.
+const FIND_SETTING_OPENERS = ([sel, openerSrc]) => {
+  const O = new RegExp(openerSrc, 'i');
+  const vis = el => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  document.querySelectorAll('[data-srsetopen]').forEach(x => { delete x.dataset.srsetopen; });
+  const out = [];
+  for (const el of document.querySelectorAll(sel)) {
+    if (!vis(el) || el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
+    const name = (el.getAttribute('aria-label') || el.getAttribute('title') || (el.innerText || '').replace(/\s+/g, ' ').trim()).slice(0, 40);
+    // A link to another page is not an opener: that page is explored as a page of its own.
+    const link = el.closest('a[href]');
+    if (!O.test(name) || (el.type === 'submit' && el.closest('form')) || (link && !/^(#|javascript:|)$/i.test((link.getAttribute('href') || '').trim()))) continue;
+    el.dataset.srsetopen = String(out.length);
+    out.push({ i: out.length, name, open: el.getAttribute('aria-expanded') === 'true' || el.getAttribute('aria-selected') === 'true' || (el.tagName === 'SUMMARY' && !!el.parentElement.open) });
+  }
+  return out;
+};
+const settingRows = [];
+const seenSettings = new Set(), seenOpeners = new Set(), listedSkips = new Map();
+async function settingsPass(url, width, routeId) {
+  const where = new URL(url).pathname + new URL(url).hash;
+  const signedIn = ctx.mode !== 'none';
+  const find = () => page.evaluate(FIND_SETTINGS, [SETTING_PLACE.source, MEDIA_NAME.source, FILTER_NAME.source, SAVE_NAME.source]).catch(() => []);
+  const openers = async () => (await page.evaluate(FIND_SETTING_OPENERS, [CONTROLS, SETTING_OPENER.source]).catch(() => [])).filter(o => !DANGER.test(o.name) && !ACCOUNT_NAME.test(o.name) && !neverTouch(o.name) && !heldBy(limits, o.name));
+  const same = (a, b) => a.kind === b.kind && a.name === b.name;
+  const risky = t => DANGER.test(t) || ACCOUNT_NAME.test(t) || OPTION_RISK.test(t) || !!heldBy(limits, t);
+  // Many apps save a setting with a request sent a moment after the change. A reload that cuts that
+  // request off would make a kept setting look lost, so every reload waits for the requests that
+  // started since the last change (up to 4 seconds).
+  const live = new Set();
+  const began = r => live.add(r), ended = r => live.delete(r);
+  const quiet = async () => { for (let t = Date.now(), calm = 0; Date.now() - t < 4000 && calm < 2;) { calm = live.size ? 0 : calm + 1; await page.waitForTimeout(150); } };
+  // Load the page again the way a user would: the address it is on now, not the one it started on.
+  const reload = async () => { await quiet(); await page.reload({ waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => null); await settle(page, { timeout: 6000 }); };
+  // With the owner's yes a Save button is pressed, and some apps then go to another page. So the
+  // reload there starts from the address the setting was on.
+  const reloadAt = async at => { await quiet(); if (normUrl(page.url()) !== normUrl(at)) await page.goto(at, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => null); await reload(); };
+  // Press the Save button a control sits with (only with --use). c comes from the latest find(), so its mark is fresh.
+  const pressSave = async c => {
+    if (!c || !c.save_button) return false;
+    live.clear();
+    const ok = await page.click(`[data-srsetsave="${c.save_button.i}"]`, { timeout: 3000 }).then(() => true).catch(() => false);
+    await page.waitForTimeout(300);
+    await settle(page, { timeout: 4000 });
+    return ok;
+  };
+  const openUp = async name => {
+    const o = (await openers()).find(x => x.name === name);
+    if (!o) return false;
+    if (o.open) return true;
+    const ok = await page.click(`[data-srsetopen="${o.i}"]`, { timeout: 3000 }).then(() => true).catch(() => false);
+    await page.waitForTimeout(300);
+    return ok;
+  };
+  // Find a control again by its kind and name (never by an old mark). When it is not in view and it
+  // sits behind an opener, open that first: a reload closes most panels, and some apps keep them open.
+  const locate = async (s, opener) => {
+    const pick = list => list.find(x => same(x, s) && !x.dupe) || (s.id ? list.find(x => x.kind === s.kind && x.id === s.id) : null) || null;
+    let c = pick(await find());
+    if (!c && opener && await openUp(opener)) {
+      c = pick(await find());
+      // A panel that takes its time to open gets one longer wait.
+      if (!c) { await settle(page, { timeout: 2500 }); c = pick(await find()); }
+    }
+    return c;
+  };
+  // Put a control on another value (to: null), or on the value it had (to: that value).
+  const act = async (c, to) => {
+    const sel = `[data-srset="${c.i}"]`;
+    if (c.kind === 'slider') {
+      // An arrow key, as a user would. A native slider that did not land right is then set to the exact value.
+      const n = Number(c.value), up = to === null ? n + c.step <= c.max : Number(to) > n;
+      const want = to === null ? String(up ? n + c.step : n - c.step) : to;
+      await page.focus(sel, { timeout: 2000 }).catch(() => {});
+      await page.keyboard.press(up ? 'ArrowUp' : 'ArrowDown').catch(() => {});
+      const got = await page.evaluate(s2 => { const el = document.querySelector(s2); return el ? String(el.matches('input') ? el.value : el.getAttribute('aria-valuenow')) : null; }, sel).catch(() => null);
+      if (c.native && (to === null ? got === c.value : got !== to)) await page.evaluate(([s2, v]) => { const el = document.querySelector(s2); if (!el) return; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }, [sel, want]).catch(() => {});
+      await page.evaluate(s2 => { const el = document.querySelector(s2); if (el) el.blur(); }, sel).catch(() => {});
+      return true;
+    }
+    const press = (s2, viaLabel) => viaLabel
+      ? page.evaluate(s3 => { const el = document.querySelector(s3); const l = el && (el.labels?.[0] || el.closest('label')); if (l) l.click(); return !!l; }, s2).catch(() => false)
+      : page.click(s2, { timeout: 3000 }).then(() => true).catch(() => false);
+    if (c.kind === 'switch') return press(sel, c.click_label);
+    const j = to === null ? c.pick : c.options.indexOf(to);
+    if (j < 0) return false;
+    if (c.kind === 'select') return page.selectOption(sel, { index: j }, { timeout: 3000 }).then(() => true).catch(() => false);
+    return press(`[data-srsetopt="${c.i}:${j}"]`, c.click_label[j]);
+  };
+  // The option to pick: the next one after the selected one that is safe to pick.
+  // With the owner's yes the never list was already read against every option, so any other option will do.
+  const choose = c => { for (let k = 1; k < c.options.length; k++) { const j = (c.at + k) % c.options.length; if (!c.off[j] && c.options[j] && (USE ? !heldBy(limits, c.options[j]) && !costsIn(c.options[j]).length : !risky(c.options[j]))) return j; } return -1; };
+  const shoot = async (c, row, key, tag) => {
+    const file = `E${String(++shotN).padStart(3, '0')}-${routeId}-setting-${row.name.replace(/[^a-z0-9]+/gi, '-').slice(0, 20)}-${tag}.png`;
+    await page.locator(c.kind === 'group' ? `[data-srsetopt="${c.i}:0"]` : `[data-srset="${c.i}"]`).first().scrollIntoViewIfNeeded({ timeout: 1500 }).catch(() => {});
+    if (await page.screenshot({ path: join(outDir, file) }).then(() => true).catch(() => false)) row.shots[key] = file; else shotN--;
+  };
+
+  const first = await find();
+  const title = await page.title().catch(() => '');
+  page.on('request', began); page.on('requestfinished', ended); page.on('requestfailed', ended);
+  // A Settings button in the top bar is on every page: what it opens is read on the first page only.
+  const scopes = [{ opener: null }, ...(await openers()).filter(o => !o.open && !seenOpeners.has(o.name)).slice(0, 2).map(o => ({ opener: o.name }))];
+  let fresh = false, touched = false, changedHere = 0, restoredAt = 0;
+  // The first value is read on a page that has just loaded, so "back to that value" means reset.
+  const load = async () => { if (normUrl(page.url()) !== normUrl(url)) await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => null); await reload(); fresh = true; touched = true; };
+  for (const scope of scopes) {
+    let list = first;
+    if (scope.opener) {
+      // What the opener adds to the screen: read the controls before and after the click.
+      await load();
+      const base = await find();
+      const from = page.url();
+      if (!(await openUp(scope.opener))) continue;
+      await settle(page, { timeout: 2500 });
+      if (normUrl(page.url()) !== normUrl(from)) { fresh = false; continue; } // it went to another page: that page is explored on its own
+      list = (await find()).filter(n => !base.some(b => same(b, n)));
+      seenOpeners.add(scope.opener);
+    }
+    for (const s of list) {
+      const key = `${s.kind}|${s.name}|${(s.options || []).join(',')}`;
+      if (seenSettings.has(key)) continue; // the same control on an earlier page was already tried
+      const row = { page: local(url), width, opener: scope.opener, place: s.place || (scope.opener ? '' : s.page ? 'a settings page' : ''), name: s.name || '(no name)', kind: s.kind, before: s.value, changed_to: null, after_reload: null, kept: null, final: null, restored: null, changed: false, errors: [], shots: {}, skipped: null };
+      const inPlace = !!s.place || s.page || !!scope.opener;
+      const display = PREF_NAME.test(s.name) || LOOK_NAME.test(s.name) || (s.kind === 'group' && s.options.every(o => LOOK_OPTION.test(o)));
+      // A switch on a plain "Settings" screen may do anything ("Maintenance mode"), so there only a
+      // control named for a display setting is changed. On a "Display settings" panel all of them are.
+      const around = `${s.place} ${scope.opener || ''} ${s.page ? `${title} ${where}` : ''}`;
+      const displayPlace = DISPLAY_PLACE.test(around) && !ACCOUNT_AREA.test(around);
+      const save = s.save || (scope.opener ? s.save_near : null);
+      const ruledOut = heldBy(limits, s.name);
+      // What no yes covers: its own name, its options, the heading it sits under, the page, the button that opened it.
+      const never = neverTouch(`${s.name} ${(s.options || []).join(' ')}`) || neverTouch(s.section) || neverTouch(s.place) || (s.page ? neverTouch(`${title} ${where}`) : null) || neverTouch(scope.opener || '') || (save ? neverTouch(save) : null);
+      const priced = costsIn(`${s.name} ${save || ''}`);
+      if (ruledOut) { row.skipped = `held: the owner ruled this out ("${ruledOut.action}")`; row.held_by = ruledOut.action; }
+      else if (USE && never) { row.skipped = `never touched: ${never}`; row.never = never; }
+      else if (s.disabled) row.skipped = 'disabled';
+      else if (s.media) row.skipped = 'a media control (seek, volume, playback), not a setting';
+      else if (s.filter) row.skipped = 'a filter, sort or search control, not a setting';
+      else if (ITEM_ACTION.test(s.name) || (s.rows >= 3 && (s.rows_repeat || !inPlace))) row.skipped = 'on every row of a list, or changes one of the user\'s items: not a setting';
+      else if (USE && priced.length && !costOk(limits, s.name)) { row.skipped = `shows a cost (${priced[0].text}): stop and ask the owner in the chat before skipping it`; row.ask = askSetting(s.name, priced[0].text); }
+      else if (USE && ACTS_NOW.test(s.name)) row.skipped = 'acts for other people the moment it is on (it publishes, sends or replies): needs its own yes';
+      // With the owner's yes every setting on a settings page is tried, whatever its name, apart from
+      // the never list above. Without it: only what today's rules allow.
+      else if (!USE && DANGER.test(s.name)) row.skipped = 'risky word';
+      else if (!USE && (ACCOUNT_NAME.test(s.name) || OPTION_RISK.test(s.name))) row.skipped = 'an account-wide or risky setting: needs its own yes';
+      else if (USE && !inPlace && (DANGER.test(s.name) || ACCOUNT_NAME.test(s.name) || OPTION_RISK.test(s.name))) row.skipped = 'an account-wide or risky setting that is not on a settings page: needs its own yes';
+      // Only a slider, a switch or a dropdown counts by its name alone. A row of options named "Theme"
+      // in a top bar is left to the option check above.
+      else if (!inPlace && !(s.kind !== 'group' && PREF_NAME.test(s.name))) row.skipped = 'not on a settings panel or page';
+      else if (!s.name) row.skipped = 'no name: it could not be found again after a reload';
+      else if (s.dupe) row.skipped = 'another control here has the same name: they could not be told apart after a reload';
+      else if (save && !USE) row.skipped = `sits with a "${save}" button: a change that is not saved is meant to reset, and "${save}" is never pressed`;
+      else if (save && !(s.save_button && s.save_button.plain)) row.skipped = `sits with a "${save}" button, and that is not a plain Save: left alone`;
+      else if (!USE && !display && (signedIn || !displayPlace)) row.skipped = `${signedIn ? 'signed in' : 'on a settings screen that is not about display'}, and not named for a display setting: needs its own yes`;
+      else if (!USE && never) { row.skipped = `never touched: ${never}`; row.never = never; }
+      else if (changedHere >= (USE ? MAX_SETTINGS_USE : MAX_SETTINGS)) row.skipped = 'page limit reached';
+      let cur = null;
+      if (!row.skipped) {
+        if (!fresh) await load();
+        cur = await locate(s, scope.opener);
+        if (!cur) row.skipped = 'not found once the page had loaded again';
+        else if (cur.kind === 'select' || cur.kind === 'group') {
+          cur.pick = choose(cur);
+          if (cur.at < 0 || !cur.value) row.skipped = 'nothing was selected before: it could not be put back';
+          else if (USE ? !!heldBy(limits, cur.value) : risky(cur.value)) row.skipped = 'its selected option has risky or account-wide words: needs its own yes';
+          else if (cur.pick < 0) row.skipped = 'no other option that is safe to pick';
+        }
+      }
+      if (row.skipped) {
+        // List each control that was left alone once, and at most 8 per reason on one page: a table
+        // with a checkbox on every row would fill the list.
+        const once = `${key}|${row.skipped}`, per = `${row.page}|${row.skipped}`;
+        if (listedSkips.has(once) || (listedSkips.get(per) || 0) >= 8) continue;
+        listedSkips.set(once, 1); listedSkips.set(per, (listedSkips.get(per) || 0) + 1);
+        settingRows.push(row);
+        continue;
+      }
+      settingRows.push(row);
+      seenSettings.add(key);
+      row.before = cur.value;
+      errs = []; live.clear();
+      const did = await act(cur, null);
+      await settle(page, { timeout: 3000 });
+      const now = await locate(s, scope.opener);
+      row.errors = [...new Set(errs)].slice(0, 5);
+      if (now && now.value === cur.value) { row.skipped = did ? 'changing it did not change its value' : 'could not be changed (covered or moved)'; row.final = now.value; continue; }
+      row.changed = true; changedHere++;
+      row.changed_to = now ? now.value : 'unknown (the control went away)';
+      if (now) await shoot(now, row, 'changed', 'changed');
+      // With the owner's yes a setting that is saved with a Save button is saved: change, Save, reload, read.
+      const at = page.url();
+      const withSave = USE && !!save;
+      if (withSave) {
+        row.saved_with = save; row.saves = 0;
+        if (await pressSave(now)) row.saves++; else row.note = `"${save}" could not be pressed, so the change was not saved`;
+        row.errors = [...new Set([...row.errors, ...errs])].slice(0, 5);
+      }
+      if (USE) await reloadAt(at); else await reload();
+      let end = await locate(s, scope.opener);
+      // It shows the old value: some apps fetch the saved settings a moment after the page loads, so read once more.
+      if (end && end.value === row.before) { await page.waitForTimeout(1200); end = await locate(s, scope.opener) || end; }
+      row.after_reload = end ? end.value : null;
+      if (!end) row.note = 'not found again after the reload';
+      else if (end.value === row.before) {
+        // The reload reset it: that is the finding, and there is nothing left to put back.
+        // (A Save that could not be pressed saved nothing: the reset says nothing then.)
+        if (withSave && !row.saves) row.kept = null;
+        else if (now) { row.kept = false; await shoot(end, row, 'after_reload', 'reloaded'); }
+        else row.note = 'the control went away after the change, so what it was changed to is not known';
+        if (USE) row.back_confirmed = true;
+      } else if (USE) {
+        row.kept = now && end.value === now.value ? true : null;
+        if (row.kept === null) row.note = now ? `after the reload it showed "${end.value}": neither the old value nor the new one` : 'the control went away after the change, so what it was changed to is not known';
+        // Put it back, save it when it is saved with a button, load the page again and read it: it is
+        // back only when a fresh load says so. One more try when it is not.
+        const back = () => !!end && end.value === row.before;
+        const putBack = async () => {
+          live.clear();
+          await act(end, row.before);
+          await page.waitForTimeout(400);
+          if (withSave) { const c = await locate(s, scope.opener); if (await pressSave(c || end)) row.saves++; } else await settle(page, { timeout: 3000 });
+          await reloadAt(at);
+          end = await locate(s, scope.opener);
+          if (end && !back()) { await page.waitForTimeout(1200); end = await locate(s, scope.opener) || end; }
+        };
+        await putBack();
+        if (end && !back()) await putBack();
+        row.back_confirmed = back();
+        restoredAt = Date.now();
+      } else {
+        row.kept = now && end.value === now.value ? true : null;
+        if (row.kept === null) row.note = now ? `after the reload it showed "${end.value}": neither the old value nor the new one` : 'the control went away after the change, so what it was changed to is not known';
+        // Put it back. A slow page gets a second read, then a second try, then a reload.
+        const back = () => !!end && end.value === row.before;
+        const again = async () => { live.clear(); await act(end, row.before); await page.waitForTimeout(400); end = await locate(s, scope.opener); };
+        await again();
+        if (end && !back()) { await settle(page, { timeout: 3000 }); end = await locate(s, scope.opener); }
+        if (end && !back()) { await again(); await settle(page, { timeout: 3000 }); end = await locate(s, scope.opener); }
+        if (!back()) { await reload(); end = await locate(s, scope.opener); if (back()) row.back_after_reload = true; }
+        restoredAt = Date.now();
+      }
+      row.final = end ? end.value : 'unknown';
+      row.restored = !!end && end.value === row.before;
+      if (!row.restored) lead('setting-not-restored', `The setting "${row.name}"${scope.opener ? ` in "${scope.opener}"` : ''} could not be put back${end ? '' : ': it could not be found again after the reload'}. It was ${row.before}, was changed to ${row.changed_to}, and is now ${end ? end.value : 'in an unknown state'}. Tell the owner and list it in Left behind`, url, width, row.shots.changed, { group: `setting-left|${row.name}` });
+      // One lead per screen: a save that fails often fails for every setting, and a late answer may belong to the setting before.
+      if (row.errors.length) lead('error-on-click', `Changing the setting "${row.name}" caused ${row.errors.length} error(s): ${row.errors[0]}`, url, width, row.shots.changed, { group: `setting-errors|${local(url)}` });
+    }
+  }
+  // One lead per screen: the settings that showed their old value again after the reload.
+  const read = settingRows.filter(r => r.page === local(url) && r.changed && r.kept !== null);
+  const lost = read.filter(r => r.kept === false);
+  if (lost.length) {
+    const names = lost.map(r => `${r.name}${r.saved_with ? ` (after "${r.saved_with}")` : ''}`);
+    lead('setting-not-kept', `${lost.length} of ${read.length} setting${read.length === 1 ? '' : 's'} reset after a reload: ${names.slice(0, 6).join(', ')}${names.length > 6 ? ` and ${names.length - 6} more` : ''}${lost.length === read.length ? '. None is kept: check whether the leaders offer presets or saved profiles, and add that to Missing.' : ''}`, url, width, lost[0].shots.after_reload || lost[0].shots.changed || null,
+      { group: `settings|${local(url)}`, detail: { tried: read.length, reset: lost.length, none_kept: lost.length === read.length, settings: lost.map(r => ({ name: r.name, kind: r.kind, opener: r.opener, before: r.before, changed_to: r.changed_to, after_reload: r.after_reload })) } });
+  }
+  // Leave the page as the next check expects it: on its own address, panels closed, controls marked.
+  // A setting put back a moment ago gets the time to be saved first.
+  if (touched) { if (Date.now() - restoredAt < 1500) await settle(page, { timeout: 2000 }); await load(); await markControls(); }
+  page.off('request', began); page.off('requestfinished', ended); page.off('requestfailed', ended);
+}
 // ---- Two controls that open the same thing ------------------------------------------------------
 // The menu or list that is open right now: its label and the names of its options. Dialogs do not
 // count: two ways into one dialog (a button and an empty-state link) are normal.
@@ -988,8 +1443,9 @@ try {
       await parkMouse(page);
       await page.waitForTimeout(250);
       const controls = await page.evaluate((args) => {
-        const [danger, opener, allow, isRemote, sel, lookName] = args;
-        const D = new RegExp(danger, 'i'), O = new RegExp(opener, 'i'), L = new RegExp(lookName, 'i');
+        const [danger, opener, allow, isRemote, sel, lookName, changes, spends] = args;
+        const D = new RegExp(danger, 'i'), O = new RegExp(opener, 'i'), L = new RegExp(lookName, 'i'), C = new RegExp(changes, 'i'), S = new RegExp(spends, 'i');
+        const COST = /[$€£]\s?\d|\d\s?(credits?|tokens?|coins?|points?|usd|eur|gbp|cents?)\b/i;
         const vis = el => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
         const out = [];
         document.querySelectorAll(sel).forEach((el, i) => {
@@ -1016,14 +1472,18 @@ try {
           if (toggle) { click = false; why = 'a switch: flipped only with the owner\'s yes (--use)'; }
           else if (look) { click = false; why = 'a theme switcher: its options are picked only with the owner\'s yes, or when not signed in (see Option controls)'; }
           else if (D.test(name) && !allowed) { click = false; why = 'risky word'; }
+          // A button that spends is never clicked here, even one the owner named: its cost is read first, in a walk.
+          else if (!opens && (S.test(name) || COST.test(name))) { click = false; why = 'spends money or credits: run it as a walk step, where the cost is read first'; }
           else if (submit && !allowed) { click = false; why = 'submits a form'; }
           else if (isRemote && makes && !allowed && !showsItOpens) { click = false; why = 'could create an item'; }
+          // New in 0.10: Continue, Next, Proceed, Confirm and Apply move work forward, whatever else the name says.
+          else if (isRemote && C.test(name) && !allowed && !showsItOpens) { click = false; why = 'could change data'; }
           else if (isRemote && !allowed && !opens && !O.test(name)) { click = false; why = name ? 'could change data' : 'no name, unknown effect'; }
           const r = el.getBoundingClientRect();
           out.push({ i, name: name || '(no name)', iconOnly, hasName: !!name, click, why, y: Math.round(r.top) });
         });
         return out;
-      }, [DANGER.source, OPENER.source, allow, remote, CONTROLS, LOOK_NAME.source]);
+      }, [DANGER.source, OPENER.source, allow, remote, CONTROLS, LOOK_NAME.source, CHANGES.source, SPENDS.source]);
 
       // Markers on list items (star, pin, bookmark...), read before anything is opened. Whether a
       // filter for them exists is decided after the menus on this page have been opened and read.
@@ -1155,6 +1615,9 @@ try {
       // With the owner's yes, or when not signed in: pick each option of the theme switchers, view
       // toggles and segmented controls, and see whether an option vanishes.
       if (PICK && firstWidth) await optionPass(url, width);
+      // With the owner's yes, or when not signed in: change each setting on a settings panel or page,
+      // load the page again, and see whether the setting is still there. Then put it back.
+      if (PICK && firstWidth) await settingsPass(url, width, routeId);
       // Sibling tabs: open each tab of a tab strip on this page and compare where the content starts
       // and what sits on top.
       await tabStrips(url, width);
@@ -1251,16 +1714,21 @@ const merged = mergeLeads(found.map((f, i) => ({ ...f, id: `E${i}` })), widths, 
 merged.forEach((l, i) => { l.id = `E${String(i + 1).padStart(2, '0')}`; if (!['clipped-text', 'no-name', 'back-goes-elsewhere'].includes(l.kind)) l.what = l.what.replace(/ \(at \d+ wide only\)$/, ''); });
 const heldSwitches = toggles.filter(t => t.held_by);
 const picked = optionRows.filter(r => r.picks.length);
+const changedSettings = settingRows.filter(r => r.changed), heldSettings = settingRows.filter(r => r.held_by), neverRows = settingRows.filter(r => r.never);
+// Every setting or switch held for its cost, once, with the question to ask the owner in the chat.
+const askRows = [...new Map([...settingRows, ...toggles].filter(r => r.ask).map(r => [r.name || r.switch, { name: r.name || r.switch, why: r.skipped, ask: r.ask }])).values()];
 const use = { enabled: USE, switches_found: toggles.length, switches_flipped: flipped.length, turned_back: flipped.filter(t => t.restored).length, back_after_reload: flipped.filter(t => !t.restored && t.back_after_reload).map(t => t.switch), not_turned_back: flipped.filter(t => !t.restored && !t.back_after_reload).map(t => t.switch),
   // Option picks count as actions only when they ran on the owner's yes (--use). Without it they ran signed out.
   option_controls_used: picked.length, option_picks: USE ? picked.reduce((a, r) => a + r.picks.length, 0) : 0, options_not_put_back: picked.filter(r => r.restored === false && !r.back_after_reload).map(r => r.control), options_back_after_reload: picked.filter(r => r.restored === false && r.back_after_reload).map(r => r.control),
-  limits: limits ? { file: limits.file, owner_words: limits.owner_words, held_actions: limits.held.map(h => h.action), held_switches: heldSwitches.map(t => ({ switch: t.switch, page: t.page, held_by: t.held_by })) } : null };
+  // The same rule for settings: each one changed counts as an action only when it ran on the owner's yes.
+  settings_found: settingRows.length, settings_tried: changedSettings.length, settings_changed: USE ? changedSettings.length : 0, settings_saved: changedSettings.filter(r => r.saves).length, settings_never_touched: [...new Set(neverRows.map(r => r.name))], ask_owner: askRows, settings_reset: changedSettings.filter(r => r.kept === false).map(r => r.name), settings_not_put_back: changedSettings.filter(r => !r.restored).map(r => r.name),
+  limits: limits ? { file: limits.file, owner_words: limits.owner_words, held_actions: limits.held.map(h => h.action), held_switches: heldSwitches.map(t => ({ switch: t.switch, page: t.page, held_by: t.held_by })), held_settings: heldSettings.map(r => ({ setting: r.name, page: r.page, held_by: r.held_by })) } : null };
 const unique = [...explored.values()];
 const wasClicked = r => !/^not clicked|^could not click/.test(r.result || '');
 const openedCount = unique.filter(r => /^(opened|went|changed)/.test(r.result || '')).length;
 const notClicked = unique.filter(r => /^not clicked/.test(r.result || ''));
 const totals = { controls: unique.length, clicked: unique.filter(wasClicked).length, opened_something: openedCount, did_nothing: unique.filter(r => r.result === 'nothing visible happened').length, not_clicked: notClicked.length, caused_errors: unique.filter(r => r.errors.length).length };
-writeFileSync(join(outDir, 'explore.json'), JSON.stringify({ target, widths, signed_in_with: ctx.mode !== 'none' ? ctx.label : null, totals, use, controls: rows, switches: toggles, options: optionRows, fields: fieldRows, dialogs_closed: dialogList(local), back_controls: backs, tab_groups: tabGroups, leads: merged }, null, 2) + '\n');
+writeFileSync(join(outDir, 'explore.json'), JSON.stringify({ target, widths, signed_in_with: ctx.mode !== 'none' ? ctx.label : null, totals, use, controls: rows, switches: toggles, options: optionRows, settings: settingRows, fields: fieldRows, dialogs_closed: dialogList(local), not_followed: notFollowedList(local), back_controls: backs, tab_groups: tabGroups, leads: merged }, null, 2) + '\n');
 const md = ['# Explore: every safe control', '',
   `${totals.controls} control(s) at ${widths.join(' and ')} wide: ${totals.opened_something} opened something, ${totals.did_nothing} did nothing visible, ${totals.not_clicked} not clicked, ${totals.caused_errors} caused errors.`, '',
   `For the pain map header: **Controls opened: ${totals.clicked} of ${totals.controls}**`, '',
@@ -1269,6 +1737,7 @@ const md = ['# Explore: every safe control', '',
   ...(merged.length ? merged.map(l => `| ${l.id} | ${l.kind} | ${l.what.replace(/\|/g, '/')} | ${l.widths.join(', ')} | ${l.pages.join(', ')} |`) : ['| none | | | | |']),
   ...(USE ? ['', '## Used as a user: switches flipped and turned back', '',
     `${use.switches_flipped} of ${use.switches_found} switch(es) flipped, ${use.turned_back} turned back.${use.back_after_reload.length ? ` Back after reload (clicking again did not turn them back, loading the page again did): ${use.back_after_reload.join(', ')}.` : ''}${use.not_turned_back.length ? ` **Not back: ${use.not_turned_back.join(', ')}. Tell the owner and list it in Left behind.**` : ''} Count each flipped switch as one action in the header's "Used as a user: yes (N actions)".`, '',
+    `Actions by this script, for that count: **${use.switches_flipped + use.option_picks + use.settings_changed}** (${use.switches_flipped} switch(es) flipped, ${use.option_picks} option pick(s), ${use.settings_changed} setting(s) changed).`, '',
     ...(limits ? [`The owner's limits (${limits.file}): "${limits.owner_words}". Held and not flipped: ${heldSwitches.length ? [...new Set(heldSwitches.map(t => `"${t.switch}" (${t.held_by})`))].join(', ') : 'no switch matched a held action'}. Name what was held in Not verified.`, ''] : []),
     '| Page | Opened from | Switch | Was | Flipped to | Ends | What appeared away from the switch | Before | After |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     ...(toggles.length ? toggles.map(t => `| ${t.page} | ${t.opener || '(on the page)'} | ${t.switch.replace(/\|/g, '/')} | ${t.before === 'true' ? 'on' : 'off'} | ${t.skipped ? `not flipped: ${t.skipped}` : (t.after === 'true' ? 'on' : t.after === 'false' ? 'off' : t.after)} | ${t.skipped ? '' : (t.restored ? 'back as it was' : t.back_after_reload ? 'back after reload' : `NOT BACK (${t.final})`)} | ${t.added.map(a => `"${a.text}"${a.near_message_box ? ' (near the message box)' : ''}`).join(', ').replace(/\|/g, '/')}${t.url_changed ? ' · the URL changed' : ''} | ${t.shots.before || ''} | ${t.shots.after || ''} |`) : ['| none | | No switches found | | | | | | |'])]
@@ -1277,6 +1746,11 @@ const md = ['# Explore: every safe control', '',
     '| Page | Control | Kind | Options at first | Was on | After each pick | Vanished | Ends |', '| --- | --- | --- | --- | --- | --- | --- | --- |',
     ...optionRows.map(r => `| ${r.page} | ${r.control.replace(/\|/g, '/')} | ${r.form} | ${r.options_before.join(', ').replace(/\|/g, '/')} | ${r.was || ''} | ${r.skipped ? `not picked: ${r.skipped}` : r.picks.map(p => `${p.picked}: ${p.shows.join(', ')}`).join(' · ').replace(/\|/g, '/')} | ${r.vanished.map(v => v.option).join(', ')} | ${r.skipped ? '' : r.restored === false ? (r.back_after_reload ? 'back after a reload' : `NOT PUT BACK (${r.ends_on || 'unknown'})`) : r.restored ? 'back as it was' : 'nothing was selected before'} |`)]
     : [PICK ? 'No theme switcher, view toggle or segmented control was found.' : 'Not checked. Picking options needs the owner\'s yes (run this again with `--use`).']),
+  ...(askRows.length ? ['', '## Ask the owner', '', 'Held for its cost. **Stop and ask the owner in the chat before you skip it.** On yes, add the name to "cost_ok" in use-limits.json and run this again. On no, name it in Not verified.', '', ...askRows.map(x => `- ${x.ask}`)] : []),
+  '', '## Settings after a reload', '', ...(settingRows.length ? [`${PICK ? (USE ? 'Changed with the owner\'s yes' : 'Changed because the run was not signed in (nothing is saved to an account)') : 'Not changed'}: each setting on a settings panel or page was changed, the page was loaded again, and the setting was read. Then it was put back. A setting that shows its old value after the reload is in a setting-not-kept lead. ${changedSettings.length} changed, ${use.settings_reset.length} reset after the reload.${USE ? ` With the owner's yes every setting on a settings page is tried, the ones saved with a Save button too: ${use.settings_saved} saved with a Save button, and each one was put back, saved again and read after one more reload.${neverRows.length ? ` Never touched, whatever the yes: ${[...new Set(neverRows.map(r => `"${r.name}" (${r.never})`))].slice(0, 12).join(', ')}.` : ''}` : ''}${USE && changedSettings.length ? ` Count each changed setting as one action in the header's "Used as a user" count (${use.settings_changed} settings changed).` : ''}${use.settings_not_put_back.length ? ` **Not put back: ${use.settings_not_put_back.join(', ')}. Tell the owner and list it in Left behind.**` : ''}${heldSettings.length ? ` Held by the owner's limits and not changed: ${heldSettings.map(r => `"${r.name}" (${r.held_by})`).join(', ')}. Name what was held in Not verified.` : ''} Controls that were left alone are listed once, at most 8 per reason on a page.`, '',
+    '| Page | Panel or opener | Setting | Kind | Was | Changed to | After the reload | Kept | Ends |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    ...settingRows.map(r => `| ${r.page} | ${r.opener || r.place || '(on the page)'} | ${r.name.replace(/\|/g, '/')} | ${r.kind} | ${String(r.before).replace(/\|/g, '/')} | ${r.changed ? String(r.changed_to).replace(/\|/g, '/') : `not changed: ${r.skipped}`} | ${r.changed ? (r.after_reload === null ? 'not found' : String(r.after_reload).replace(/\|/g, '/')) : ''} | ${!r.changed ? '' : r.kept === false ? '**no: reset**' : r.kept ? 'yes' : `unknown${r.note ? ` (${r.note})` : ''}`} | ${!r.changed ? '' : r.restored ? (r.back_confirmed ? `back as it was, read after a reload${r.saved_with ? ` (saved with "${r.saved_with}")` : ''}` : r.back_after_reload ? 'back after a reload' : 'back as it was') : `NOT PUT BACK (${r.final})`} |`)]
+    : [PICK ? 'No slider, switch, dropdown or option group was found.' : 'Not checked. Changing settings needs the owner\'s yes (run this again with `--use`).']),
   '', '## Back controls', '', ...(backs.length ? ['Each in-app back control was reached from another page and clicked. It should land on the page the user came from.', '', '| Back control | On page | Width | Came from | Landed on | Result |', '| --- | --- | --- | --- | --- | --- |',
     ...backs.flatMap(b => b.routes.map(r => `| ${b.control.replace(/\|/g, '/')} | ${r.went_to} | ${r.width} | ${r.came_from} | ${r.landed_on || ''} | ${r.result === 'went elsewhere' ? '**went elsewhere**' : r.result} |`))]
     : ['No in-app back control was found on a page reached from another page.']),
@@ -1286,5 +1760,7 @@ const md = ['# Explore: every safe control', '',
   '', '## Controls', '', '| Page | Width | Control | Icon only | Tooltip | What happened | Errors | Screenshot |', '| --- | --- | --- | --- | --- | --- | --- | --- |',
   ...rows.map(r => `| ${r.page} | ${r.width} | ${r.control.replace(/\|/g, '/')} | ${r.icon_only ? 'yes' : ''} | ${r.tooltip || (r.icon_only && r.width > 500 ? 'none' : '')} | ${(r.result || '').replace(/\|/g, '/')} | ${r.errors.join('; ').replace(/\|/g, '/')} | ${r.shot || ''} |`)];
 md.push(...dialogNote(local));
+md.push(...notFollowedNote(local));
 writeFileSync(join(outDir, 'explore.md'), md.join('\n') + '\n');
-console.log(`explore: ${totals.controls} control(s), ${totals.opened_something} opened something, ${merged.length} lead(s), ${totals.not_clicked} not clicked${USE ? `, ${use.switches_flipped} switch(es) flipped, ${use.turned_back} turned back${use.back_after_reload.length ? `, ${use.back_after_reload.length} back after reload` : ''}${use.not_turned_back.length ? `, ${use.not_turned_back.length} NOT BACK` : ''}` : ''}${limits ? `, ${heldSwitches.length} held by the owner's limits` : ''} · ${outDir}`);
+console.log(`explore: ${totals.controls} control(s), ${totals.opened_something} opened something, ${merged.length} lead(s), ${totals.not_clicked} not clicked${USE ? `, ${use.switches_flipped} switch(es) flipped, ${use.turned_back} turned back${use.back_after_reload.length ? `, ${use.back_after_reload.length} back after reload` : ''}${use.not_turned_back.length ? `, ${use.not_turned_back.length} NOT BACK` : ''}` : ''}${limits ? `, ${heldSwitches.length + heldSettings.length} held by the owner's limits` : ''}${changedSettings.length ? `, ${changedSettings.length} setting(s) changed, ${use.settings_reset.length} reset after a reload${use.settings_not_put_back.length ? `, ${use.settings_not_put_back.length} NOT PUT BACK` : ''}` : ''} · ${outDir}`);
+for (const x of askRows) console.log(`explore: STOP. "${x.name}" was held for its cost. Ask the owner in the chat now, as the last thing on screen, and wait: ${x.ask}\n      On yes: add its name to "cost_ok" in use-limits.json and run this again. On no: name it in Not verified. Never skip it without asking.`);

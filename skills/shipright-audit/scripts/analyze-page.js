@@ -39,6 +39,19 @@
 //                        more with the surface needs no visible border.
 //   tight-padding        one card, notice or row whose inner padding is under 60% of what the others
 //                        like it use, or under 8px while they use 12px or more
+// Five checks added in 0.10 (V17 to V20 in references/visual-craft.md):
+//   status-order         in a list of items with status words, items that need action (Failed, Needs
+//                        attention) or are live (Active, On) sit below items that are neither (Paused,
+//                        Archived, Draft), and nothing on the page sorts the list
+//   no-status-filter     a list of 6 or more items in 2 or more statuses, with no tab, chip, dropdown
+//                        or sort that uses those status words
+//   setting-on-work-screen  on a screen that is not Settings: a switch for an ongoing behavior ("Draft
+//                        when I post", "Auto-publish"), or a card that only shows connection or account
+//                        facts. A judgment lead (lens IA3): set once? Consider Settings.
+//   label-placement      step numbers, titles or badges centered in sections much taller than
+//                        themselves, while the content starts at the top
+//   risky-default        a checkbox or switch on a create or edit form with go-live words ("Turn on
+//                        right away", "Publish"), ticked by default, with no preview of what goes live
 // One more check lives in a second function at the end of this file, SHIPRIGHT_LAYERS (V16):
 //   see-through-layer    a sticky or fixed layer (top bar, chip, message box, bottom bar) with no solid
 //                        background, while page content sits under it. It looks at the page as it is
@@ -839,6 +852,246 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
       const both = t.normal ? pageBox([r, t.normal.el.getBoundingClientRect()], 12) : null;
       add({ kind: 'tight-padding', group: 'tight-padding', what: `One ${word} has much tighter padding than the others like it: ${t.pad}px, where the ${t.others} others use ${t.med}px${describe(t.el).includes('"') ? ` (${describe(t.el).slice(0, 70)})` : ''}${tight.length > 1 ? ` (and ${tight.length - 1} more like it)` : ''}`,
         detail: { count: tight.length, items: tight.slice(0, 5).map(x => ({ what: describe(x.el).slice(0, 80), padding_px: x.pad, others_px: x.med, others: x.others })) }, crop: both && both.height <= 1000 ? both : pageBox([r], 12) }, t.el);
+    }
+  }
+
+  // ---- Lists with statuses: order and filters (new in 0.10, V17) -----------------------------------
+  // A list or grid of repeated items that each carry one status word (Active, On, Paused, Draft, Failed,
+  // Needs attention, Scheduled, Published, Archived).
+  //   status-order      items that need action (Failed, Needs attention) or are live (Active, On) sit
+  //                     below items that are neither (Paused, Archived, Draft), and nothing sorts the list
+  //   no-status-filter  2 or more statuses and 6 or more items, but no tab, chip, dropdown or sort that
+  //                     uses those status words
+  // Skipped: a list the user can sort (a sort control, or column headers that sort), rows of switches
+  // (a settings list), and lists inside navigation, menus and dialogs.
+  if (!opts.within) {
+    const NEED = /^(failed|failing|error|errored|needs attention|needs action|action needed|action required|needs review|overdue|blocked)$/i;
+    const LIVE = /^(active|on|live|running|enabled)$/i;
+    const REST = /^(paused|archived|drafts?|off|inactive|disabled|stopped|expired)$/i;
+    const OTHER = /^(scheduled|published|posted)$/i;
+    const isStatus = t => NEED.test(t) || LIVE.test(t) || REST.test(t) || OTHER.test(t);
+    const rank = t => NEED.test(t) ? 'need' : LIVE.test(t) ? 'live' : REST.test(t) ? 'rest' : 'other';
+    const clean = t => t.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '').replace(/\s+/g, ' ').trim();
+    const AWAY = 'nav, header, footer, [role=navigation], [role=tablist], [role=menu], [role=listbox], [role=dialog], dialog, select, [role=tab], [role=option], [role=radio], label, th, [role=columnheader]';
+    const byList = new Map();
+    for (const el of document.querySelectorAll('body *')) {
+      if (el.children.length > 1) continue;
+      const t = clean(text(el));
+      if (!t || t.length > 20 || !isStatus(t)) continue;
+      // The innermost element that holds the word: a wrapper around it would count the item twice.
+      if ([...el.children].some(c => clean(text(c)) === t)) continue;
+      if (el.closest(AWAY) || el.matches('button, [role=button], a, input, option') || !inScope(el) || !shown(el)) continue;
+      const ctl = el.closest('button, [role=button], [role=switch]');
+      if (ctl && clean(text(ctl)) === t) continue; // a button named "Paused" is a control, not a label
+      let item = null;
+      for (let x = el.parentElement; x && x !== document.body; x = x.parentElement) {
+        if (x.parentElement && [...x.parentElement.children].filter(k => k.tagName === x.tagName && vis(k)).length >= 3) { item = x; break; }
+      }
+      if (!item || item.closest(AWAY)) continue;
+      const list = byList.get(item.parentElement) || new Map();
+      byList.set(item.parentElement, list);
+      const have = list.get(item) || new Set();
+      have.add(t.toLowerCase());
+      list.set(item, have);
+    }
+    const nameOf = el => (el.getAttribute('aria-label') || text(el) || el.getAttribute('title') || el.getAttribute('placeholder') || el.getAttribute('name') || '').replace(/\s+/g, ' ').trim();
+    const SORT = /\bsort(ed|ing)?\b|\border(ed)? by\b|\bnewest\b|\boldest\b|\bmost recent\b|\ba ?(-|to) ?z\b|\bdate (added|created|modified)\b/i;
+    const controls = [...document.querySelectorAll('select, button, [role=button], [role=combobox], [role=tab], [role=radio], [role=option], [role=menuitemradio], [role=menuitem], a, label, [class*=chip i], [class*=filter i], [class*=segment i]')];
+    for (const [parent, perItem] of byList) {
+      if (!shown(parent)) continue;
+      const all = [...parent.children].filter(vis);
+      const items = all.filter(i => perItem.has(i) && perItem.get(i).size === 1).map(i => ({ el: i, status: [...perItem.get(i)][0] }));
+      if (items.length < 3 || items.length < all.length * 0.5) continue;
+      const statuses = [...new Set(items.map(i => i.status))];
+      if (statuses.length < 2) continue;
+      // A row of switches is a settings list: On and Off there are states of a setting, not of an item.
+      if (items.filter(i => i.el.querySelector('[role=switch], input[type=checkbox]')).length >= items.length * 0.8) continue;
+      const outside = controls.filter(c => !parent.contains(c) && (c.tagName === 'SELECT' || vis(c)) && !c.closest('footer, [role=dialog], dialog'));
+      const optionsOf = c => c.tagName === 'SELECT' ? [...c.options].map(o => o.textContent.trim()) : [];
+      const sortable = outside.some(c => SORT.test(nameOf(c).slice(0, 60)) || optionsOf(c).some(o => SORT.test(o))) || !!(parent.closest('table, [role=table], [role=grid]') || parent).querySelector('th[aria-sort], [role=columnheader][aria-sort], th button, th a, th[onclick], th[tabindex]');
+      if (sortable) continue;
+      const cap = st => st.charAt(0).toUpperCase() + st.slice(1);
+      // Order: something at rest sits above something live or in need of action.
+      const firstRest = items.findIndex(i => rank(i.status) === 'rest');
+      const below = firstRest < 0 ? [] : items.slice(firstRest + 1).filter(i => rank(i.status) === 'need' || rank(i.status) === 'live');
+      if (below.length) {
+        const up = [...new Set(items.slice(0, items.indexOf(below[below.length - 1])).filter(i => rank(i.status) === 'rest').map(i => cap(i.status)))], down = [...new Set(below.map(i => cap(i.status)))];
+        add({ kind: 'status-order', group: 'status-order', what: `${up.join(' and ')} items sit above ${down.join(' and ')} ones in a list of ${items.length} (the order is ${items.map(i => cap(i.status)).slice(0, 8).join(', ')}${items.length > 8 ? ', ...' : ''}), and nothing on the page sorts it. Put what is live or needs action first`,
+          detail: { items: items.length, order: items.map(i => cap(i.status)).slice(0, 20), above: up, below: down } }, parent);
+      }
+      // Filters: with 6 or more items in 2 or more statuses, something should show one status at a time.
+      if (items.length >= 6) {
+        const words = new RegExp(`^(all |only |show )?(${statuses.map(st => st.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})( only| items)?$|\\bstatus(es)?\\b`, 'i');
+        const offered = outside.some(c => words.test(nameOf(c).replace(/[\s(]*\d+\)?$/, '').slice(0, 40)) || optionsOf(c).some(o => words.test(o.replace(/[\s(]*\d+\)?$/, ''))));
+        if (!offered) add({ kind: 'no-status-filter', group: 'no-status-filter', what: `A list holds ${items.length} items in ${statuses.length} statuses (${statuses.map(cap).join(', ')}), but no tab, chip, dropdown or sort uses those words. Add a filter like All / ${statuses.map(cap).slice(0, 3).join(' / ')}`,
+          detail: { items: items.length, statuses: statuses.map(cap) } }, parent);
+      }
+    }
+  }
+
+  // ---- Set-once settings on work screens (new in 0.10, V18, lens IA3) --------------------------------
+  // On a screen that is not Settings (by its URL, title or main heading):
+  //   - a switch or checkbox outside a form, menu, dialog or list item whose label describes an
+  //     ongoing behavior ("Draft when I post", "Auto-publish", "Send me emails")
+  //   - a card that only shows connection or account facts (connected on, account ID, token, type)
+  // A judgment lead: "Set once? Consider Settings, or a slim banner when it's on."
+  if (!opts.within) {
+    const PLACE = /settings?|preferences|account|profile|config|integrations?|connections?|billing|notifications?|admin|onboarding|setup|welcome|sign-?(in|up)|log-?in|register/i;
+    const h1 = document.querySelector('h1');
+    const where = `${location.pathname.replace(/\/index\.html?$/i, '/')} ${location.hash} ${document.title} ${h1 && shown(h1) ? text(h1) : ''}`;
+    if (!PLACE.test(where)) {
+      const ONGOING = /\bauto(matic(ally)?)?\b|\bauto-\w+|\bwhen(ever)? (i|you|we|a|an|the|someone|somebody|new|my|your)\b|\bevery (time|day|week|month|new)\b|\beach time\b|\balways\b|\bby default\b|\b(send|e-?mail|notify|remind|alert|text|message) me\b|\bkeep me\b|\bdaily\b|\bweekly\b/i;
+      const OUT = 'form, [role=form], [role=menu], [role=menuitemcheckbox], [role=dialog], dialog, li, tr, [role=row], [role=listitem], [role=option], nav, footer, [class*=cookie i], [class*=consent i]';
+      const PANEL = /settings?|preferences|options/i;
+      const switches = [];
+      for (const el of document.querySelectorAll('[role=switch], input[type=checkbox]')) {
+        const lab = (el.labels && el.labels[0]) || el.closest('label');
+        if (!(shown(el) || (lab && shown(lab))) || el.disabled || !inScope(el) || el.closest(OUT)) continue;
+        const name = (el.getAttribute('aria-label') || (lab && text(lab)) || text(el) || (el.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => text(document.getElementById(id) || { innerText: '' })).join(' ') || text(el.parentElement || el)).replace(/\s+/g, ' ').trim().slice(0, 60);
+        if (!name || !ONGOING.test(name)) continue;
+        // Inside a panel that says it holds settings, the switch is where it belongs.
+        let panel = false;
+        for (let x = el.parentElement; x && x !== document.body && !panel; x = x.parentElement) {
+          const head = x.matches('section, aside, fieldset, details, [class*=panel i], [class*=drawer i], [class*=settings i], [class*=preferences i]') && [...x.querySelectorAll('h1, h2, h3, h4, legend, summary')].find(h => shown(h));
+          panel = PANEL.test(x.getAttribute('aria-label') || '') || (!!head && PANEL.test(text(head).slice(0, 40)) && text(head).split(' ').length <= 4);
+        }
+        if (panel) continue;
+        // One of several like rows, each with its own switch, is a list of items, not a page setting.
+        const row = el.closest('div, section, article');
+        if (row && row.parentElement && [...row.parentElement.children].filter(k => k !== row && sig(k) === sig(row) && k.querySelector('[role=switch], input[type=checkbox]')).length >= 2) continue;
+        switches.push({ el: lab || el, name });
+      }
+      if (switches.length) {
+        const s = switches[0];
+        add({ kind: 'setting-on-work-screen', group: 'setting-on-work-screen|switch', what: `${switches.length === 1 ? `A switch for an ongoing behavior sits on a work screen: "${s.name}"` : `${switches.length} switches for ongoing behaviors sit on a work screen: ${switches.slice(0, 4).map(x => `"${x.name}"`).join(', ')}`}. Set once? Consider Settings, or a slim banner when it's on. (Lens: IA3)`,
+          detail: { how: 'switch', lens: 'IA3', count: switches.length, switches: switches.slice(0, 8).map(x => x.name) }, crop: pageBox([(s.el.closest('div, section, p') || s.el).getBoundingClientRect()], 12) }, s.el);
+      }
+      // A card of connection or account facts.
+      const HEAD = /^(the |your |my )?((\w+ )?connections?|connected accounts?|(\w+ )?account( details| info(rmation)?)?|integrations?|api (key|access|token)s?|linked accounts?)$/i;
+      const FACT = [/\bconnected (on|since|as|to|at)\b|\blinked (on|since|as)\b/i, /\b(account|page|user|profile|workspace|client|app) ?id\b/i, /\b(access |api )?token\b/i, /\b(account |connection )?type\b/i, /\bexpire[sd]?\b/i, /\blast sync(ed)?\b/i, /\bpermissions?\b|\bscopes?\b/i];
+      const cards = [];
+      for (const head of document.querySelectorAll('h1, h2, h3, h4, h5, legend, [class*=title i], [class*=heading i]')) {
+        const ht = text(head);
+        if (!ht || ht.length > 40 || !HEAD.test(ht) || !shown(head) || !inScope(head) || head.closest('nav, header, footer, [role=dialog], dialog, [role=menu], form')) continue;
+        // The card: the nearest boxed ancestor of a card-like size.
+        let card = null;
+        for (let x = head.parentElement; x && x !== document.body; x = x.parentElement) {
+          const r = x.getBoundingClientRect();
+          if (r.width < 160 || r.height < 60) continue;
+          if (r.width * r.height > innerWidth * innerHeight * 0.5) break;
+          const cs = getComputedStyle(x);
+          const sides = ['Top', 'Right', 'Bottom', 'Left'].filter(sd => parseFloat(cs[`border${sd}Width`]) > 0 && cs[`border${sd}Style`] !== 'none' && ((rgba(cs[`border${sd}Color`]) || { a: 0 }).a > 0.05)).length;
+          const own = rgba(cs.backgroundColor), behind = backdrop(x);
+          let filled = false;
+          if (own && own.a >= 0.05 && behind) { const seen = over(own, behind); filled = Math.abs(seen.r - behind.r) + Math.abs(seen.g - behind.g) + Math.abs(seen.b - behind.b) > 12; }
+          if (sides >= 3 || (cs.boxShadow && cs.boxShadow !== 'none') || filled) { card = x; break; }
+        }
+        if (!card || cards.some(c => c.el === card)) continue;
+        if (card.querySelector('input:not([type=hidden]), textarea, select, [contenteditable="true"], table, ul li + li + li + li')) continue; // a place to work, not a card of facts
+        const body = text(card);
+        const facts = FACT.filter(f => f.test(body)).length;
+        const actions = [...card.querySelectorAll('button, [role=button], a[href]')].filter(vis).map(b => text(b) || b.getAttribute('aria-label') || '');
+        if (facts < 2 || body.length > 400 || actions.length > 2 || actions.some(a => !/^(dis|re)?connect\b|^manage\b|^edit\b|^change\b|^switch\b|^refresh\b|^view\b|^details\b|^settings\b|^copy\b|^$/i.test(a.trim()))) continue;
+        cards.push({ el: card, name: ht, facts });
+      }
+      if (cards.length) {
+        const c = cards[0];
+        add({ kind: 'setting-on-work-screen', group: 'setting-on-work-screen|card', what: `${cards.length === 1 ? `A card on a work screen only shows connection or account facts: "${c.name}"` : `${cards.length} cards on a work screen only show connection or account facts: ${cards.slice(0, 4).map(x => `"${x.name}"`).join(', ')}`}. Set once? Consider Settings, or a slim banner when it's on. (Lens: IA3)`,
+          detail: { how: 'card', lens: 'IA3', count: cards.length, cards: cards.slice(0, 8).map(x => x.name) } }, c.el);
+      }
+    }
+  }
+
+  // ---- Label placement (new in 0.10, V19) ------------------------------------------------------------
+  // Inside repeated form sections or cards: a step number, section title or badge whose box sits
+  // vertically centered in a section much taller than itself (over 3 times its height, its top more
+  // than 24px below the section's top), while the section's content starts at the top. The label
+  // floats in the middle, away from the first line it belongs to.
+  if (!opts.within) {
+    const LABEL = 'h2, h3, h4, h5, h6, legend, [class*=step i], [class*=number i], [class*=badge i], [class*=index i], [class*=title i], [class*=label i]';
+    const STEP = /^(step\s*)?\d{1,2}[.):]?$/i;
+    const sets = [];
+    for (const parent of document.querySelectorAll('body *')) {
+      if (parent.closest('nav, header, footer, table, [role=menu], [role=tablist]')) continue;
+      const bySig = {};
+      for (const k of parent.children) { if (!vis(k)) continue; const r = k.getBoundingClientRect(); if (r.width >= 200 && r.height >= 72) (bySig[sig(k)] ??= []).push(k); }
+      for (const list of Object.values(bySig)) if (list.length >= 2) sets.push(list);
+    }
+    const floating = [];
+    for (const set of sets) {
+      const hits = [];
+      for (const sec of set) {
+        if (!inScope(sec) || !shown(sec)) continue;
+        const S = sec.getBoundingClientRect();
+        const cands = [...sec.querySelectorAll('*')].filter(el => {
+          if (!vis(el) || el.closest('button, [role=button], a, input, select, textarea') || el.querySelector('input, select, textarea, button')) return false;
+          const t = text(el);
+          if (!t || t.length > 40 || [...el.children].some(c => text(c) === t)) return false;
+          return STEP.test(t) || isPill(el) || el.matches(LABEL);
+        });
+        for (const lab of cands) {
+          const L = lab.getBoundingClientRect();
+          if (L.height < 8 || S.height <= L.height * 3 || L.top - S.top <= 24) continue;
+          if (Math.abs((L.top + L.bottom) / 2 - (S.top + S.bottom) / 2) > Math.max(8, S.height * 0.12)) continue;
+          // The rest of the section: where its first piece of content starts, and how tall it runs.
+          let top = Infinity, bottom = -Infinity, left = Infinity, right = -Infinity;
+          for (const el of sec.querySelectorAll('*')) {
+            if (el === lab || lab.contains(el) || el.contains(lab) || !vis(el)) continue;
+            if (!(ownText(el).length > 1 || el.matches('input:not([type=hidden]), select, textarea, button, img, video'))) continue;
+            const r = el.getBoundingClientRect();
+            top = Math.min(top, r.top); bottom = Math.max(bottom, r.bottom); left = Math.min(left, r.left); right = Math.max(right, r.right);
+          }
+          if (top === Infinity) continue;
+          const beside = L.right <= left + 4 || L.left >= right - 4;
+          if (!beside || top - S.top > 40 || (L.top - S.top) - (top - S.top) < 16 || bottom - top < L.height * 2) continue;
+          hits.push({ lab, sec, name: text(lab), off: Math.round(L.top - top), sectionHeight: Math.round(S.height), step: STEP.test(text(lab)) });
+          break;
+        }
+      }
+      if (hits.length >= 2) floating.push(...hits);
+    }
+    if (floating.length) {
+      const f = floating[0];
+      const word = floating.every(x => x.step) ? 'step number' : 'label';
+      add({ kind: 'label-placement', group: 'label-placement', what: `${floating.length} ${word}s float in the middle of their boxes (${floating.slice(0, 5).map(x => `"${x.name}"`).join(', ')}): each sits centered in a section about ${f.sectionHeight}px tall, ${f.off}px below where the content starts. Line each one up with the first line of its section`,
+        detail: { count: floating.length, labels: floating.slice(0, 8).map(x => ({ label: x.name, below_content_start_px: x.off, section_height: x.sectionHeight })) }, crop: pageBox([f.sec.getBoundingClientRect()], 8) }, f.sec);
+    }
+  }
+
+  // ---- Risky checkboxes: a safe default and a clear result (new in 0.10, V20) ------------------------
+  // A checkbox or switch on a create or edit form whose label has go-live words ("right away",
+  // "publish", "go live", "send", "turn on", "activate") and that is ticked by default: saving the
+  // form makes the thing live, and the user may not have meant to. Not reported when the form also
+  // shows a preview of what will go live, or for a standing preference ("Send reminder emails 24 hours
+  // before a shift"): that one sends nothing when the form is saved.
+  if (!opts.within) {
+    const LIVE = /\bright away\b|\bimmediately\b|\bpublish\b|\bgo(es)? live\b|\bsend\b(?! me\b| us\b| (a |an |the )?(copy|receipts?|confirmations?|reminders?|emails?|notifications?|alerts?|digests?|summar(y|ies)|updates?|weekly|daily)\b| my\b)|\bturn (it |this )?on\b|\bactivate\b|\bstart (it |this )?now\b/i;
+    const NOT = /newsletter|product updates|marketing|tips|offers|remember|remind|digest|terms|privacy|notif/i;
+    const SUBMIT = /^(save|create|add|update|submit|done|finish|next|continue|publish|schedule|confirm|apply)\b/i;
+    const risky = [];
+    for (const el of document.querySelectorAll('input[type=checkbox], [role=switch], [role=checkbox]')) {
+      const on = el.matches('input') ? el.checked : el.getAttribute('aria-checked') === 'true';
+      const lab = (el.labels && el.labels[0]) || el.closest('label');
+      if (!on || el.disabled || el.getAttribute('aria-disabled') === 'true' || !(shown(el) || (lab && shown(lab))) || !inScope(el)) continue;
+      const name = (el.getAttribute('aria-label') || (lab && text(lab)) || text(el) || (el.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => text(document.getElementById(id) || { innerText: '' })).join(' ')).replace(/\s+/g, ' ').trim().slice(0, 70);
+      if (!name || !LIVE.test(name) || NOT.test(name)) continue;
+      // The form: a form element, or the nearest box that holds a field and a button that saves.
+      let form = el.closest('form, [role=form]'), button = null;
+      const saver = box => [...box.querySelectorAll('button, [role=button], input[type=submit]')].find(b => vis(b) && SUBMIT.test((text(b) || b.value || b.getAttribute('aria-label') || '').trim()));
+      if (form) button = saver(form);
+      else for (let x = el.parentElement; x && x !== document.body && !form; x = x.parentElement) { const b = saver(x); if (b && x.querySelector('input:not([type=checkbox]):not([type=hidden]), textarea, select')) { form = x; button = b; } }
+      if (!form) continue;
+      if (!form.querySelector('input:not([type=checkbox]):not([type=radio]):not([type=hidden]), textarea, select, [contenteditable="true"]')) continue; // a lone switch is not a create or edit form
+      // A preview of what will go live, in the form or beside it.
+      const scope = form.closest('[role=dialog], dialog, main, section, article') || form.parentElement || form;
+      const preview = [...scope.querySelectorAll('[class*=preview i], [id*=preview i], [aria-label*=preview i], h1, h2, h3, h4, h5, legend')].some(p => { if (!vis(p) || p.matches('button, [role=button], a') || p.closest('button, a')) return false; return /^H\d$|LEGEND/.test(p.tagName) ? /\bpreview\b/i.test(text(p)) : p.getBoundingClientRect().height >= 40; });
+      if (preview) continue;
+      risky.push({ el: lab || el, name, button: button ? (text(button) || button.value || 'Save').trim().slice(0, 30) : 'Save', word: el.matches('[role=switch]') ? 'switch' : 'checkbox' });
+    }
+    if (risky.length) {
+      const r = risky[0];
+      add({ kind: 'risky-default', group: 'risky-default', what: `The ${r.word} "${r.name}" is ticked by default: this makes it live on "${r.button}". Consider off by default, or two clear buttons: "Save and turn on" and "Save as paused"${risky.length > 1 ? ` (and ${risky.length - 1} more like it)` : ''}`,
+        detail: { count: risky.length, items: risky.slice(0, 5).map(x => ({ label: x.name, kind: x.word, saved_by: x.button })) }, crop: pageBox([(r.el.closest('div, p, fieldset') || r.el).getBoundingClientRect()], 12) }, r.el);
     }
   }
 

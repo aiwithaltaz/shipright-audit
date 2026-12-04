@@ -1,9 +1,9 @@
 # Visual craft lens
 
-Use in Step 5 (Pass 3). Look at each main screen at full desktop width, then at 390. Name the item (V1 to V16) a pain breaks.
-These are the problems a design lead spots in a second and usability checklists miss. `visual.mjs` measures V1, V2, V5, V6, V7, V8 and V9 to V16, and flags the clearest cases of V3 (too many labels on a card) and V4 (the only action buried at the bottom of a tall card). Density and placement still need your eyes on every main screen.
+Use in Step 5 (Pass 3). Look at each main screen at full desktop width, then at 390. Name the item (V1 to V20) a pain breaks.
+These are the problems a design lead spots in a second and usability checklists miss. `visual.mjs` measures V1, V2, V5, V6, V7, V8 and V9 to V20, and flags the clearest cases of V3 (too many labels on a card) and V4 (the only action buried at the bottom of a tall card). Density and placement still need your eyes on every main screen.
 
-Contents: V1 Pills · V2 Counts · V3 Density · V4 Where the main action sits · V5 Alignment · V6 Spacing · V7 Shape and elevation · V8 Layering · V9 Template text · V10 Faint icons · V11 Overflowing its box · V12 Duplicates on one screen · V13 Stacked control rows · V14 Component borders · V15 Padding that matches · V16 Solid sticky and fixed layers
+Contents: V1 Pills · V2 Counts · V3 Density · V4 Where the main action sits · V5 Alignment · V6 Spacing · V7 Shape and elevation · V8 Layering · V9 Template text · V10 Faint icons · V11 Overflowing its box · V12 Duplicates on one screen · V13 Stacked control rows · V14 Component borders · V15 Padding that matches · V16 Solid sticky and fixed layers · V17 Lists with statuses · V18 Set-once settings on work screens · V19 Label placement · V20 Risky checkboxes
 
 ## V1. Pills and badges are labels, not sentences
 
@@ -130,11 +130,47 @@ A top bar, a row of chips, a message box or a bottom bar that stays put while th
 - Pain example: "Messages scroll under the message box and print over the placeholder and the footnote: the box has no background."
 - Cause: layout. Severity: 2, or 3 when it covers the place where the user types.
 
+## V17. Lists with statuses put work first, and can be filtered
+
+A list whose items carry a status (Active, Paused, Draft, Failed, Needs attention) is a to-do list. People come for the items that need them.
+- Order: items that need action first, then active ones, then paused, archived or draft ones. A list that opens on 3 paused items hides the live ones.
+- Filter: when a list holds 6 or more items in 2 or more statuses, it needs a status filter or tabs (All, Active, Paused).
+- The script reports `status-order` (a paused, archived or draft item sits above one that needs action or is active) and `no-status-filter` (no tab, chip, dropdown or sort option on the screen uses the status words). It skips a list with a visible sort control (Sort by, Newest, Name, a sortable column): there the user chose the order.
+- Reject it when the order is by date on purpose and the screen says so.
+- Pain example: "The rules list opens on 3 paused rules, with the 3 active ones below, and has no way to show only active rules."
+- Cause: layout or missing feature. Severity: 2, or 3 on the app's main list.
+
+## V18. Set-once settings do not live on work screens
+
+A work screen (a dashboard, a list, an inbox) is for today's work. A control you set once and forget takes room there every day (IA3 in `references/conventions.md`).
+- A switch for an ongoing behavior ("Auto-draft new posts", "Email me a weekly summary") belongs in Settings. If people must know it is on, show a slim banner while it is on.
+- A card of facts that never change (a connected account, a page ID, when a token expires) belongs in Settings too. Show a notice on the work screen only when it needs attention.
+- The script reports `setting-on-work-screen` with the note "Set once? Consider Settings, or a slim banner when it's on." It looks at screens that are not Settings, Account, Profile, Integrations or onboarding, and skips a switch inside a form, a menu, a dialog or a row of like switches.
+- Reject it when the switch changes what the screen shows right now (a view toggle, "Show archived").
+- Pain example: "The dashboard gives its top card to connection facts (account ID, token type, connected on) that never change. Lens: IA: IA3."
+- Cause: layout. Severity: 2.
+
+## V19. A label sits at the top of its box
+
+- A step number, a status or a label that belongs to a box starts where the content starts: top-left, on the first line. When the box is tall and the label is centered in its height, the label floats away from the heading it names.
+- The script (`label-placement`) looks at repeated sections where the content starts at the top and is at least twice as tall as the label. It reports one grouped lead when 2 or more labels sit centered in their box: "3 step numbers float in the middle of their boxes".
+- Fine: a label centered in a row about as tall as itself, and an icon centered in a short list row.
+- Pain example: "The step numbers 1, 2 and 3 sit halfway down their 260px boxes, far from the step titles at the top."
+- Cause: layout. Severity: 1 or 2.
+
+## V20. A risky checkbox starts unticked, or the buttons say what happens
+
+- A checkbox or switch on a create or edit form that makes the thing live ("Turn on right away", "Publish now", "Send immediately") must not be ticked by default: pressing Save then does more than the user read.
+- 2 good fixes: off by default, or 2 clear buttons ("Save and turn on", "Save as paused").
+- The script (`risky-default`) reports such a checkbox when it is ticked on load. It does not report one on a form that shows a preview of what will go live, and it skips standing preferences ("Send reminder emails 24 hours before a shift").
+- Pain example: "The new rule form ticks 'Turn on right away' by default, so Create rule starts the rule at once."
+- Cause: rules or prerequisites, or flow. Severity: 2, or 3 when going live sends something to other people.
+
 ## Judging visual leads from visual.mjs
 
 - **Decide every lead.** Each one gets a row in Script leads: the pain it became, or "Rejected:" and what you saw. A lead dropped silently is how an audit misses what the owner spots in a second.
 - **Confirm on the crop.** Reject a lead when the difference is intended (a featured card) or invisible at normal size, and say which.
 - **Several leads, one pain.** Misaligned dates and a big gap in the same cards can be one pain ("Card footers float"), but each lead still gets its row pointing to it.
 - **Cite the crop** as the evidence for the pain.
-- **Cause:** usually layout (V3 to V8, V10 to V16) or copy (V1, V2, V9).
+- **Cause:** usually layout (V3 to V8, V10 to V19) or copy (V1, V2, V9). V20 is usually rules or flow.
 - **Severity:** usually 1 or 2. Use 3 when it hides the main action, misleads (V2), or repeats on every screen.

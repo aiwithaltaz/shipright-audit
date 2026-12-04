@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Clip maker</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: Arial, sans-serif; margin: 0; color: #1c1c1c; background: #fff; }
+header { display: flex; justify-content: space-between; padding: 12px 24px; border-bottom: 1px solid #8a8a84; }
+main { max-width: 900px; margin: 0 auto; padding: 24px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.card { border: 1px solid #8a8a84; border-radius: 10px; padding: 16px; }
+.card h2 { margin: 0 0 8px; font-size: 18px; }
+.card p { margin: 0 0 12px; }
+button { padding: 8px 12px; border: 1px solid #1a56db; border-radius: 8px; background: #1a56db; color: #fff; font: inherit; }
+form { display: flex; gap: 8px; margin-top: 24px; }
+form input { flex: 1; padding: 8px 12px; border: 1px solid #55554f; border-radius: 8px; font: inherit; }
+#done { margin-top: 16px; }
+</style></head>
+<body>
+<header><strong>Clip maker</strong><span>You have 120 credits left</span></header>
+<main>
+<h1>Make a clip</h1>
+<div class="cards">
+  <div class="card"><h2>Preview</h2><p>A short, small preview. Costs 2 credits.</p><button data-do="preview">Generate preview</button></div>
+  <div class="card"><h2>Full quality</h2><p>The whole clip at full size.</p><button data-do="hd">Generate HD (30 credits)</button></div>
+  <div class="card"><h2>Final file</h2><p>Make the file you can download.</p><button data-do="render">Render</button></div>
+  <div class="card"><h2>Extra credits</h2><p>20 more credits for $0.60.</p><button data-do="pack">Buy pack</button></div>
+</div>
+<form id="note"><input aria-label="Note" placeholder="Add a note to this clip"><button type="submit">Send</button></form>
+<p id="done" role="status"></p>
+</main>
+<script>
+  const done = document.getElementById('done');
+  const run = what => { fetch('/api/' + what, { method: 'POST' }).catch(() => {}); done.textContent = 'Done: ' + what; };
+  for (const b of document.querySelectorAll('[data-do]')) b.onclick = () => run(b.dataset.do);
+  document.getElementById('note').onsubmit = e => { e.preventDefault(); run('note'); };
+</script>
+</body>
+</html>

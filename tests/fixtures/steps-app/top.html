@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New rule</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;color:#1c1f23;background:#f6f7f9;font-size:15px;line-height:1.45}
+main{max-width:920px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:24px;margin:0 0 16px}
+h2{font-size:17px;margin:0 0 8px}
+p{margin:0 0 8px}
+.card{background:#fff;border:1px solid #d9dde3;border-radius:10px;padding:16px}
+.btn{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid #1f5fd1;background:#1f5fd1;color:#fff;cursor:pointer}
+.btn.plain{background:#fff;color:#1c1f23;border-color:#8b929c}
+input[type=text],select,textarea{font:inherit;padding:8px 10px;border:1px solid #767c86;border-radius:8px;background:#fff;width:100%}
+label{display:block}
+.step{background:#fff;border:1px solid #d9dde3;border-radius:10px;padding:16px;display:flex;gap:16px;margin-bottom:12px;align-items:flex-start}
+.num{width:28px;height:28px;border-radius:14px;background:#1c1f23;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex:none}
+.body{flex:1}
+.body label{margin:8px 0 4px;font-weight:600}
+.body textarea{min-height:64px}
+</style>
+</head>
+<body>
+<main>
+<h1>New rule</h1>
+<div class="step"><span class="num">1</span><div class="body"><h2>Pick a post</h2><p>Choose which post this rule watches.</p><label for="a1">Post</label><input type="text" id="a1"><label for="b1">Caption starts with</label><textarea id="b1"></textarea></div></div>
+<div class="step"><span class="num">2</span><div class="body"><h2>Set the trigger</h2><p>Say which words in a comment start the rule.</p><label for="a2">Trigger words</label><input type="text" id="a2"><label for="b2">Ignore comments from</label><textarea id="b2"></textarea></div></div>
+<div class="step"><span class="num">3</span><div class="body"><h2>Write the reply</h2><p>This message is sent to the person who commented.</p><label for="a3">Message</label><input type="text" id="a3"><label for="b3">Link to add</label><textarea id="b3"></textarea></div></div>
+</main>
+
+</body>
+</html>

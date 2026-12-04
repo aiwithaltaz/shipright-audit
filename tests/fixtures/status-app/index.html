@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Automations</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;color:#1c1f23;background:#f6f7f9;font-size:15px;line-height:1.45}
+main{max-width:920px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:24px;margin:0 0 16px}
+h2{font-size:17px;margin:0 0 8px}
+p{margin:0 0 8px}
+.card{background:#fff;border:1px solid #d9dde3;border-radius:10px;padding:16px}
+.btn{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid #1f5fd1;background:#1f5fd1;color:#fff;cursor:pointer}
+.btn.plain{background:#fff;color:#1c1f23;border-color:#8b929c}
+input[type=text],select,textarea{font:inherit;padding:8px 10px;border:1px solid #767c86;border-radius:8px;background:#fff;width:100%}
+label{display:block}
+.rule{background:#fff;border:1px solid #d9dde3;border-radius:10px;padding:14px 16px;display:flex;align-items:center;gap:16px;margin-bottom:10px}
+.rule .name{flex:1;font-weight:600}
+.rule .meta{color:#4a5059;width:140px}
+.state{width:80px;font-size:13px;font-weight:600}
+.state.active{color:#0b6b3a}.state.paused{color:#6b5a0b}
+.tabs{display:flex;gap:8px;margin-bottom:14px}
+.tabs button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid #8b929c;background:#fff;cursor:pointer}
+.tabs button[aria-selected=true]{background:#1c1f23;color:#fff;border-color:#1c1f23}
+</style>
+</head>
+<body>
+<main>
+<h1>Automations</h1>
+<div class="list">
+<div class="rule"><span class="name">Reply to price questions</span><span class="meta">33 replies this week</span><span class="state paused">Paused</span></div>
+<div class="rule"><span class="name">Welcome new followers</span><span class="meta">24 replies this week</span><span class="state paused">Paused</span></div>
+<div class="rule"><span class="name">Send the size guide</span><span class="meta">18 replies this week</span><span class="state paused">Paused</span></div>
+<div class="rule"><span class="name">Share the booking link</span><span class="meta">27 replies this week</span><span class="state active">Active</span></div>
+<div class="rule"><span class="name">Thank reviewers</span><span class="meta">6 replies this week</span><span class="state active">Active</span></div>
+<div class="rule"><span class="name">Answer shipping questions</span><span class="meta">36 replies this week</span><span class="state active">Active</span></div>
+</div>
+</main>
+
+</body>
+</html>

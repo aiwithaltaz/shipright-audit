@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Settings</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: Arial, sans-serif; margin: 0; color: #1c1c1c; background: #fff; }
+header { padding: 12px 24px; border-bottom: 1px solid #8a8a84; }
+main { max-width: 640px; margin: 0 auto; padding: 24px; }
+h1 { margin: 0 0 16px; font-size: 26px; }
+h2 { margin: 28px 0 8px; font-size: 18px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #d8d8d2; }
+select, button { padding: 8px 12px; border: 1px solid #55554f; border-radius: 8px; background: #fff; color: #1c1c1c; font: inherit; }
+button[type=submit] { margin-top: 24px; background: #1a56db; border-color: #1a56db; color: #fff; }
+</style></head>
+<body>
+<header><strong>Reader</strong></header>
+<main>
+<h1>Settings</h1>
+<form id="form">
+  <h2>Preferences</h2>
+  <div class="row"><label for="lang">Language</label><select id="lang"><option>English</option><option>Deutsch</option><option>Español</option></select></div>
+  <div class="row"><label for="weekly">Weekly summary email</label><input type="checkbox" id="weekly"></div>
+  <div class="row"><label for="compact">Compact rows</label><input type="checkbox" id="compact"></div>
+  <div class="row"><label for="hd">HD previews (5 credits each)</label><input type="checkbox" id="hd"></div>
+  <div class="row"><label for="autoreply">Auto-reply to new comments</label><input type="checkbox" id="autoreply"></div>
+  <h2>Billing</h2>
+  <div class="row"><label for="plan">Plan</label><select id="plan"><option>Free</option><option>Pro</option></select></div>
+  <div class="row"><label for="renew">Renew automatically</label><input type="checkbox" id="renew" checked></div>
+  <h2>Team</h2>
+  <div class="row"><label for="role">Default role</label><select id="role"><option>Viewer</option><option>Editor</option></select></div>
+  <h2>Sharing</h2>
+  <div class="row"><label for="public">Public profile</label><input type="checkbox" id="public"></div>
+  <h2>Integrations</h2>
+  <div class="row"><label for="calendar">Calendar sync</label><input type="checkbox" id="calendar"></div>
+  <h2>Security</h2>
+  <div class="row"><label for="rotate">API token rotation</label><select id="rotate"><option>Every 90 days</option><option>Every 30 days</option></select></div>
+  <div class="row"><label for="showmail">Show my email address</label><input type="checkbox" id="showmail"></div>
+  <h2>Your data</h2>
+  <div class="row"><label for="wipe">Delete my data after 30 days</label><input type="checkbox" id="wipe"></div>
+  <button type="submit">Save changes</button>
+</form>
+</main>
+<script>
+  const tell = what => fetch('/api/' + what, { method: 'POST' }).catch(() => {});
+  const ids = ['lang', 'weekly', 'compact', 'hd', 'plan', 'renew', 'role', 'public', 'calendar', 'rotate', 'showmail', 'wipe', 'autoreply'];
+  const kept = ids.filter(id => id !== 'compact');
+  const el = id => document.getElementById(id);
+  const val = id => (el(id).type === 'checkbox' ? (el(id).checked ? 'on' : 'off') : el(id).value);
+  for (const id of kept) { const v = localStorage.getItem('acct-' + id); if (v === null) continue; if (el(id).type === 'checkbox') el(id).checked = v === 'on'; else el(id).value = v; }
+  for (const id of ids) el(id).onchange = () => tell((['lang', 'weekly', 'compact'].includes(id) ? 'change=' : 'never=') + id + ':' + val(id));
+  el('form').onsubmit = e => { e.preventDefault(); for (const id of kept) localStorage.setItem('acct-' + id, val(id)); tell('saved'); };
+  tell('load?' + ids.map(id => id + '=' + val(id)).join('&'));
+</script>
+</body>
+</html>

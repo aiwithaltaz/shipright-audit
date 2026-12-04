@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drafts</title>
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #1c1f23; background: #f6f7f9; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px; background: #fff; border-bottom: 1px solid #d5d9e0; }
+  h1 { margin: 0; font-size: 22px; }
+  nav a { margin-left: 16px; color: #1d4ed8; }
+  main { max-width: 720px; margin: 24px auto; padding: 0 16px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; justify-content: space-between; padding: 16px; margin-bottom: 12px; background: #fff; border: 1px solid #c3c8d1; border-radius: 8px; }
+  button { font: inherit; padding: 8px 16px; color: #fff; background: #1d4ed8; border: 0; border-radius: 6px; cursor: pointer; }
+  #said { min-height: 24px; color: #14532d; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Drafts</h1>
+  <nav><a href="/">Drafts</a><a href="/connect">Connect calendar</a></nav>
+</header>
+<main>
+  <ul>
+    <li><span>Spring newsletter</span><button type="button" data-id="1">Continue</button></li>
+    <li><span>Welcome email</span><button type="button" data-id="2">Continue</button></li>
+    <li><span>Price update</span><button type="button" data-id="3">Continue</button></li>
+  </ul>
+  <p id="said" role="status"></p>
+</main>
+<script>
+  document.querySelectorAll('button[data-id]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      fetch('/api/continue/' + b.dataset.id, { method: 'POST' }).then(function () {
+        document.getElementById('said').textContent = 'Draft ' + b.dataset.id + ' moved to step 2 of 3';
+      });
+    });
+  });
+</script>
+</body>
+</html>

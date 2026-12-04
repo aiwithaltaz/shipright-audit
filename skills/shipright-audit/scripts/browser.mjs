@@ -9,7 +9,7 @@
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
-import { join, dirname, resolve, extname, sep } from 'node:path';
+import { join, dirname, resolve, extname, sep, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 
@@ -154,16 +154,134 @@ export function normUrl(u) {
 // Also words that change data with one click: likes, pins, stars, feedback, regenerate, share.
 export const DANGER = /delete|remove|publish|\bpost\b|post now|send|\bpay|sign ?out|log ?out|archive|connect|generate|schedule|invite|save|submit|approve|purchase|\bbuy\b|upgrade|cancel (plan|subscription)|regenerate|retry|resend|\blike\b|dislike|thumb|feedback|\bvote|\bpin\b|unpin|\bstar\b|favou?rite|follow|subscribe|\bshare\b|duplicate|rename|\bfork\b|branch|record|dismiss|accept|decline/i;
 
+// Buttons that carry work forward (new in 0.10). On a live app a read-only walk clicks links, tabs and
+// openers. A button with one of these names may post to the server, so it is held with the reason
+// "could change data" and runs only in a step the owner said yes to.
+export const CHANGES = /^(continue|next|proceed|submit|save|confirm|create|generate|apply)\b/i;
+// What a click target is, read in the page: a real link, an opener (a menu, a tab, a disclosure), or a
+// button, and whether it submits a form that posts.
+export const CLICK_KIND = el => {
+  const c = el.closest('a[href], button, [role=button], [role=link], [role=tab], [role=menuitem], input[type=submit], input[type=button], summary') || el;
+  const href = c.matches('a[href]') ? (c.getAttribute('href') || '').trim() : null;
+  const link = c.getAttribute('role') !== 'button' && ((href !== null && !/^(#|javascript:|)$/i.test(href)) || c.matches('[role=link]'));
+  const opener = c.matches('summary, [role=tab], [aria-haspopup]:not([aria-haspopup=false]), [aria-expanded]');
+  const button = c.matches('button, [role=button], input[type=submit], input[type=button]') || (href !== null && !link);
+  const form = c.closest('form');
+  const posts = !!form && (c.type === 'submit' || (c.tagName === 'BUTTON' && !c.getAttribute('type'))) && (form.getAttribute('method') || 'get').toLowerCase() === 'post';
+  return { name: (c.innerText || c.value || c.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 60), link, opener, button, posts };
+};
+
+// ---- What no audit touches, with or without the owner's yes (new in 0.10) ------------------------
+// A yes to "use the app like a real user" covers flipping switches and changing settings, then putting
+// each one back. It never covers these. A setting is left alone when its own name, one of its options,
+// the heading it sits under, or the page it is on matches one of them.
+export const NEVER_TOUCH = [
+  [/\b(delete|close|deactivate|remove|terminate|cancel)\b.{0,20}\b(account|profile|workspace|organi[sz]ation)\b|\bdanger zone\b/i, 'deleting or closing the account'],
+  [/\b(payments?|billing|invoices?|plans?|subscriptions?|upgrade|downgrade|checkout|credit card|card number|pricing|purchase|top[ -]?up|refunds?|payouts?)\b/i, 'payment, billing or plan'],
+  [/\b(api[ -]?keys?|access keys?|tokens?|secrets?|credentials?|passwords?|passcode|passphrase|2fa|two[- ]factor|mfa|recovery codes?|ssh keys?)\b/i, 'API keys, tokens, secrets or passwords'],
+  [/\be-?mail address\b|^(primary |login |account |contact |your |my |new )?e-?mail$|\b(change|update|primary|login|account) e-?mail\b/i, 'the email address'],
+  [/\b(connect|disconnect|reconnect|authori[sz]e|revoke|integrations?|webhooks?|connected (apps?|accounts?)|oauth)\b|\b(un)?link (an? |your |my |the )?(account|app|calendar|profile)\b/i, 'connecting or disconnecting an integration'],
+  [/\b(shar(e|ed|ing)|public link|anyone with the link|public(ly)?|visibility)\b/i, 'sharing'],
+  [/\b(roles?|permissions?|access level|admins?|owners?|members?|collaborators?|invit(e|es|ations?))\b/i, 'roles or permissions'],
+  [/\b(export|download|delete|erase|wipe|purge|clear|reset)\b.{0,24}\b(data|history|everything|all|account|content|conversations?|chats?|files?|records?)\b|\bdata (export|deletion|retention)\b/i, 'exporting or deleting data'],
+];
+// What a name touches that no audit may ("payment, billing or plan"), or null.
+export const neverTouch = text => { const hit = NEVER_TOUCH.find(([re]) => re.test(String(text || ''))); return hit ? hit[1] : null; };
+
+// ---- What an action costs (new in 0.10) ---------------------------------------------------------
+// Before any action that spends, the audit reads the cost the app shows, in credits or in money, and
+// checks it against the owner's limit. Over the limit, or unclear (no cost shown, more than one cost,
+// or a cost in a unit the owner gave no limit for): the action is held and the owner is asked.
+// The limit is "spend" in use-limits.json ({ "usd": 1, "credits": 20 }). With none it is under $1 or
+// 10 credits, as the first question to the owner says. A unit the owner did not name keeps that
+// default: to forbid spending in it, write 0.
+export const DEFAULT_SPEND = { usd: 1, credits: 10 };
+export const spendLimit = limits => ({ ...DEFAULT_SPEND, ...((limits && limits.spend) || {}) });
+// A held cost is a question for the owner, asked in the chat before the action is skipped. These are
+// the words to ask with.
+export const askCost = (target, why) => `Before I skip it: "${target}" spends, and ${String(why).replace("the owner's limit", 'your limit').replace('the owner gave no limit', 'you gave no limit')}. May I run it once? Reply yes or no.`;
+// A setting or switch whose cost the owner already said yes to ("cost_ok" in use-limits.json).
+export const costOk = (limits, name) => !!limits && (limits.cost_ok || []).some(n => String(name || '').toLowerCase().includes(n));
+// Words on a button that spend money or credits, whether or not a cost is shown next to them.
+export const SPENDS = /\b(generate|regenerate|render|upscale|buy|purchase|pay|checkout|place order|order now|subscribe|upgrade|top[ -]?up|donate|boost|promote|unlock|redeem)\b/i;
+// Every cost in a text: [{ amount, unit, text }]. A balance ("120 credits left") is not a cost.
+export function costsIn(text) {
+  const t = String(text || '').replace(/\s+/g, ' ');
+  const out = [];
+  const num = x => Number(String(x).replace(/,/g, ''));
+  const add = (m, amount, unit) => {
+    const before = t.slice(Math.max(0, m.index - 28), m.index), after = t.slice(m.index + m[0].length, m.index + m[0].length + 16);
+    if (/\b(balance|remaining|available|you have|left|of)\W*$/i.test(before) || /^\W*(left|remaining|available|in your)\b/i.test(after)) return;
+    if (Number.isFinite(amount)) out.push({ amount, unit, text: m[0].trim() });
+  };
+  for (const m of t.matchAll(/(?:US)?\$\s?(\d[\d,]*(?:\.\d+)?)/g)) add(m, num(m[1]), 'usd');
+  for (const m of t.matchAll(/(\d[\d,]*(?:\.\d+)?)\s?(?:usd|dollars?)\b/gi)) add(m, num(m[1]), 'usd');
+  for (const m of t.matchAll(/(\d[\d,]*(?:\.\d+)?)\s?(?:¢|cents?\b)/gi)) add(m, num(m[1]) / 100, 'usd');
+  for (const m of t.matchAll(/€\s?(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s?(?:€|eur\b|euros?\b)/gi)) add(m, num(m[1] ?? m[2]), 'eur');
+  for (const m of t.matchAll(/£\s?(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s?(?:gbp\b|pounds?\b)/gi)) add(m, num(m[1] ?? m[2]), 'gbp');
+  for (const m of t.matchAll(/(\d[\d,]*(?:\.\d+)?)\s?(credits?|tokens?|coins?|points?)\b/gi)) add(m, num(m[1]), m[2].toLowerCase().replace(/s$/, '') + 's');
+  return out;
+}
+// Read in the page: the words on a control, and the words of the boxes around it from the smallest up
+// (a card, a form, a dialog), where apps print what the action costs. The smallest box that names a
+// cost is the one that counts, and the climb stops at a box that holds another spending button, so the
+// price on the next card is not read as this button's. spends: the source of SPENDS.
+export const COST_TEXT = (el, spends) => {
+  const t = x => (x.innerText || x.value || x.textContent || '').replace(/\s+/g, ' ').trim();
+  const c = el.closest('button, a, [role=button], input[type=submit], input[type=button]') || el;
+  const own = [t(c), c.getAttribute('aria-label') || '', c.getAttribute('title') || ''].filter(Boolean).join(' · ').slice(0, 200);
+  const boxes = [];
+  const re = spends ? new RegExp(spends, 'i') : null;
+  const others = box => [...box.querySelectorAll('button, [role=button], input[type=submit], input[type=button]')].filter(b => b !== c && !c.contains(b) && (!re || re.test(t(b)) || /\d/.test(t(b))));
+  for (let box = c.parentElement, d = 0; box && box !== document.body && d < 5; box = box.parentElement, d++) { const s = t(box); if (s.length > 500 || others(box).length) break; boxes.push(s); }
+  return { own, boxes };
+};
+// The same for a key press that sends (Enter): the buttons of the form the cursor is in, and its words.
+export const COST_TEXT_AT_CURSOR = () => {
+  const el = document.activeElement;
+  if (!el || el === document.body) return { own: '', boxes: [] };
+  const box = el.closest('form') || (el.parentElement && el.parentElement.parentElement) || el.parentElement;
+  const own = box ? [...box.querySelectorAll('button, [role=button], input[type=submit]')].map(b => (b.innerText || b.value || b.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' · ').slice(0, 300) : '';
+  const around = box ? (box.innerText || '').replace(/\s+/g, ' ').trim() : '';
+  return { own, boxes: around && around.length <= 500 ? [around] : [] };
+};
+const money = n => (Number.isInteger(n) ? String(n) : n.toFixed(2));
+const unitWord = (n, unit) => (unit === 'usd' ? `$${money(n)}` : unit === 'eur' ? `€${money(n)}` : unit === 'gbp' ? `£${money(n)}` : `${n} ${n === 1 ? unit.replace(/s$/, '') : unit}`);
+// Decide one action. seen: { own, boxes } from COST_TEXT. name: the words the step uses for it.
+// limit: { usd: 1, credits: 20 }. spent: what this audit has spent so far, by unit.
+// Returns { spends: false } for an action that does not spend. Otherwise { spends: true, ok, shown,
+// amount, unit, why }: ok false means hold it and ask the owner, and why says what to ask.
+export function costCheck(seen, name, limit = DEFAULT_SPEND, spent = {}) {
+  const mine = costsIn(seen.own), around = mine.length ? mine : ((seen.boxes || []).map(costsIn).find(c => c.length) || []);
+  if (!SPENDS.test(name || '') && !SPENDS.test(seen.own || '') && !around.length) return { spends: false, ok: true };
+  const costs = [...new Map(around.map(c => [`${c.amount} ${c.unit}`, c])).values()];
+  if (!costs.length) return { spends: true, ok: false, shown: null, why: 'the app shows no cost for it' };
+  const shown = costs.map(c => c.text).join(', ');
+  if (costs.length > 1) return { spends: true, ok: false, shown, why: `the app shows more than one cost (${shown})` };
+  const { amount, unit } = costs[0];
+  const cap = (limit || DEFAULT_SPEND)[unit];
+  if (typeof cap !== 'number') return { spends: true, ok: false, shown, amount, unit, why: `it costs ${unitWord(amount, unit)} and the owner gave no limit in ${unit === 'usd' ? 'dollars' : unit}` };
+  const total = Math.round(((spent[unit] || 0) + amount) * 100) / 100;
+  if (total > cap) return { spends: true, ok: false, over: true, shown, amount, unit, why: `it costs ${unitWord(amount, unit)}${spent[unit] ? ` (${unitWord(total, unit)} with what this audit already spent)` : ''}, over the owner's limit of ${unitWord(cap, unit)}` };
+  return { spends: true, ok: true, shown, amount, unit };
+}
+
 // ---- The owner's limits on "use it like a real user" --------------------------------------------
 // When the owner answers "yes, but ..." the audit writes <audit>/use-limits.json, in the owner's words:
 //   { "answer": "yes with limits", "owner_words": "yes, but don't generate a video",
 //     "allowed": ["flip switches and turn them back", "send up to 3 short test messages"],
 //     "held": [{ "action": "generate a video", "match": ["generate", "render"] }],
-//     "allow_controls": ["New project"] }
+//     "allow_controls": ["New project"],
+//     "spend": { "usd": 1, "credits": 20 } }
 // held: what the owner ruled out. A switch or an owner-approved step is held when its name matches one:
 //   with "match", when the name holds any of those words; without it, when the name holds every
 //   meaningful word of the action ("generate a video" holds "Generate video", not "Video settings").
 // allow_controls: buttons named create, add or new that the owner said may be clicked on a live app.
+// spend: the most this audit may spend, by unit (usd, eur, gbp, credits, tokens, coins, points). Without
+//   it the limit is under $1 or 10 credits. A cost in a unit with no limit is unclear. An action that is
+//   over the limit or unclear is held, and the owner is asked in the chat before it is skipped.
+// cost_ok: settings or switches that show a cost and that the owner said may be changed
+//   (["HD previews"], or [{ "name": "HD previews", "owner_words": "yes, try it once" }]).
 // The file is found from --limits <file>, then --audit <audit>, then the nearest one above --out.
 const LIMIT_STOP = new Set('a an the any all to do dont don not no never but and or of in on for with my your our it its this that these those please anything nothing yes ok okay use using used touch make making create just only can may you i me we them at as be is are app test tests real user like up more than'.split(' '));
 // A light stem, so "generating", "generated" and "generate" match, and "images" matches "image".
@@ -188,7 +306,9 @@ export function useLimits(args, outDir = null, name = 'audit') {
   const held = (Array.isArray(raw.held) ? raw.held : []).map(h => typeof h === 'string' ? { action: h } : h).filter(h => h && h.action)
     .map(h => ({ action: String(h.action), any: Array.isArray(h.match) && h.match.length > 0, words: (Array.isArray(h.match) && h.match.length ? h.match.flatMap(tokens) : tokens(h.action).filter(w => !LIMIT_STOP.has(w))).map(stem) }))
     .filter(h => h.words.length);
-  return { file, answer: String(raw.answer || ''), owner_words: String(raw.owner_words || ''), allowed: (raw.allowed || []).map(String), held, allow_controls: (raw.allow_controls || []).map(s => String(s).trim().toLowerCase()).filter(Boolean) };
+  return { file, answer: String(raw.answer || ''), owner_words: String(raw.owner_words || ''), allowed: (raw.allowed || []).map(String), held, allow_controls: (raw.allow_controls || []).map(s => String(s).trim().toLowerCase()).filter(Boolean),
+    spend: raw.spend && typeof raw.spend === 'object' ? Object.fromEntries(Object.entries(raw.spend).filter(([, v]) => typeof v === 'number' && v >= 0).map(([k, v]) => [k.toLowerCase().replace(/^\$$|^dollars?$/, 'usd').replace(/^credit$/, 'credits'), v])) : null,
+    cost_ok: (Array.isArray(raw.cost_ok) ? raw.cost_ok : []).map(x => (typeof x === 'string' ? x : x && x.name)).filter(Boolean).map(x => String(x).trim().toLowerCase()) };
 }
 // The held action a name matches, or null.
 export function heldBy(limits, name) {
@@ -228,7 +348,52 @@ export async function looksSignedIn(page) {
 // landed_url is where the app went after sign-in, when that is not the start URL: an app the landing
 // page never links into is still reached, and the sign-in check runs on a page that needs the sign-in.
 export const SIGNIN_NOTE = 'signin.json';
-export const auditFolder = args => { const i = args.indexOf('--audit'); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? resolve(args[i + 1]) : null; };
+export const auditFolder = args => { const i = args.indexOf('--audit'); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? outsideSource(args[i + 1]) : null; };
+
+// ---- An audit never lands in ShipRight's own source (new in 0.10) -----------------------------------
+// When the folder an audit would be written to sits inside ShipRight's own repo (or inside any folder
+// that holds skills/shipright-audit/), it goes to ~/shipright-audits/docs/shipright/audits/<name>/
+// (SHIPRIGHT_AUDITS_HOME overrides ~/shipright-audits). Said once, in one line.
+export const auditsHome = () => resolve(process.env.SHIPRIGHT_AUDITS_HOME || join(homedir(), 'shipright-audits'));
+// The folder that holds skills/shipright-audit/: dir itself or a folder above it. Null when there is none.
+export function shipRightSource(dir = process.cwd()) {
+  for (let d = resolve(dir); ; d = dirname(d)) {
+    if (existsSync(join(d, 'skills', 'shipright-audit', 'SKILL.md'))) return d;
+    if (dirname(d) === d) return null;
+  }
+}
+const movedSaid = new Set();
+export function outsideSource(path, name = 'audit') {
+  const p = resolve(path);
+  const src = shipRightSource(p);
+  if (!src || (p + sep).startsWith(auditsHome() + sep)) return p;
+  const rel = p.slice(src.length).split(sep).filter(Boolean);
+  const at = rel.join('/').indexOf('docs/shipright/audits/');
+  const to = join(auditsHome(), 'docs', 'shipright', 'audits', ...(at === 0 ? rel.slice(3) : [rel.length ? rel[rel.length - 1] : 'current']));
+  if (!movedSaid.has(to)) { movedSaid.add(to); console.error(`${name}: ${src} is ShipRight's own source, so this audit goes to ${to}`); }
+  return to;
+}
+// The site part of an audit folder's name: the host of a URL (app-example-com), or the folder of a local app.
+export function siteSlug(target) {
+  const clean = t => String(t).toLowerCase().replace(/^www\./, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'app';
+  if (/^https?:/.test(target)) { try { return clean(new URL(target).hostname); } catch { return 'app'; } }
+  let d = resolve(target);
+  if (extname(d)) d = dirname(d);
+  // "app", "dist" or "public" says nothing: use the folder above it.
+  if (/^(app|dist|build|public|src|www|out|site)$/i.test(basename(d)) && dirname(d) !== d) d = dirname(d);
+  return clean(basename(d));
+}
+// This audit's own folder: <where>/docs/shipright/audits/<YYYY-MM-DD>-<site>/, where <where> is the
+// current folder, or ~/shipright-audits when the current folder is ShipRight's own source. A folder of
+// that name that already holds a pain map is an earlier audit and is never reused: the new one gets -2, -3...
+export function newAuditFolder(target, { cwd = process.cwd(), date = null, name = 'audit' } = {}) {
+  const now = new Date();
+  const day = date || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const base = outsideSource(join(resolve(cwd), 'docs', 'shipright', 'audits', `${day}-${siteSlug(target)}`), name);
+  let folder = base;
+  for (let n = 2; existsSync(join(folder, 'pain-map.md')); n++) folder = `${base}-${n}`;
+  return { folder, moved: !!shipRightSource(cwd), site: siteSlug(target), date: day };
+}
 export function readSignIn(audit) { try { return JSON.parse(readFileSync(join(audit, SIGNIN_NOTE), 'utf8')); } catch { return null; } }
 export function writeSignIn(audit, info) { mkdirSync(audit, { recursive: true }); writeFileSync(join(audit, SIGNIN_NOTE), JSON.stringify(info, null, 2) + '\n'); return join(audit, SIGNIN_NOTE); }
 
@@ -265,7 +430,7 @@ export function auditPaths(args, sub) {
   const flag = n => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
   const audit = auditFolder(args);
   const crawl = flag('--crawl') || (audit && existsSync(join(audit, 'screens', 'crawl.json')) ? join(audit, 'screens', 'crawl.json') : undefined);
-  return { audit, out: resolve(flag('--out') || (audit ? join(audit, sub) : join('docs', 'shipright', 'audits', 'current', sub))), crawl };
+  return { audit, out: flag('--out') ? resolve(flag('--out')) : (audit ? join(audit, sub) : outsideSource(join('docs', 'shipright', 'audits', 'current', sub))), crawl };
 }
 
 export const SIGNED_OUT_EXIT = 3;
@@ -308,6 +473,7 @@ async function openProfile(chromium, profile, { viewport, headed, name }) {
 // Load the first page and see whether the app still knows us.
 async function checkSignedIn(context, url) {
   const page = context.pages()[0] || await context.newPage();
+  await guardReady(page);
   const unauthorized = [];
   const onResponse = r => { if (r.status() === 401) unauthorized.push(r.url().replace(/^https?:\/\/[^/]+/, '').split('?')[0].slice(0, 80)); };
   page.on('response', onResponse);
@@ -390,6 +556,7 @@ export async function openContext({ session, profile, viewport = { width: 1280, 
       continue;
     }
     let closed = false;
+    await guardOutside(context, url, name);
     const watch = plan.mode === 'none' ? null : watchRequests(context);
     let signedInAt = -1; // how many 401 answers had been seen when the sign-in check passed (-1: it has not)
     const close = async () => {
@@ -421,7 +588,7 @@ export async function openContext({ session, profile, viewport = { width: 1280, 
     const label = plan.mode === 'profile' ? `the sign-in profile (${LABEL[channel]}, ${plan.headed ? 'window off screen' : 'headless'})`
       : plan.mode === 'session' ? 'the session file (headless)' : 'no sign-in';
     const base = { context, browser, mode: plan.mode, headed: plan.headed, channel, label, close };
-    if (plan.mode === 'none' || !url) return { ...base, page: context.pages()[0] || await context.newPage() };
+    if (plan.mode === 'none' || !url) { const page = context.pages()[0] || await context.newPage(); await guardReady(page); return { ...base, page }; }
     const res = await checkSignedIn(context, url);
     if (res.ok) {
       console.error(`${name}: signed in with ${label}${tried.length ? ` (after trying ${tried.map(t => t.label).join(', then ')})` : ''}`);
@@ -444,6 +611,107 @@ export async function openContext({ session, profile, viewport = { width: 1280, 
   console.error(`${name}: tried ${tried.map(t => t.label).join(', then ')}${saw401 ? `. The app answered 401 on ${saw401}` : ''}. Nothing was audited signed out.`);
   console.error(`${name}: node "${join(dirname(fileURLToPath(import.meta.url)), 'login.mjs')}" ${url}`);
   process.exit(SIGNED_OUT_EXIT);
+}
+
+// ---- Sign-in pages on another site are never followed (new in 0.10) ---------------------------------
+// A "Connect" link, a "Continue with ..." button or a redirect can lead to a sign-in, consent or
+// permission page on another site (accounts.google.com, a Facebook dialog, an OAuth "authorize" page).
+// An audit has no business there: a click on that page could grant access on the owner's behalf.
+// So no script follows one. The navigation is stopped before the request leaves, the page stays where
+// it was, and the script records "leads to <host> sign-in, not followed".
+// "Another site" is any host that is not the app's own site (app.example.com and auth.example.com are
+// one site). login.mjs is the one exception: there the owner signs in by hand, in a window.
+const SIGNIN_WORDS = /log-?in|sign-?in|sign-?on|oauth|consent|authori[sz]e|permissions?/i;
+const SIGNIN_HOST = /(^|\.)(accounts?|auth|login|signin|sso|id|identity)\d*\./i;
+const PROVIDERS = [
+  [/(^|\.)accounts\.google\.com$/], [/(^|\.)facebook\.com$/], [/(^|\.)instagram\.com$/, /^\/(oauth|accounts\/login)/],
+  [/(^|\.)github\.com$/, /^\/(login|session)/], [/^login\.(microsoftonline|live)\.com$/], [/^appleid\.apple\.com$/],
+  [/(^|\.)(twitter|x)\.com$/, /^\/(i\/oauth|oauth|login)/], [/(^|\.)linkedin\.com$/, /^\/(oauth|uas|login)/],
+  [/(^|\.)tiktok\.com$/, /^\/(v\d+\/)?(auth|login)/], [/(^|\.)slack\.com$/, /^\/(oauth|signin)/], [/(^|\.)discord\.com$/, /^\/(oauth2|login)/],
+  [/\.(auth0|okta|b2clogin|onelogin)\.com$/],
+];
+// Hosts where every subdomain is somebody else's site.
+const SHARED_SUFFIX = /\.(vercel\.app|netlify\.app|herokuapp\.com|github\.io|pages\.dev|workers\.dev|web\.app|firebaseapp\.com|onrender\.com|fly\.dev|azurewebsites\.net|amplifyapp\.com|railway\.app|replit\.app|supabase\.co|auth0\.com|okta\.com)$/i;
+const siteOf = host => {
+  const h = String(host || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (/^(localhost|127\.0\.0\.1|::1)$/.test(h)) return 'localhost';
+  if (/^[\d.]+$/.test(h) || h.includes(':')) return h;
+  const p = h.split('.');
+  const n = SHARED_SUFFIX.test(h) || (p.length > 2 && p[p.length - 1].length === 2 && /^(co|com|org|net|ac|gov|edu)$/.test(p[p.length - 2])) ? 3 : 2;
+  return p.slice(-n).join('.');
+};
+// The host of a sign-in, consent or permission page on another site, or null.
+export function outsideSignIn(url, appUrl) {
+  let u, a;
+  try { u = new URL(url); a = new URL(appUrl); } catch { return null; }
+  if (!/^https?:$/.test(u.protocol) || siteOf(u.hostname) === siteOf(a.hostname)) return null;
+  const host = u.hostname.toLowerCase().replace(/^www\./, '');
+  if (PROVIDERS.some(([h, path]) => h.test(host) && (!path || path.test(u.pathname)))) return host;
+  return SIGNIN_WORDS.test(u.pathname) || SIGNIN_WORDS.test(host) || SIGNIN_HOST.test(host) ? host : null;
+}
+export const notFollowed = [];
+const guarded = new WeakMap(); // page -> the promise that its guard is on
+// Put the guard on every page of a context, now and later. Returns once the pages open now are guarded.
+export async function guardOutside(context, appUrl, name = 'audit') {
+  if (!context || !/^https?:/.test(appUrl || '')) return;
+  const record = (target, from, followed) => {
+    const u = new URL(target);
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    const entry = { host, path: u.pathname.slice(0, 80), from, note: followed ? `leads to ${host} sign-in: it opened before the guard was on, and was left at once` : `leads to ${host} sign-in, not followed` };
+    if (notFollowed.some(n => n.host === entry.host && n.path === entry.path && n.from === entry.from)) return;
+    notFollowed.push(entry);
+    console.error(`${name}: ${followed ? 'left' : 'did not follow'} a link or redirect to a sign-in page on another site (${host}). Say so in Not verified: "${entry.note.split(':')[0]}".`);
+  };
+  const attach = async page => {
+    let last = page.url();
+    // The net under the guard, for every browser: a page that lands on an outside sign-in page all the
+    // same (a new tab whose first request left before the guard was on, or WebKit) leaves it at once.
+    const look = () => {
+      const url = page.url();
+      if (!outsideSignIn(url, appUrl)) { if (/^https?:/.test(url)) last = url; return; }
+      record(url, /^https?:/.test(last) && !outsideSignIn(last, appUrl) ? last : appUrl, true);
+      // A new tab that never showed a page of the app is closed. Any other page goes back.
+      if (context.pages().length > 1 && (!/^https?:/.test(last) || outsideSignIn(last, appUrl))) page.close().catch(() => {});
+      else page.goBack({ timeout: 8000 }).catch(() => {});
+    };
+    page.on('framenavigated', frame => { if (frame === page.mainFrame()) look(); });
+    look();
+    try {
+      const s = await context.newCDPSession(page);
+      const kids = new Set();
+      s.on('Page.frameAttached', e => { if (e.parentFrameId) kids.add(e.frameId); });
+      s.on('Page.frameDetached', e => kids.delete(e.frameId));
+      s.on('Fetch.requestPaused', e => {
+        // Only the page itself is stopped. A frame inside it (a "sign in with" button drawn by the
+        // provider) loads as before: nothing is clicked in it.
+        if (!kids.has(e.frameId) && outsideSignIn(e.request.url, appUrl)) {
+          record(e.request.url, /^https?:/.test(page.url()) ? page.url() : last, false);
+          // An empty 204 answer: the browser stays on the page it was on, and no request leaves.
+          s.send('Fetch.fulfillRequest', { requestId: e.requestId, responseCode: 204 }).catch(() => {});
+        } else s.send('Fetch.continueRequest', { requestId: e.requestId }).catch(() => {});
+      });
+      // First the pause on page loads (a new tab starts loading at once), then the list of frames.
+      await s.send('Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Document' }] });
+      await s.send('Page.enable');
+      const mark = t => { for (const c of t.childFrames || []) { kids.add(c.frame.id); mark(c); } };
+      mark((await s.send('Page.getFrameTree')).frameTree);
+    } catch {} // WebKit has no such session: the net above still holds
+  };
+  const on = page => { if (!guarded.has(page)) guarded.set(page, attach(page)); return guarded.get(page); };
+  context.on('page', on);
+  await Promise.all(context.pages().map(on));
+}
+// Wait until a page made after guardOutside() is guarded (a page from context.newPage()).
+export const guardReady = page => guarded.get(page) || Promise.resolve();
+// For a script's JSON, and the lines for its report.
+export const notFollowedList = (local = u => u) => notFollowed.map(n => ({ ...n, from: local(n.from) }));
+export function notFollowedNote(local = u => u) {
+  const list = notFollowedList(local);
+  if (!list.length) return [];
+  return ['', '## Sign-in pages on another site, not followed', '',
+    'A link or redirect led to a sign-in, consent or permission page on another site. No script opens one. **Name each host in Not verified.**', '',
+    '| From | Leads to | Note |', '| --- | --- | --- |',
+    ...list.map(n => `| ${n.from} | ${n.host}${n.path} | ${n.note} |`)];
 }
 
 // ---- Local apps --------------------------------------------------------------------------------
@@ -546,11 +814,14 @@ export async function shootFinding(page, f, file) {
     if (size) {
       const x = Math.max(0, Math.min(f.crop.x, size.w - 2)), y = Math.max(0, Math.min(f.crop.y, size.h - 2));
       const clip = { x, y, width: Math.max(2, Math.min(f.crop.width, size.w - x)), height: Math.max(2, Math.min(f.crop.height, size.h - y)) };
-      if (await page.screenshot({ path: file, fullPage: true, clip }).then(() => true).catch(() => false)) return true;
+      if (await page.screenshot({ path: file, fullPage: true, clip }).then(() => true).catch(() => false)) { f.box = { x: Math.round(clip.x), y: Math.round(clip.y), width: Math.round(clip.width), height: Math.round(clip.height) }; return true; }
     }
   }
   if (!f.mark) return false;
-  return page.locator(`[data-srv="${f.mark}"]`).first().screenshot({ path: file, timeout: 5000 }).then(() => true).catch(() => false);
+  const loc = page.locator(`[data-srv="${f.mark}"]`).first();
+  // Where the crop sits on the page (page pixels), so a later re-check can crop the same place.
+  f.box = await loc.evaluate(el => { const r = el.getBoundingClientRect(); return { x: Math.round(r.left + scrollX), y: Math.round(r.top + scrollY), width: Math.round(r.width), height: Math.round(r.height) }; }).catch(() => null);
+  return loc.screenshot({ path: file, timeout: 5000 }).then(() => true).catch(() => false);
 }
 
 // One lead per problem: the same check with the same words (numbers aside) on several pages or widths
@@ -567,7 +838,7 @@ export function mergeLeads(findings, widths, local = u => u) {
       if (f.shot) have.shots.push(f.shot);
       continue;
     }
-    leads.push({ key, id: f.id, kind: f.kind, what: f.what, detail: f.detail, pages: [where], widths: f.width ? [f.width] : [], shots: f.shot ? [f.shot] : [], shot: f.shot || null });
+    leads.push({ key, id: f.id, kind: f.kind, what: f.what, detail: f.detail, pages: [where], widths: f.width ? [f.width] : [], shots: f.shot ? [f.shot] : [], shot: f.shot || null, ...(f.box ? { box: f.box, box_width: f.width } : {}) });
   }
   for (const l of leads) {
     l.widths.sort((a, b) => b - a);

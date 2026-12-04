@@ -2,6 +2,7 @@
 
 Audited: <date> · Screens in scope: <n> · Tasks walked: <n> · Controls opened: <n of m> · Reviewers: <n> · Method: <crawl / by hand / screenshots> · Widths seen: <390, 1280, or the width you actually saw> · Data: <realistic / sparse / empty>
 Phone coverage: <x of y> in-scope screens · Used as a user: <yes (n actions) / yes with limits: "owner's words" (n actions) / no / not answered (unattended)> · Competitor research: <live, checked <date> / from knowledge, no web tool>
+<only in a re-check: Re-check of: <the earlier audit folder> · <N> of <M> fixed, <K> new>
 Scope: <the core tasks audited>
 Out of scope: <what was not audited>
 Context used: <users, business goal, analytics, owner rules read (owner-rules.md), files skipped for fairness: or "none given">
@@ -24,10 +25,11 @@ Context used: <users, business goal, analytics, owner rules read (owner-rules.md
 
 ## Screens
 
-Every screen needs its 1280 and its 390 screenshot. A screen you could not see at 390 goes in Not verified by name.
+Every screen needs its 1280 and its 390 screenshot. A screen you could not see at 390 goes in Not verified by name. The crawl also saves each screen as an emulated phone (`sNN-iphone.png`): look at those too.
+AI features: name each feature on the screen where AI makes choices for the user (cuts, drafts, tags, picks, summaries), or write "none". Each one named needs a row in AI choices.
 
-| Screen | Job | Primary action | Actions | States seen | Screenshots (1280 and 390) |
-|---|---|---|---|---|---|
+| Screen | Job | Primary action | Actions | States seen | Screenshots (1280 and 390) | AI features |
+|---|---|---|---|---|---|---|
 
 ## Task walks
 
@@ -41,14 +43,24 @@ Fill this when any item type (a project, an order, a booking, a draft) shows 3 o
 | ID | Item | State | Actions shown | Verdict |
 |---|---|---|---|---|
 
+## AI choices
+
+Fill this when any screen names an AI feature. One row per feature. "Can the user change it" starts with Yes, No, Partly or Not verified. A "No" or "Partly" in either of the last 3 columns is a pain with the lens "AI control": write its pain ID in the row, and add a Category conventions row that says how the leaders let users change it. Write "None: no AI feature makes choices for the user" if there are none.
+
+| Feature | What it decides | Can the user change it | At what level (a word, a line, one field, the whole draft) | Can they add their own |
+|---|---|---|---|---|
+
 ## Keeps
 
 A Keep about the actions on an item points to the Item lifecycles rows that passed (for example "LC02, LC03").
+Convention: the convention each Keep follows (a Category conventions row, or a pattern users know from other apps). For a new kind of control or an AI feature write "no convention", and quote the line on the screen that says how to use it and what the result will be, like: no convention. How to use: "Click a line to cut or keep it". No such line on the screen: it is a pain (H10 or H2), not a Keep, and it goes first on the user-test list.
 
-| ID | Keep | Why it works | Where |
-|---|---|---|---|
+| ID | Keep | Why it works | Where | Convention |
+|---|---|---|---|---|
 
 ## Pains
+
+Lenses added in 0.10: "AI control" (the user cannot change what the AI decided, cannot change it at the level they work at, or cannot add their own) and "IA: IA3" for a set-once setting on a work screen. Taste scores never need pains of their own: a low score is handed to the improve step in the reply.
 
 | ID | What happens | Where (screens + screenshot) | Who | Heuristic or lens | Severity (1-4) | Cause | Source |
 |---|---|---|---|---|---|---|---|
@@ -68,6 +80,13 @@ At least 10 rows. Kind is "Where it sits" or "How it works" (at least 3). Source
 
 | Area | Kind | What the leaders do | This app | Source | Verdict |
 |---|---|---|---|---|---|
+
+## Re-check
+
+Only in a re-check (`recheck.md` is in this folder). Copy its table: one row per pain of the earlier audit. Verdict: Fixed, Partly fixed or Still there. What the normal audit found on top goes in Pains as usual, and is listed in `recheck.md` under New.
+
+| Pain | Verdict | Before | After |
+|---|---|---|---|
 
 ## Script leads
 
@@ -101,9 +120,16 @@ One row per lead in `visual/visual.md` (V##), `explore/explore.md` (E##), `sampl
 - <what could not be checked, and why>
 - <if the app was not used as a user: How features behave when used (switches, sending, results)>
 - <on yes with limits: each thing the owner's limits held>
+- <each sign-in page on another site a script did not open: leads to <host> sign-in, not followed>
+
+### Test on a real phone
+
+Features that depend on the device. No emulator proves them: copy the lines from "Test on a real phone" in `screens/crawl.md`, and name the quality setting the app offers (1080p, 60 fps, 4K). Write "- None: no feature here depends on the device" if there are none.
+
+- <Camera (Record on s02): record 30 seconds at 1080p 60fps on a real phone, then play it back>
 
 ## Left behind
 
 | Where | What I created or changed | Removed? |
 |---|---|---|
-| <the app or the folder> | <every test message and test item, every switch flipped and whether it is back, back after a reload, or not back, every option picked and whether the first state is back, every dialog closed on load and how (Escape, the close button, or its own button), a draft, Playwright packages, .session.json, the sign-in profile folder> | <yes, or no and why> |
+| <the app or the folder> | <every test message and test item, every switch flipped and whether it is back, back after a reload, or not back, every setting changed, whether Save was pressed for it and whether it is back where it started, what each action cost (credits or $), every option picked and whether the first state is back, every dialog closed on load and how (Escape, the close button, or its own button), a draft, Playwright packages, .session.json, the sign-in profile folder> | <yes, or no and why> |

@@ -10,6 +10,20 @@
 // consistency/consistency.json or a walk.json with result leads, every lead must be listed in "## Script leads"
 // as a pain or as Rejected with a reason. When screens/crawl.json marks a screen as still loading,
 // a pain may not cite that screen's screenshot.
+// New in 0.10:
+//   - Keeps has a "Convention" column: the convention each Keep follows, or "no convention" for a new kind
+//     of control or an AI feature. A "no convention" Keep must quote the on-screen line that says how to
+//     use it (How to use: "Click a line to cut or keep it"). No such line on screen: it is a pain, not a Keep.
+//   - Screens has an "AI features" column. Every AI feature named there needs a row in "## AI choices"
+//     (feature, what it decides, can the user change it, at what level, can they add their own). A "no"
+//     there cites a pain with the lens "AI control".
+//   - Taste scores never need pains of their own: a low score is handed to the improve step in the reply.
+//   - When screens/crawl.json lists device features (camera, microphone, downloads...), Not verified has
+//     the part "Test on a real phone" and names each one, with any quality setting (1080p 60fps).
+//   - A link a script did not follow because it leads to a sign-in page on another site ("not_followed"
+//     in a script's JSON) is named in Not verified by its host.
+//   - When the audit folder holds recheck.md (a re-check of an earlier audit), the header says "Re-check
+//     of:", and every earlier pain has a verdict: Fixed, Partly fixed or Still there.
 //        node <skill>/scripts/check-stage.mjs --self-test
 // Exit 0 pass, 1 fail (fix and rerun), 2 usage. No dependencies.
 import { readFileSync, existsSync, readdirSync, statSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -97,6 +111,13 @@ export function check(md, dir = null) {
 
   const screens = table(sections['Screens'] || []);
   if (!screens.rows.length) errors.push('Screens: no rows. List every screen in scope.');
+  // AI features (new in 0.10): each screen names the AI features it holds, or "none". Every feature
+  // named needs a row in "## AI choices": what it decides, and whether the user can change that.
+  const aiNamed = [];
+  if (screens.rows.length) {
+    if (col(screens, 'ai feature') < 0) errors.push('Screens: add an "AI features" column. For each screen, name the features where AI makes choices for the user (cuts, drafts, tags, picks, summaries), or write "none".');
+    else for (const r of screens.rows) for (const name of cell(screens, r, 'ai feature').split(/[,;]/).map(x => x.trim()).filter(x => x && !/^(none|no|n\/?a|-+|\u2013|\u2014)$/i.test(x))) if (!aiNamed.some(a => a.toLowerCase() === name.toLowerCase())) aiNamed.push(name);
+  }
   // Phone coverage: every screen in scope was seen at 390 wide, or Not verified names it.
   const PHONE_SHOT = /[\w./-]*(?:phone|390)[\w.-]*\.(?:png|jpe?g|webp)\b/i;
   const notVerifiedText = (sections['Not verified'] || []).join('\n').toLowerCase();
@@ -119,6 +140,20 @@ export function check(md, dir = null) {
 
   const keeps = table(sections['Keeps'] || []);
   if (keeps.rows.length < 3) errors.push(`Keeps: ${keeps.rows.length} row(s). Name at least 3 things that work.`);
+
+  // Keeps are guesses too (new in 0.10). Each Keep names the convention it follows. A Keep about a new
+  // kind of control or an AI feature ("no convention") is only a Keep when the screen itself says how to
+  // use it and what the result will be, and the row quotes that on-screen line.
+  if (keeps.rows.length) {
+    if (col(keeps, 'convention') < 0) errors.push('Keeps: add a "Convention" column. For each Keep, name the convention it follows (a Category conventions row), or write "no convention" for a new kind of control or an AI feature.');
+    else for (const r of keeps.rows) {
+      const conv = cell(keeps, r, 'convention');
+      if (!conv) { errors.push(`Keeps ${r[0]}: Convention is empty. Name the convention this follows, or write "no convention".`); continue; }
+      if (!/\bno convention\b/i.test(conv)) continue;
+      const how = r.join(' | ').match(/how to use\W*["\u201c]([^"\u201d]+)["\u201d]/i);
+      if (!how || how[1].trim().split(/\s+/).length < 3) errors.push(`Keeps ${r[0]}: this Keep is marked "no convention", so it must quote the on-screen line that says how to use it, like: How to use: "Click a line to cut or keep it". If the screen has no such line, or does not say what the result will be, it is a pain (H10 or H2), not a Keep.`);
+    }
+  }
 
   const pains = table(sections['Pains'] || []);
   if (!pains.rows.length) errors.push('Pains: no rows.');
@@ -144,6 +179,27 @@ export function check(md, dir = null) {
   }
 
   for (const pid of convIds) if (!ids.has(pid)) errors.push(`Category conventions: ${pid} is not in Pains.`);
+
+  // AI choices (new in 0.10): for every AI feature that makes choices for the user, can the user change
+  // each choice, at the level they work at, and add a choice of their own? A "no" is a pain (lens "AI control").
+  const ai = sections['AI choices'] ? table(sections['AI choices']) : null;
+  if (aiNamed.length && (!ai || !ai.rows.length)) errors.push(`${ai ? 'AI choices has no rows' : 'Missing section "## AI choices"'}. Screens names ${aiNamed.length} AI feature(s) (${aiNamed.join(', ')}). Add one row for each: Feature, What it decides, Can the user change it, At what level, Can they add their own.`);
+  if (ai && ai.rows.length) {
+    const loose = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const have = ai.rows.map(r => loose(r[0]));
+    for (const name of aiNamed) if (!have.some(h => h && (h.includes(loose(name)) || loose(name).includes(h)))) errors.push(`AI choices: Screens names the AI feature "${name}", but it has no row here. Add it: what it decides, whether the user can change each choice, at what level, and whether they can add their own.`);
+    ai.rows.forEach((r, i) => {
+      const id = r[0] || `row ${i + 1}`;
+      const can = cell(ai, r, 'change'), level = cell(ai, r, 'level');
+      if (!cell(ai, r, 'decides')) errors.push(`AI choices "${id}": say what it decides for the user.`);
+      if (!/^(yes|no|partly|not verified)\b/i.test(can)) errors.push(`AI choices "${id}": "Can the user change it" must start with Yes, No, Partly or Not verified.`);
+      if (!level) errors.push(`AI choices "${id}": say at what level the user can change it (a word, a line, one field, the whole draft).`);
+      const said = r.slice(1).join(' | ');
+      const pid = said.match(/\bP\d{2,}\b/);
+      if (/(^|\|)\s*(no|partly)\b/i.test(r.slice(2).join(' | ')) && !pid) errors.push(`AI choices "${id}": a "No" or "Partly" is a pain with the lens "AI control". Write its pain ID in the row.`);
+      if (pid && !ids.has(pid[0])) errors.push(`AI choices "${id}": ${pid[0]} is not in Pains.`);
+    });
+  }
 
   // Item lifecycles (Step 2b): each item type's states, the actions offered in each, and a verdict
   // against the 4 questions: one clear next step, a way back into unfinished work, final actions only
@@ -266,10 +322,18 @@ export function check(md, dir = null) {
     }
     // Every task walk has its own walk.json. Result checks after owner-approved actions are leads too.
     let scriptActions = 0;
+    // Held for its cost (new in 0.10): a step or setting a script held because its cost was over the
+    // owner's limit or unclear. The owner is asked in the chat before it is skipped, so what is still
+    // held when the map is written is named in Not verified, with the answer.
+    const heldCost = [];
     for (const f of findAll(dir, 'walk.json')) {
-      try { const v = JSON.parse(readFileSync(f, 'utf8')); leads.push(...(v.leads || []).map(l => l.id)); scriptActions += (v.used_actions || []).length; } catch {}
+      try { const v = JSON.parse(readFileSync(f, 'utf8')); leads.push(...(v.leads || []).map(l => l.id)); scriptActions += (v.used_actions || []).length; heldCost.push(...((v.spend || {}).held || []).map(x => String(x.target || ''))); } catch {}
     }
-    try { const ex = find(dir, 'explore.json'); if (ex) { const use = JSON.parse(readFileSync(ex, 'utf8')).use || {}; scriptActions += (use.switches_flipped || 0) + (use.option_picks || 0); } } catch {}
+    try { const ex = find(dir, 'explore.json'); if (ex) { const use = JSON.parse(readFileSync(ex, 'utf8')).use || {}; scriptActions += (use.switches_flipped || 0) + (use.option_picks || 0) + (use.settings_changed || 0); heldCost.push(...(use.ask_owner || []).map(x => String(x.name || ''))); } } catch {}
+    const plainly = t => String(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    for (const name of [...new Set(heldCost.filter(Boolean))]) {
+      if (!plainly(notVerifiedText).includes(plainly(name))) errors.push(`Held for its cost: "${name}" was held because its cost was over the owner's limit or unclear. Ask the owner in the chat before you skip it. On yes, run it ("cost_ok") and it leaves this list. On no, or with nobody to ask, name "${name}" in Not verified with the answer.`);
+    }
     // The owner's limits: when use-limits.json holds anything back, the header says so in the owner's words.
     const limitsFile = find(dir, 'use-limits.json');
     if (limitsFile) {
@@ -336,6 +400,45 @@ export function check(md, dir = null) {
       // Files skipped for fairness (they may list the owner's current complaints) are named, not hidden.
       for (const m of rulesRaw.matchAll(/^- (.+?): its name says it may list/gm)) if (!md.includes(basename(m[1]))) errors.push(`owner-rules.md skipped ${m[1]} without opening it. Say so in the "Context used" line: "skipped ${basename(m[1])} (may list current complaints)".`);
     }
+    // Test on a real phone (new in 0.10): features that depend on the device (camera, microphone, speech
+    // recognition, downloads, notifications, payments) are named in Not verified, with any quality
+    // setting the app offers. No emulator proves them.
+    const loosely = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    for (const f of findAll(dir, 'crawl.json')) {
+      let feats = [];
+      try { feats = JSON.parse(readFileSync(f, 'utf8')).device_features || []; } catch {}
+      if (!feats.length) continue;
+      const nvLoose = loosely(notVerifiedText);
+      if (!/test on a real phone/i.test(notVerifiedText)) { errors.push(`Not verified: add the part "Test on a real phone". The crawl saw features no emulator can prove (${feats.map(x => x.feature).join(', ')}). Copy the lines under "Test on a real phone" in crawl.md.`); break; }
+      for (const x of feats) {
+        if (!nvLoose.includes(loosely(x.feature))) errors.push(`Not verified, "Test on a real phone": name "${x.feature}" (seen on ${(x.screens || []).join(', ') || 'a screen'}).`);
+        else if ((x.quality || []).length && !x.quality.some(q => nvLoose.includes(loosely(q)))) errors.push(`Not verified, "Test on a real phone": the app offers a quality setting for ${x.feature} (${x.quality.join(', ')}). Name it, so the owner tests at that setting.`);
+      }
+      break;
+    }
+    // A link or redirect a script did not follow, because it leads to a sign-in, consent or permission
+    // page on another site (new in 0.10): Not verified names each host.
+    const outside = new Set();
+    for (const name of ['crawl.json', 'explore.json', 'visual.json', 'samples.json', 'consistency.json', 'walk.json', 'recheck.json']) {
+      for (const f of findAll(dir, name)) { try { for (const n of (JSON.parse(readFileSync(f, 'utf8')).not_followed || [])) if (n.host) outside.add(n.host); } catch {} }
+    }
+    for (const host of outside) if (!notVerifiedText.includes(host.toLowerCase())) errors.push(`Not verified: a script did not follow a link or redirect to a sign-in page on another site. Add the line: "leads to ${host} sign-in, not followed".`);
+    // A re-check of an earlier audit (new in 0.10): the header says which audit, every earlier pain has
+    // a verdict, and each has its before and after image.
+    const rj = find(dir, 'recheck.json');
+    if (rj) {
+      let rc = null;
+      try { rc = JSON.parse(readFileSync(rj, 'utf8')); } catch { errors.push('recheck.json is not valid JSON. Run recheck.mjs again.'); }
+      if (rc) {
+        if (!/^Re-check of:\s*\S/im.test(md.split(/^## /m)[0])) errors.push('Header: this folder holds a re-check (recheck.json). Add the line "Re-check of: <the earlier audit folder> · <N> of <M> fixed, <K> new".');
+        const open = (rc.pains || []).filter(x => !/^(fixed|partly fixed|still there)$/i.test(x.verdict || ''));
+        if (open.length) errors.push(`Re-check: ${open.map(x => x.id).join(', ')} ${open.length === 1 ? 'has' : 'have'} no verdict yet. Look at each before and after pair, then run recheck.mjs again with --verdicts "${open[0].id}=Fixed" (Fixed, Partly fixed or Still there).`);
+        for (const x of rc.pains || []) if (!x.image || !existsSync(join(dirname(rj), x.image))) errors.push(`Re-check ${x.id}: the before and after image is missing${x.image ? ` (${x.image})` : ''}. Run recheck.mjs again.`);
+        const rcText = (sections['Re-check'] || []).join('\n');
+        if (!sections['Re-check']) errors.push('Missing section "## Re-check". Copy the table from recheck.md: one row per earlier pain with its verdict (Fixed, Partly fixed or Still there), before and after.');
+        else for (const id of (rc.pains || []).map(x => x.id)) if (!new RegExp(`\\b${id}\\b`).test(rcText)) errors.push(`Re-check: ${id} from the earlier audit has no row. Copy it from recheck.md.`);
+      }
+    }
     // Mid-load screenshots: a screen the crawl saw still changing cannot carry a claim on its own.
     const cj = find(dir, 'crawl.json');
     if (cj) {
@@ -394,9 +497,9 @@ Leaders compared: Calendly, Booksy, Square Appointments (what local salons use)
 | Booking on phone | How it works | One step per screen | One step per screen | from knowledge, not checked today | Matches |
 
 ## Screens
-| Screen | Job | Primary action | Actions | States seen | Screenshot |
-|---|---|---|---|---|---|
-| Home | Start | Book | 4 | default | screens/home-1280.png, screens/home-390.png |
+| Screen | Job | Primary action | Actions | States seen | Screenshot | AI features |
+|---|---|---|---|---|---|---|
+| Home | Start | Book | 4 | default | screens/home-1280.png, screens/home-390.png | none |
 
 ## Task walks
 | Task | Business goal | Steps | Screens | Dead ends | Where it broke |
@@ -406,11 +509,11 @@ Leaders compared: Calendly, Booksy, Square Appointments (what local salons use)
 | Cancel | Retention | 5 | 2 | 1 | My bookings |
 
 ## Keeps
-| ID | Keep | Why it works | Where |
-|---|---|---|---|
-| K1 | Price table | Clear | Services |
-| K2 | Steps | Clear | Book |
-| K3 | Hours | Clear | Contact |
+| ID | Keep | Why it works | Where | Convention |
+|---|---|---|---|---|
+| K1 | Price table | Clear | Services | Price (Category conventions) |
+| K2 | Steps | Clear | Book | First step (Category conventions) |
+| K3 | Hours | Clear | Contact | Opening hours in the footer, as on most local business sites |
 
 ## Pains
 | ID | What happens | Where (screens + screenshot) | Who | Heuristic or lens | Severity (1-4) | Cause | Source |
@@ -497,11 +600,19 @@ function selfTest() {
   for (const sub of ['screens', 'walks', 'walks/send']) mkdirSync(join(d3, sub));
   for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(d3, f), '');
   writeFileSync(join(d3, 'walks/send/walk.json'), JSON.stringify({ used_actions: [{ step: 1 }, { step: 2 }], leads: [{ id: 'W-send-1' }] }));
+  const dCost = mkdtempSync(join(tmpdir(), 'gate-cost-'));
+  for (const sub of ['screens', 'walks', 'walks/hd', 'explore']) mkdirSync(join(dCost, sub));
+  for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(dCost, f), '');
+  writeFileSync(join(dCost, 'walks/hd/walk.json'), JSON.stringify({ used_actions: [{ step: 1 }, { step: 2 }, { step: 3 }], leads: [], spend: { spent: [], held: [{ step: 4, target: 'Generate HD', why: 'it costs 30 credits, over the limit' }] } }));
+  writeFileSync(join(dCost, 'explore/explore.json'), JSON.stringify({ leads: [], use: { ask_owner: [{ name: 'HD previews (5 credits each)' }] } }));
   cov.push(
     ['used: yes with nothing in Left behind fails', check(yes).some(e => e.includes('Left behind lists nothing'))],
     ['used: yes with a count and a list passes', check(listed).length === 0],
     ['used: yes without a count fails', check(listed.replace('yes (3 actions)', 'yes')).some(e => e.includes('must give the count'))],
     ['used: no without the Not verified line fails', check(good.replace('- How features behave when used (switches, sending, results)\n', '')).some(e => e.includes('How features behave when used'))],
+    ['a step held for its cost and not named in Not verified fails', check(listed, dCost).some(e => e.includes('Held for its cost: "Generate HD"'))],
+    ['a setting held for its cost and not named in Not verified fails', check(listed, dCost).some(e => e.includes('Held for its cost: "HD previews (5 credits each)"'))],
+    ['held costs named in Not verified, with the answer, pass', check(listed.replace('- Screen reader behavior', '- Screen reader behavior\n- Generate HD: not run. It costs 30 credits, over the limit of 10, and the owner said no\n- HD previews (5 credits each): not changed. It shows a cost and the owner said no'), dCost).length === 0],
     ['used: no fails when a walk recorded owner-approved steps', check(good, d3).some(e => e.includes('the scripts flipped switches or ran owner-approved steps (2 action(s))'))],
     ['a result lead from a walk must be decided', check(listed + '\n## Script leads\n| Lead | Check | Decision |\n|---|---|---|\n', d3).some(e => e.includes('W-send-1 not decided'))],
     ['a decided walk lead passes', check(listed + '\n## Script leads\n| Lead | Check | Decision |\n|---|---|---|\n| W-send-1 | media | P01 |\n', d3).length === 0],
@@ -576,8 +687,45 @@ function selfTest() {
     ['owner rules: a skipped complaints file must be named', check(ruled.replace('; skipped current-complaints.md (may list current complaints)', '') + respected, d4).some(e => e.includes('skipped current-complaints.md without opening it'))],
     ['owner rules: no owner-rules.md, no section needed', check(good, d).filter(e => /owner/i.test(e)).length === 0],
   );
+  // New in 0.10. Keeps are guesses too: a "no convention" Keep quotes the on-screen how-to line.
+  const newKeep = good.replace('| K2 | Steps | Clear | Book | First step (Category conventions) |', '| K2 | AI cut list | One click cuts or keeps a line | Editor | no convention |');
+  const aiScreen = good.replace('screens/home-1280.png, screens/home-390.png | none |', 'screens/home-1280.png, screens/home-390.png | Auto-cut, Draft reply |');
+  const aiTable = '\n## AI choices\n| Feature | What it decides | Can the user change it | At what level | Can add their own |\n|---|---|---|---|---|\n| Auto-cut | Which lines of the transcript to cut | Yes | A word or a line | Yes: select any text and cut it |\n| Draft reply | The whole reply text | No: P01 | The whole draft only | No: P01 |\n';
+  const lowTaste = good.replace('| T5 Area | 3 | fine but plain here |', '| T5 Area | 2 | fine but plain here |').replace('| T8 Area | 3 | fine but plain here |', '| T8 Area | 2 | fine but plain here |').replace('| T9 Area | 3 | fine but plain here |', '| T9 Area | 3 | fine but plain here |');
+  const dirWith = (files) => { const x = mkdtempSync(join(tmpdir(), 'gate-v10-')); for (const sub of ['screens', 'visual', 'before-after']) mkdirSync(join(x, sub)); for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(x, f), ''); for (const [f, v] of Object.entries(files)) writeFileSync(join(x, f), typeof v === 'string' ? v : JSON.stringify(v)); return x; };
+  const dPhone = dirWith({ 'screens/crawl.json': { device_features: [{ feature: 'camera', screens: ['s02'], signals: ['a "Record" button'], quality: ['1080p 60fps', '720p 30fps'], try: 'record 30 seconds' }] } });
+  const phoneLine = '- Screen reader behavior\n\n### Test on a real phone\n\n- Camera (Record on s02): record 30 seconds at 1080p 60fps on a real phone, then play it back';
+  const dOut = dirWith({ 'visual/visual.json': { leads: [], not_followed: [{ host: 'signin.fake-provider.test', path: '/oauth/authorize', from: '/', note: 'leads to signin.fake-provider.test sign-in, not followed' }] } });
+  const rcJson = verdict => ({ pains: [{ id: 'P01', verdict: 'Fixed', image: 'before-after/P01-rule.png' }, { id: 'P02', verdict, image: 'before-after/P02-nav.png' }], new: [] });
+  const dRe = dirWith({ 'recheck.json': rcJson('Still there'), 'before-after/P01-rule.png': '', 'before-after/P02-nav.png': '' });
+  const dReOpen = dirWith({ 'recheck.json': rcJson('Decide'), 'before-after/P01-rule.png': '', 'before-after/P02-nav.png': '' });
+  const reHead = good.replace('Scope: booking', 'Re-check of: docs/shipright/audits/2026-10-01-demo · 1 of 2 fixed, 0 new\nScope: booking');
+  const reTable = '\n## Re-check\n| Pain | Verdict | Before | After |\n|---|---|---|---|\n| P01 | Fixed | before-after/P01-rule.png | before-after/P01-rule.png |\n| P02 | Still there | before-after/P02-nav.png | before-after/P02-nav.png |\n';
+  cov.push(
+    ['keeps: a "no convention" Keep that quotes no how-to line fails (new in 0.10)', check(newKeep).some(e => e.includes('Keeps K2: this Keep is marked "no convention"'))],
+    ['keeps: a "no convention" Keep that quotes the on-screen how-to line passes', check(newKeep.replace('| Editor | no convention |', '| Editor | no convention. How to use: "Click a line to cut or keep it" |')).length === 0],
+    ['keeps: a Keeps table with no Convention column fails', check(good.replace('| ID | Keep | Why it works | Where | Convention |', '| ID | Keep | Why it works | Where | Notes |')).some(e => e.includes('Keeps: add a "Convention" column'))],
+    ['ai: an AI feature named in Screens with no AI choices table fails', check(aiScreen).some(e => e.includes('Missing section "## AI choices"') && e.includes('Auto-cut, Draft reply'))],
+    ['ai: a row for every AI feature passes', check(aiScreen + aiTable).length === 0],
+    ['ai: an AI feature with no row fails', check(aiScreen + aiTable.replace(/\| Draft reply .*\n/, '')).some(e => e.includes('"Draft reply", but it has no row'))],
+    ['ai: a "No" with no pain ID fails', check(aiScreen + aiTable.replace('| No: P01 | The whole draft only | No: P01 |', '| No | The whole draft only | No |')).some(e => e.includes('a "No" or "Partly" is a pain with the lens "AI control"'))],
+    ['ai: a pain ID that is not in Pains fails', check(aiScreen + aiTable.replace(/P01/g, 'P77')).some(e => e.includes('P77 is not in Pains'))],
+    ['ai: Screens with no AI features column fails', check(good.replace('| Screenshot | AI features |', '| Screenshot | Extra |')).some(e => e.includes('add an "AI features" column'))],
+    ['ai: every screen "none", no table needed', check(good).filter(e => /AI choices/.test(e)).length === 0],
+    ['taste: 3 or more scores of 3 or less need no pains of their own', check(lowTaste).length === 0 && !/Taste: T/.test(lowTaste.split('## Pains')[1].split('## ')[0])],
+    ['phone: device features with no "Test on a real phone" part fail', check(good, dPhone).some(e => e.includes('add the part "Test on a real phone"') && e.includes('camera'))],
+    ['phone: the part must name the quality setting the app offers', check(good.replace('- Screen reader behavior', '- Screen reader behavior\n\n### Test on a real phone\n\n- Camera: record a clip on a real phone'), dPhone).some(e => e.includes('offers a quality setting for camera (1080p 60fps, 720p 30fps)'))],
+    ['phone: a line that names the feature and the setting passes', check(good.replace('- Screen reader behavior', phoneLine), dPhone).length === 0],
+    ['outside sign-in: a host a script did not follow must be named in Not verified', check(good, dOut).some(e => e.includes('leads to signin.fake-provider.test sign-in, not followed'))],
+    ['outside sign-in: named in Not verified passes', check(good.replace('- Screen reader behavior', '- Screen reader behavior\n- Connect: leads to signin.fake-provider.test sign-in, not followed'), dOut).length === 0],
+    ['re-check: the header line and the Re-check table are required', (e => e.some(x => x.includes('Add the line "Re-check of:')) && e.some(x => x.includes('Missing section "## Re-check"')))(check(good, dRe))],
+    ['re-check: a verdict for every earlier pain, with its image, passes', check(reHead + reTable, dRe).length === 0],
+    ['re-check: a pain still on "Decide" fails', check(reHead + reTable, dReOpen).some(e => e.includes('P02 has no verdict yet'))],
+    ['re-check: an earlier pain with no row fails', check(reHead + reTable.replace(/\| P02 .*\n/, ''), dRe).some(e => e.includes('P02 from the earlier audit has no row'))],
+    ['settings changed count as actions', (() => { const x = dirWith({}); mkdirSync(join(x, 'explore')); writeFileSync(join(x, 'explore/explore.json'), JSON.stringify({ leads: [], use: { switches_flipped: 1, option_picks: 0, settings_changed: 4 } })); return check(listed.replace('yes (3 actions)', 'yes (5 actions)'), x).length === 0 && check(listed, x).some(e => e.includes('the scripts recorded 5')); })()],
+  );
   const covFailed = cov.filter(([, pass]) => !pass).map(([name]) => name);
-  console.log(covFailed.length === 0 ? `PASS  header, research, owner-rule, use-limit and lifecycle checks: ${cov.length} cases` : `FAIL  header, research, owner-rule, use-limit and lifecycle checks: ${covFailed.join(', ')}`);
+  console.log(covFailed.length === 0 ? `PASS  header, research, owner-rule, use-limit, lifecycle and 0.10 checks: ${cov.length} cases` : `FAIL  header, research, owner-rule, use-limit, lifecycle and 0.10 checks: ${covFailed.join(', ')}`);
   const g = check(good), b = check(bad);
   const expect = ['Controls opened:', 'Phone coverage:', 'Used as a user:', 'has no 390 screenshot', 'Competitor research:', 'verdict must be Matches', 'Compare at least 10', 'row for T9', 'T8: score must be', 'T8: say why', 'sentence verdict', 'duplicate ID', 'no screenshot path', 'heuristic or lens', 'severity "high"', 'cause "navigation"', 'source must start', 'need a principle', 'need a test', 'Reviewers:', 'Not verified', 'joins problems', 'sentences', 'Missing: no rows', 'Left behind'];
   const missing = expect.filter(e => !b.some(x => x.includes(e)));
