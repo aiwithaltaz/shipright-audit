@@ -88,6 +88,23 @@ Fill this when the app has modes (Free or Pro, Live or Test, Personal or Team, D
 | Mode | Where it is switched | Current mode always visible | Says what changes first | Confirms when it costs, hides data or goes live | Way back | Verdict |
 |---|---|---|---|---|---|---|
 
+## Backend and security (look only)
+
+Fill this when `surface/surface.md` exists. Keep the first line as it is. One row per check, from the tables in `surface.md`, with the lead (B##) it raised. Never write a key or token in full: only its last 4 characters, like `****6HcY`. Verdict: `Fine`, the pain ID (lens "Backend: look only"), or `Not verified:` and why. The B## leads are also decided in Script leads.
+
+This is not a penetration test. Nothing was attacked.
+
+| Check | What was seen | Verdict |
+|---|---|---|
+| Secrets in the page | | |
+| Public source maps | | |
+| Security headers | | |
+| Cookies | | |
+| Errors that leak | | |
+| APIs that answer with no sign-in (GET only) | | |
+| Open CORS | | |
+| Backend health (failed, slow, repeated and dead calls) | | |
+
 ## Keeps
 
 A Keep about the actions on an item points to the Item lifecycles rows that passed (for example "LC02, LC03").
@@ -98,7 +115,7 @@ Convention: the convention each Keep follows (a Category conventions row, or a p
 
 ## Pains
 
-Lenses added in 0.11: "Component: <name>" (a required part or state is missing, Step 4d), "Mode switch" (Step 5c) and "Settings in context" (a set-once or later-only setting before the main action, judged against the Project brief). Lenses added in 0.10: "AI control" (the user cannot change what the AI decided, cannot change it at the level they work at, or cannot add their own) and "IA: IA3" for a set-once setting on a work screen. Taste scores never need pains of their own: a low score is handed to the improve step in the reply.
+Lenses added in 0.11: "Component: <name>" (a required part or state is missing, Step 4d), "Mode switch" (Step 5c), "Backend: look only" (Step 5d) and "Settings in context" (a set-once or later-only setting before the main action, judged against the Project brief). Lenses added in 0.10: "AI control" (the user cannot change what the AI decided, cannot change it at the level they work at, or cannot add their own) and "IA: IA3" for a set-once setting on a work screen. Taste scores never need pains of their own: a low score is handed to the improve step in the reply.
 
 | ID | What happens | Where (screens + screenshot) | Who | Heuristic or lens | Severity (1-4) | Cause | Source |
 |---|---|---|---|---|---|---|---|
@@ -128,7 +145,7 @@ Only in a re-check (`recheck.md` is in this folder). Copy its table: one row per
 
 ## Script leads
 
-One row per lead in `visual/visual.md` (V##), `explore/explore.md` (E##), `samples/samples.md` (R##), `consistency/consistency.md` (C##), `components/components.md` (U##) and each `walk.md` (W-...). Decision: the pain ID it became, or "Rejected: <what you saw>".
+One row per lead in `visual/visual.md` (V##), `explore/explore.md` (E##), `samples/samples.md` (R##), `consistency/consistency.md` (C##), `components/components.md` (U##), `surface/surface.md` (B##) and each `walk.md` (W-...). Decision: the pain ID it became, or "Rejected: <what you saw>".
 
 | Lead | Check | Decision |
 |---|---|---|

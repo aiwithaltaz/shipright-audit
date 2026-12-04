@@ -389,6 +389,14 @@ if (hasPw) {
   await motionTests(ok, { hasPw });
 }
 
+// 26. Backend and security, look only, added in 0.11: secrets in the page (masked), public source maps,
+// security headers, cookies, leaky errors, APIs with no sign-in, and proof that only GET was sent
+// (tests/v11-surface.mjs).
+{
+  const { surfaceTests } = await import('./v11-surface.mjs');
+  await surfaceTests(ok, { hasPw });
+}
+
 // 12. The gate runs from the command line with a relative path (the Windows bug in 0.3 skipped it silently)
 r = run(['skills/shipright-audit/scripts/check-stage.mjs', 'skills/shipright-audit/templates/pain-map.md']);
 ok('gate runs from the command line and fails an unfilled template', r.status === 1 && /^FAIL/.test(r.stdout), `exit ${r.status}`);

@@ -32,6 +32,10 @@
 //     like the others, each field it typed into counts as an action, and "## Components checked" has a
 //     row for every kind of component it found: Component, Where, Parts missing, States missing, Verdict
 //     (Pass, the pain ID, or "Not verified:" and why).
+//   - When surface/surface.json exists (surface.mjs), its B## leads are decided in Script leads and the pain
+//     map has "## Backend and security (look only)" with the line "This is not a penetration test.
+//     Nothing was attacked." and a row with a verdict per check. No key or token may stand in full
+//     anywhere in the pain map: only its last 4 characters.
 //   - When consistency/consistency.json holds the design-system inventory ("design_system"), the pain map
 //     has a "## Design system" section that quotes its summary line.
 //   - When visual/visual.json lists modes ("modes": Free or Pro, Live or Test, Personal or Team, Draft
@@ -70,6 +74,11 @@ function parse(md) {
 // dir: the pain map's folder. When given, every screenshot a pain cites must exist somewhere under it.
 export function check(md, dir = null) {
   const errors = [];
+  // A key or token never stands in full in a pain map (new in 0.11): only its last 4 characters.
+  const KEYS = [/(?<![A-Za-z0-9_])sk_live_[0-9a-zA-Z]{16,}/, /(?<![A-Za-z0-9_-])sk-(?:proj-|ant-)?[A-Za-z0-9]{20,}/, /(?<![A-Za-z0-9])AKIA[0-9A-Z]{16}(?![A-Za-z0-9])/, /(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}(?![A-Za-z0-9_-])/,
+    /(?<![A-Za-z0-9_])ghp_[A-Za-z0-9]{36}/, /(?<![A-Za-z0-9_])xox[baprs]-[A-Za-z0-9-]{10,}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{6,}\.eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}/];
+  const fullKey = KEYS.map(re => (md.match(re) || [null])[0]).find(Boolean);
+  if (fullKey) errors.push(`A key or token stands in full in the pain map (it ends in "${fullKey.slice(-4)}"). Never write a secret in full: show only its last 4 characters, like ****${fullKey.slice(-4)}.`);
   const { sections, table, header } = parse(md);
   const col = (t, name) => t.head.findIndex(h => h.includes(name));
   const cell = (t, row, name) => { const i = col(t, name); return i >= 0 ? (row[i] || '') : ''; };
@@ -367,7 +376,7 @@ export function check(md, dir = null) {
     // Script leads ledger: no lead a script measured may vanish without a decision.
     let leads = [];
     const findAll = (d, name, depth = 0) => { if (depth > 4 || !existsSync(d)) return []; return readdirSync(d).flatMap(n => { const p = join(d, n); return n === name ? [p] : (statSync(p).isDirectory() ? findAll(p, name, depth + 1) : []); }); };
-    for (const name of ['visual.json', 'explore.json', 'samples.json', 'consistency.json', 'components.json']) {
+    for (const name of ['visual.json', 'explore.json', 'samples.json', 'consistency.json', 'components.json', 'surface.json']) {
       const f = find(dir, name);
       if (!f) continue;
       try { const v = JSON.parse(readFileSync(f, 'utf8')); leads.push(...(v.leads || v.findings || []).map(l => l.id)); } catch {}
@@ -401,7 +410,7 @@ export function check(md, dir = null) {
     // A dialog a script closed on load (a "What's new" notice) changed something for the owner: it may
     // not show again. Left behind must name it, with how it was closed.
     const closed = [];
-    for (const name of ['crawl.json', 'explore.json', 'visual.json', 'samples.json', 'consistency.json', 'components.json']) {
+    for (const name of ['crawl.json', 'explore.json', 'visual.json', 'samples.json', 'consistency.json', 'components.json', 'surface.json']) {
       for (const f of findAll(dir, name)) { try { for (const d of (JSON.parse(readFileSync(f, 'utf8')).dialogs_closed || [])) if (d.how && !closed.some(c => c.dialog === d.dialog)) closed.push(d); } catch {} }
     }
     if (closed.length && !/dialog/i.test((sections['Left behind'] || []).join('\n'))) errors.push(`Left behind: the scripts closed ${closed.length === 1 ? 'a dialog' : `${closed.length} dialogs`} that covered a page (${closed.map(c => `"${c.dialog}" with ${c.how}`).join(', ')}). Name each one in Left behind, with how it was closed.`);
@@ -474,11 +483,34 @@ export function check(md, dir = null) {
     // A link or redirect a script did not follow, because it leads to a sign-in, consent or permission
     // page on another site (new in 0.10): Not verified names each host.
     const outside = new Set();
-    for (const name of ['crawl.json', 'explore.json', 'visual.json', 'samples.json', 'consistency.json', 'components.json', 'walk.json', 'recheck.json']) {
+    for (const name of ['crawl.json', 'explore.json', 'visual.json', 'samples.json', 'consistency.json', 'components.json', 'surface.json', 'walk.json', 'recheck.json']) {
       for (const f of findAll(dir, name)) { try { for (const n of (JSON.parse(readFileSync(f, 'utf8')).not_followed || [])) if (n.host) outside.add(n.host); } catch {} }
     }
     for (const host of outside) if (!notVerifiedText.includes(host.toLowerCase())) errors.push(`Not verified: a script did not follow a link or redirect to a sign-in page on another site. Add the line: "leads to ${host} sign-in, not followed".`);
     // A re-check of an earlier audit (new in 0.10): the header says which audit, every earlier pain has
+    // Backend and security, look only (new in 0.11): when surface.mjs ran, the pain map has the section
+    // with the line that says what the check is not, and a row with a verdict for each lead kind it raised.
+    const LOOK_ONLY = 'This is not a penetration test. Nothing was attacked.';
+    let surf = null;
+    try { const sj = find(dir, 'surface.json'); if (sj) surf = JSON.parse(readFileSync(sj, 'utf8')); } catch {}
+    if (surf) {
+      const sec = sections['Backend and security (look only)'];
+      if (!sec) errors.push(`Missing section "## Backend and security (look only)". surface.mjs ran: add the section, start it with the line "${LOOK_ONLY}", and give each check a row with a verdict.`);
+      else {
+        if (!sec.join(' ').replace(/\s+/g, ' ').includes(LOOK_ONLY)) errors.push(`Backend and security (look only): keep the line "${LOOK_ONLY}" in the section.`);
+        const bs = table(sec);
+        if (!bs.rows.length) errors.push('Backend and security (look only): add the table (Check, What was seen, Verdict), one row per check.');
+        else {
+          const all = bs.rows.map(r => r.join(' ')).join(' ');
+          for (const l of surf.leads || []) if (l.id && !new RegExp(`\\b${l.id}\\b`).test(all)) errors.push(`Backend and security (look only): the lead ${l.id} (${l.kind}) is not named in the table. Name it in the row of its check.`);
+          for (const r of bs.rows) {
+            const verdict = (cell(bs, r, 'verdict') || '').trim(), pid = verdict.match(/\bP\d+\b/);
+            if (!/^fine\b/i.test(verdict) && !pid && !/^not (verified|checked)\W+\w+/i.test(verdict)) errors.push(`Backend and security (look only) "${r[0]}": the verdict must be Fine, the pain ID, or "Not verified:" and why.`);
+            if (pid && !ids.has(pid[0])) errors.push(`Backend and security (look only) "${r[0]}": ${pid[0]} is not in Pains.`);
+          }
+        }
+      }
+    }
     // Design system (new in 0.11): when consistency.mjs built the inventory, the pain map has a "Design
     // system" section that quotes its summary line (card styles, spacing values, dropdown kinds).
     let dsLine = '';
