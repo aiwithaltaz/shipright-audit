@@ -46,15 +46,16 @@
 //     the app shows on the button and in the small box around it, in credits or in money. A step
 //     spends when its button says so (Generate, Render, Buy, Pay, Upgrade...) or a cost is shown.
 //     The cost is checked against the owner's limit: "spend" in use-limits.json
-//     ({ "usd": 1, "credits": 20 }), and under $1 when there is none. What earlier walks of this
-//     audit spent counts too. Over the limit, or unclear (no cost shown, more than one cost, or a
-//     unit the owner gave no limit for): the step is held, and you ask the owner. Their answer goes
-//     in the limits file, or on that one step as "cost_ok": "<the owner's words>".
+//     ({ "usd": 1, "credits": 20 }), and under $1 or 10 credits when there is none. What earlier
+//     walks of this audit spent counts too. Over the limit, or unclear (no cost shown, more than one
+//     cost, or a unit the owner gave no limit for): the step is held, and the walk prints the
+//     question to ask. Stop and ask the owner in the chat before you skip the step. Their yes goes
+//     on that one step as "cost_ok": "<the owner's words>", or as a higher "spend" in the limits file.
 //     walk.json lists what was spent and what was held under "spend".
 // Writes <out>/<width>-NN.png per step, walk.json (full log) and walk.md (summary table).
 // Needs Node 18+ and Playwright with Chromium. Exit 0 walk finished at both widths, 1 a width broke, 2 usage.
 import { createRequire } from 'node:module';
-import { openContext, signInFlags, settle, normUrl, analyzeScript, mergeLeads, useLimits, heldBy, auditFolder, landedOn, DANGER, CHANGES, CLICK_KIND, COST_TEXT, COST_TEXT_AT_CURSOR, costCheck, DEFAULT_SPEND, SPENDS, outsideSource, guardOutside, guardReady, notFollowedList, notFollowedNote } from './browser.mjs';
+import { openContext, signInFlags, settle, normUrl, analyzeScript, mergeLeads, useLimits, heldBy, auditFolder, landedOn, DANGER, CHANGES, CLICK_KIND, COST_TEXT, COST_TEXT_AT_CURSOR, costCheck, spendLimit, askCost, SPENDS, outsideSource, guardOutside, guardReady, notFollowedList, notFollowedNote } from './browser.mjs';
 import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, statSync, readdirSync } from 'node:fs';
 import { resolve, join, dirname, extname, sep, basename } from 'node:path';
@@ -83,7 +84,7 @@ mkdirSync(outDir, { recursive: true });
 // What the owner ruled out when they said yes with limits (null when there is no limits file).
 const limits = useLimits(args, outDir, 'walk');
 // The most this audit may spend, and what its earlier walks already spent (the walks next to this one).
-const spendCap = (limits && limits.spend) || DEFAULT_SPEND;
+const spendCap = spendLimit(limits);
 const spentSoFar = {}, spent = [], spendHeld = [];
 try {
   for (const d of readdirSync(dirname(outDir))) {
@@ -221,8 +222,8 @@ async function walkAt(opened, startUrl, width) {
       entry.cost = c.shown || 'not shown';
       if (!c.ok && !s.cost_ok) {
         entry.held = true; entry.held_cost = true;
-        spendHeld.push({ step: n, target: entry.target, shown: c.shown || null, why: c.why });
-        throw new Error(`held back: "${entry.target}" spends, and ${c.why}. Ask the owner.`);
+        spendHeld.push({ step: n, target: entry.target, shown: c.shown || null, why: c.why, ask: askCost(entry.target, c.why) });
+        throw new Error(`held back: "${entry.target}" spends, and ${c.why}. Stop and ask the owner in the chat before you skip it.`);
       }
       cost = c;
     };
@@ -309,9 +310,9 @@ const md = [`# Walk: ${report.task}`, '', `Desktop: ${state(d)}, ${d.actions} ac
 if (usedActions.length) md.push('', '## Used as a user (the owner said yes)', '', `${usedActions.length} action(s). List each one in Left behind and count them in the header's "Used as a user: yes (N actions)".`, '', ...usedActions.map(a => `- Step ${a.step}: ${a.do} "${a.target}"${a.value !== undefined ? `, value "${a.value}"` : ''}`));
 if (usedActions.length) md.push('', '## Result checks (decide each lead in Script leads)', '', '| Lead | Check | What it found | Widths | Screenshot |', '| --- | --- | --- | --- | --- |', ...(leads.length ? leads.map(l => `| ${l.id} | ${l.kind} | ${l.what.replace(/\|/g, '/')} | ${l.widths.join(', ')} | ${l.shot || 'none'} |`) : ['| none | | The result loaded its media, no text was cut off and every action had a name | | |']), '', 'Open the `*-result.png` screenshots too: the checks cannot judge whether the result is right.');
 const money = (n, unit) => (unit === 'usd' ? `$${n}` : `${n} ${unit}`);
-if (spent.length || spendHeld.length) md.push('', '## What it cost', '', `The owner's limit: ${Object.entries(spendCap).map(([u, n]) => money(n, u)).join(', ')}${limits && limits.spend ? '' : ' (no limit was given, so under $1, as the first question says)'}.`, '',
+if (spent.length || spendHeld.length) md.push('', '## What it cost', '', `The owner's limit: ${Object.entries(spendCap).map(([u, n]) => money(n, u)).join(', ')}${limits && limits.spend ? '' : ' (the owner named no other limit, so under $1 or 10 credits, as the first question says)'}.`, '',
   ...spent.map(x => `- Step ${x.step}: "${x.target}" cost ${x.shown || 'an amount the app did not show'}${x.owner_said ? ` (the owner said: "${x.owner_said}")` : ''}. List it in Left behind.`),
-  ...spendHeld.map(x => `- Step ${x.step}: "${x.target}" was **held**: ${x.why}. Ask the owner, then put their answer in use-limits.json ("spend") or on the step ("cost_ok").`));
+  ...spendHeld.map(x => `- Step ${x.step}: "${x.target}" was **held**: ${x.why}. **Stop and ask the owner in the chat before you skip it:** "${x.ask.replace(/"/g, "'")}" On yes, add "cost_ok" with their words to the step and run this walk again. On no, leave the step out and name it in Not verified.`));
 md.push(...notFollowedNote(local));
 const notes = plan.steps.filter(s => s.do === 'note').map(s => `- ${s.text}`);
 if (notes.length) md.push('', '## Notes', '', ...notes);
@@ -319,4 +320,6 @@ const errs = [...new Set([...d.console_errors, ...p.console_errors])];
 if (errs.length) md.push('', '## Console errors', '', ...errs.map(e => `- ${e}`));
 writeFileSync(join(outDir, 'walk.md'), md.join('\n') + '\n');
 console.log(`walk: "${report.task}" · 1280 ${state(d)} (${d.actions} actions) · 390 ${state(p)} (${p.actions} actions)${usedActions.length ? ` · used as a user: ${usedActions.length} action(s), ${leads.length} result lead(s)` : ''} · ${outDir}`);
+// A held cost is a question, not a skip: print it where the agent reads it.
+for (const x of spendHeld) console.log(`walk: STOP. Step ${x.step} was held for its cost. Ask the owner in the chat now, as the last thing on screen, and wait: ${x.ask}\n      On yes: add "cost_ok": "<their words>" to step ${x.step} and run this walk again. On no: leave the step out and name it in Not verified. Never skip it without asking.`);
 process.exit(d.broke_at || p.broke_at ? 1 : 0);

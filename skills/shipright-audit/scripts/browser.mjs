@@ -192,9 +192,16 @@ export const neverTouch = text => { const hit = NEVER_TOUCH.find(([re]) => re.te
 // Before any action that spends, the audit reads the cost the app shows, in credits or in money, and
 // checks it against the owner's limit. Over the limit, or unclear (no cost shown, more than one cost,
 // or a cost in a unit the owner gave no limit for): the action is held and the owner is asked.
-// The limit is "spend" in use-limits.json ({ "usd": 1, "credits": 20 }). With none it is under $1, as
-// the first question to the owner says.
-export const DEFAULT_SPEND = { usd: 1 };
+// The limit is "spend" in use-limits.json ({ "usd": 1, "credits": 20 }). With none it is under $1 or
+// 10 credits, as the first question to the owner says. A unit the owner did not name keeps that
+// default: to forbid spending in it, write 0.
+export const DEFAULT_SPEND = { usd: 1, credits: 10 };
+export const spendLimit = limits => ({ ...DEFAULT_SPEND, ...((limits && limits.spend) || {}) });
+// A held cost is a question for the owner, asked in the chat before the action is skipped. These are
+// the words to ask with.
+export const askCost = (target, why) => `Before I skip it: "${target}" spends, and ${String(why).replace("the owner's limit", 'your limit').replace('the owner gave no limit', 'you gave no limit')}. May I run it once? Reply yes or no.`;
+// A setting or switch whose cost the owner already said yes to ("cost_ok" in use-limits.json).
+export const costOk = (limits, name) => !!limits && (limits.cost_ok || []).some(n => String(name || '').toLowerCase().includes(n));
 // Words on a button that spend money or credits, whether or not a cost is shown next to them.
 export const SPENDS = /\b(generate|regenerate|render|upscale|buy|purchase|pay|checkout|place order|order now|subscribe|upgrade|top[ -]?up|donate|boost|promote|unlock|redeem)\b/i;
 // Every cost in a text: [{ amount, unit, text }]. A balance ("120 credits left") is not a cost.
@@ -271,7 +278,10 @@ export function costCheck(seen, name, limit = DEFAULT_SPEND, spent = {}) {
 //   meaningful word of the action ("generate a video" holds "Generate video", not "Video settings").
 // allow_controls: buttons named create, add or new that the owner said may be clicked on a live app.
 // spend: the most this audit may spend, by unit (usd, eur, gbp, credits, tokens, coins, points). Without
-//   it the limit is under $1. A cost in a unit with no limit is unclear: the action is held and the owner asked.
+//   it the limit is under $1 or 10 credits. A cost in a unit with no limit is unclear. An action that is
+//   over the limit or unclear is held, and the owner is asked in the chat before it is skipped.
+// cost_ok: settings or switches that show a cost and that the owner said may be changed
+//   (["HD previews"], or [{ "name": "HD previews", "owner_words": "yes, try it once" }]).
 // The file is found from --limits <file>, then --audit <audit>, then the nearest one above --out.
 const LIMIT_STOP = new Set('a an the any all to do dont don not no never but and or of in on for with my your our it its this that these those please anything nothing yes ok okay use using used touch make making create just only can may you i me we them at as be is are app test tests real user like up more than'.split(' '));
 // A light stem, so "generating", "generated" and "generate" match, and "images" matches "image".
@@ -297,7 +307,8 @@ export function useLimits(args, outDir = null, name = 'audit') {
     .map(h => ({ action: String(h.action), any: Array.isArray(h.match) && h.match.length > 0, words: (Array.isArray(h.match) && h.match.length ? h.match.flatMap(tokens) : tokens(h.action).filter(w => !LIMIT_STOP.has(w))).map(stem) }))
     .filter(h => h.words.length);
   return { file, answer: String(raw.answer || ''), owner_words: String(raw.owner_words || ''), allowed: (raw.allowed || []).map(String), held, allow_controls: (raw.allow_controls || []).map(s => String(s).trim().toLowerCase()).filter(Boolean),
-    spend: raw.spend && typeof raw.spend === 'object' ? Object.fromEntries(Object.entries(raw.spend).filter(([, v]) => typeof v === 'number' && v >= 0).map(([k, v]) => [k.toLowerCase().replace(/^\$$|^dollars?$/, 'usd').replace(/^credit$/, 'credits'), v])) : null };
+    spend: raw.spend && typeof raw.spend === 'object' ? Object.fromEntries(Object.entries(raw.spend).filter(([, v]) => typeof v === 'number' && v >= 0).map(([k, v]) => [k.toLowerCase().replace(/^\$$|^dollars?$/, 'usd').replace(/^credit$/, 'credits'), v])) : null,
+    cost_ok: (Array.isArray(raw.cost_ok) ? raw.cost_ok : []).map(x => (typeof x === 'string' ? x : x && x.name)).filter(Boolean).map(x => String(x).trim().toLowerCase()) };
 }
 // The held action a name matches, or null.
 export function heldBy(limits, name) {

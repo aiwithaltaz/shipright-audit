@@ -213,7 +213,7 @@ export async function run10(ok, { hasPw, only = [] } = {}) {
       app.stop();
       const w = readJson(join(audit, 'walks', name, 'walk.json'), { widths: {}, spend: {} });
       const md = existsSync(join(audit, 'walks', name, 'walk.md')) ? readFileSync(join(audit, 'walks', name, 'walk.md'), 'utf8') : '';
-      return { posts: app.posts, w, md, code: r.code, s1: ((w.widths[1280] || {}).steps || []).find(x => x.n === 1) || {}, held: (w.spend || {}).held || [], spent: (w.spend || {}).spent || [] };
+      return { posts: app.posts, w, md, code: r.code, out: r.out, s1: ((w.widths[1280] || {}).steps || []).find(x => x.n === 1) || {}, held: (w.spend || {}).held || [], spent: (w.spend || {}).spent || [] };
     };
     const withLimit = spend => { const a = tmp('v10-spend'); if (spend) writeFileSync(join(a, 'use-limits.json'), JSON.stringify({ answer: 'yes with limits', owner_words: 'Yes, up to 10 credits.', spend })); return a; };
     const a1 = withLimit({ usd: 1, credits: 10 });
@@ -222,8 +222,8 @@ export async function run10(ok, { hasPw, only = [] } = {}) {
       cheap.posts.join() === 'POST /api/preview' && cheap.spent.length === 1 && cheap.spent[0].amount === 2 && cheap.spent[0].unit === 'credits' && cheap.held.length === 0 && cheap.s1.cost === '2 credits' && /## What it cost/.test(cheap.md) && /cost 2 credits/.test(cheap.md),
       `posts: ${cheap.posts.join(', ') || 'none'} · spent: ${JSON.stringify(cheap.spent)}`);
     const dear = await walkIn(a1, 'hd', 'Generate HD');
-    ok('spend: a step that costs 30 credits, over the limit, is held and nothing is sent',
-      dear.posts.length === 0 && dear.s1.held === true && dear.s1.held_cost === true && /costs 30 credits/.test(dear.s1.error || '') && /over the owner's limit of 10 credits/.test(dear.s1.error || '') && /Ask the owner/.test(dear.s1.error || '') && dear.held.length === 1 && dear.spent.length === 0 && (dear.w.widths[1280] || {}).held_at === 1 && dear.code === 0,
+    ok('spend: a step that costs 30 credits, over the limit, is held, nothing is sent, and the walk prints the question to ask the owner in the chat',
+      dear.posts.length === 0 && dear.s1.held === true && dear.s1.held_cost === true && /costs 30 credits/.test(dear.s1.error || '') && /over the owner's limit of 10 credits/.test(dear.s1.error || '') && /Stop and ask the owner in the chat before you skip it/.test(dear.s1.error || '') && dear.held.length === 1 && /^Before I skip it: "Generate HD" spends, and it costs 30 credits.*over your limit of 10 credits\. May I run it once\? Reply yes or no\.$/.test(dear.held[0].ask || '') && /walk: STOP\. Step 1 was held for its cost\. Ask the owner in the chat now/.test(dear.out) && /Stop and ask the owner in the chat before you skip it/.test(dear.md) && dear.spent.length === 0 && (dear.w.widths[1280] || {}).held_at === 1 && dear.code === 0,
       `posts: ${dear.posts.join(', ') || 'none'} · ${dear.s1.error || 'no error'}`);
     const blind = await walkIn(a1, 'render', 'Render');
     ok('spend: a spending step with no cost on screen is unclear, so it is held',
@@ -231,11 +231,16 @@ export async function run10(ok, { hasPw, only = [] } = {}) {
     const cleared = await walkIn(a1, 'render-ok', 'Render', { cost_ok: 'Yes, render it once.' });
     ok('spend: the same step runs once the owner\'s answer is on it, and their words are kept',
       cleared.posts.join() === 'POST /api/render' && cleared.spent.length === 1 && cleared.spent[0].owner_said === 'Yes, render it once.' && cleared.held.length === 0, `posts: ${cleared.posts.join(', ') || 'none'} · spent: ${JSON.stringify(cleared.spent)}`);
-    // No limit from the owner: under $1, as the first question says. Credits are then unclear.
+    // No limit from the owner: under $1 or 10 credits, as the first question says.
     const a2 = withLimit(null);
-    const noUnit = await walkIn(a2, 'preview', 'Generate preview');
-    ok('spend: with no limit in credits from the owner, a cost in credits is unclear and the step is held',
-      noUnit.posts.length === 0 && noUnit.s1.held_cost === true && /costs 2 credits and the owner gave no limit in credits/.test(noUnit.s1.error || ''), `posts: ${noUnit.posts.join(', ') || 'none'} · ${noUnit.s1.error || 'no error'}`);
+    const dflt = await walkIn(a2, 'preview', 'Generate preview'), dfltOver = await walkIn(a2, 'hd', 'Generate HD');
+    ok('spend: with no limit from the owner it is under $1 or 10 credits: 2 credits runs, 30 credits is held',
+      dflt.posts.join() === 'POST /api/preview' && dflt.spent[0]?.amount === 2 && /under \$1 or 10 credits, as the first question says/.test(dflt.md) && dfltOver.posts.length === 0 && dfltOver.s1.held_cost === true && /over the owner's limit of 10 credits/.test(dfltOver.s1.error || ''),
+      `2 credits: ${dflt.posts.join(', ') || 'none'} · 30 credits: ${dfltOver.posts.join(', ') || 'none'} · ${dfltOver.s1.error || 'no error'}`);
+    // The owner named dollars only, and 0 credits in another audit: the unit they left out keeps the default, and 0 forbids.
+    const onlyUsd = await walkIn(withLimit({ usd: 2 }), 'preview', 'Generate preview'), zero = await walkIn(withLimit({ credits: 0 }), 'preview', 'Generate preview');
+    ok('spend: a unit the owner did not name keeps the default, and a limit of 0 holds every cost in that unit',
+      onlyUsd.posts.join() === 'POST /api/preview' && zero.posts.length === 0 && /over the owner's limit of 0 credits/.test(zero.s1.error || ''), `usd only: ${onlyUsd.posts.join(', ') || 'none'} · credits 0: ${zero.posts.join(', ') || 'none'} · ${zero.s1.error || 'no error'}`);
     const pack1 = await walkIn(a2, 'pack', 'Buy pack'), pack2 = await walkIn(a2, 'pack-again', 'Buy pack');
     ok('spend: $0.60 is under $1 and runs, and a second $0.60 in the same audit is held, because the audit would then have spent $1.20',
       pack1.posts.join() === 'POST /api/pack' && pack1.spent[0]?.amount === 0.6 && pack1.spent[0]?.unit === 'usd' && pack2.posts.length === 0 && pack2.s1.held_cost === true && /\$1\.20 with what this audit already spent/.test(pack2.s1.error || '') && /over the owner's limit of \$1/.test(pack2.s1.error || ''),
@@ -248,7 +253,9 @@ export async function run10(ok, { hasPw, only = [] } = {}) {
       const both = re => re.test(skill) && re.test(agents);
       const said = [
         [both(/Before any action that spends, read the cost the app shows \(credits or \$\)/), 'the cost rule'],
-        [both(/hold it and ask/), 'hold it and ask'],
+        [both(/stop and ask the owner in the chat before you skip it/i), 'stop and ask in the chat'],
+        [both(/spending under \$1 or 10 credits/), 'the limit in $ and credits'],
+        [/A held cost is a question, not a skip/.test(skill), 'a held cost is a question'],
         [both(/"spend"|`spend`/), 'the spend limit'],
         [both(/delete or close account; payment, billing or plan; API keys, tokens, secrets, passwords or two-step sign-in; the email address; connecting or disconnecting an integration; sharing; roles or permissions; exporting or deleting data/), 'the never-touch list'],
         [both(/pressing Save where a page has one/), 'the first question names Save'],

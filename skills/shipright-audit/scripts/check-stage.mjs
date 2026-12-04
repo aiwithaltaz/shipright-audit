@@ -322,10 +322,18 @@ export function check(md, dir = null) {
     }
     // Every task walk has its own walk.json. Result checks after owner-approved actions are leads too.
     let scriptActions = 0;
+    // Held for its cost (new in 0.10): a step or setting a script held because its cost was over the
+    // owner's limit or unclear. The owner is asked in the chat before it is skipped, so what is still
+    // held when the map is written is named in Not verified, with the answer.
+    const heldCost = [];
     for (const f of findAll(dir, 'walk.json')) {
-      try { const v = JSON.parse(readFileSync(f, 'utf8')); leads.push(...(v.leads || []).map(l => l.id)); scriptActions += (v.used_actions || []).length; } catch {}
+      try { const v = JSON.parse(readFileSync(f, 'utf8')); leads.push(...(v.leads || []).map(l => l.id)); scriptActions += (v.used_actions || []).length; heldCost.push(...((v.spend || {}).held || []).map(x => String(x.target || ''))); } catch {}
     }
-    try { const ex = find(dir, 'explore.json'); if (ex) { const use = JSON.parse(readFileSync(ex, 'utf8')).use || {}; scriptActions += (use.switches_flipped || 0) + (use.option_picks || 0) + (use.settings_changed || 0); } } catch {}
+    try { const ex = find(dir, 'explore.json'); if (ex) { const use = JSON.parse(readFileSync(ex, 'utf8')).use || {}; scriptActions += (use.switches_flipped || 0) + (use.option_picks || 0) + (use.settings_changed || 0); heldCost.push(...(use.ask_owner || []).map(x => String(x.name || ''))); } } catch {}
+    const plainly = t => String(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    for (const name of [...new Set(heldCost.filter(Boolean))]) {
+      if (!plainly(notVerifiedText).includes(plainly(name))) errors.push(`Held for its cost: "${name}" was held because its cost was over the owner's limit or unclear. Ask the owner in the chat before you skip it. On yes, run it ("cost_ok") and it leaves this list. On no, or with nobody to ask, name "${name}" in Not verified with the answer.`);
+    }
     // The owner's limits: when use-limits.json holds anything back, the header says so in the owner's words.
     const limitsFile = find(dir, 'use-limits.json');
     if (limitsFile) {
@@ -592,11 +600,19 @@ function selfTest() {
   for (const sub of ['screens', 'walks', 'walks/send']) mkdirSync(join(d3, sub));
   for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(d3, f), '');
   writeFileSync(join(d3, 'walks/send/walk.json'), JSON.stringify({ used_actions: [{ step: 1 }, { step: 2 }], leads: [{ id: 'W-send-1' }] }));
+  const dCost = mkdtempSync(join(tmpdir(), 'gate-cost-'));
+  for (const sub of ['screens', 'walks', 'walks/hd', 'explore']) mkdirSync(join(dCost, sub));
+  for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(dCost, f), '');
+  writeFileSync(join(dCost, 'walks/hd/walk.json'), JSON.stringify({ used_actions: [{ step: 1 }, { step: 2 }, { step: 3 }], leads: [], spend: { spent: [], held: [{ step: 4, target: 'Generate HD', why: 'it costs 30 credits, over the limit' }] } }));
+  writeFileSync(join(dCost, 'explore/explore.json'), JSON.stringify({ leads: [], use: { ask_owner: [{ name: 'HD previews (5 credits each)' }] } }));
   cov.push(
     ['used: yes with nothing in Left behind fails', check(yes).some(e => e.includes('Left behind lists nothing'))],
     ['used: yes with a count and a list passes', check(listed).length === 0],
     ['used: yes without a count fails', check(listed.replace('yes (3 actions)', 'yes')).some(e => e.includes('must give the count'))],
     ['used: no without the Not verified line fails', check(good.replace('- How features behave when used (switches, sending, results)\n', '')).some(e => e.includes('How features behave when used'))],
+    ['a step held for its cost and not named in Not verified fails', check(listed, dCost).some(e => e.includes('Held for its cost: "Generate HD"'))],
+    ['a setting held for its cost and not named in Not verified fails', check(listed, dCost).some(e => e.includes('Held for its cost: "HD previews (5 credits each)"'))],
+    ['held costs named in Not verified, with the answer, pass', check(listed.replace('- Screen reader behavior', '- Screen reader behavior\n- Generate HD: not run. It costs 30 credits, over the limit of 10, and the owner said no\n- HD previews (5 credits each): not changed. It shows a cost and the owner said no'), dCost).length === 0],
     ['used: no fails when a walk recorded owner-approved steps', check(good, d3).some(e => e.includes('the scripts flipped switches or ran owner-approved steps (2 action(s))'))],
     ['a result lead from a walk must be decided', check(listed + '\n## Script leads\n| Lead | Check | Decision |\n|---|---|---|\n', d3).some(e => e.includes('W-send-1 not decided'))],
     ['a decided walk lead passes', check(listed + '\n## Script leads\n| Lead | Check | Decision |\n|---|---|---|\n| W-send-1 | media | P01 |\n', d3).length === 0],

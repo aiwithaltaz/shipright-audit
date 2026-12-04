@@ -146,8 +146,16 @@ export async function settingsTests(ok, { hasPw } = {}) {
   ok('settings with the owner\'s yes: billing and plan, roles, sharing, integrations, tokens, the email address and deleting data are never touched, by name or by the heading they sit under',
     wrong.length === 0 && !yes.hits.some(h => h.startsWith('never=')) && yes.loads.every(l => l.endsWith('&hd=off&plan=Free&renew=on&role=Viewer&public=off&calendar=off&rotate=Every 90 days&showmail=off&wipe=off&autoreply=off'))
     && (yes.json.use.settings_never_touched || []).length === 8, wrong.join('; ') || `8 left alone; calls to them: ${yes.hits.filter(h => h.startsWith('never=')).length}`);
-  ok('settings with the owner\'s yes: a setting that shows a cost is left for the owner',
-    /^shows a cost \(5 credits\)/.test(yes.row('HD previews (5 credits each)').skipped || '') && yes.row('HD previews (5 credits each)').changed === false, yes.row('HD previews (5 credits each)').skipped || 'changed, or not found');
+  const asks = yes.json.use.ask_owner || [];
+  ok('settings with the owner\'s yes: a setting that shows a cost is held, and the question for the owner is printed and listed, so it is asked in the chat before it is skipped',
+    /^shows a cost \(5 credits\): stop and ask the owner in the chat before skipping it/.test(yes.row('HD previews (5 credits each)').skipped || '') && yes.row('HD previews (5 credits each)').changed === false
+    && asks.length === 1 && asks[0].name === 'HD previews (5 credits each)' && /^Before I skip it: the setting "HD previews \(5 credits each\)" shows a cost \(5 credits\)\. May I change it, then put it back\? Reply yes or no\.$/.test(asks[0].ask || ''),
+    `${yes.row('HD previews (5 credits each)').skipped || 'changed, or not found'} · asks: ${asks.map(x => x.ask).join(' | ') || 'none'}`);
+  const costYes = await run('account', { extra: ['--use'], limits: { answer: 'yes', owner_words: 'Yes, try HD previews once.', cost_ok: [{ name: 'HD previews', owner_words: 'Yes, try HD previews once.' }] } });
+  const hd = costYes.row('HD previews (5 credits each)');
+  ok('settings with the owner\'s yes: after the owner says yes to that cost ("cost_ok" in use-limits.json) the setting is tested like the others and put back',
+    hd.changed === true && hd.kept === true && hd.restored === true && hd.back_confirmed === true && hd.final === hd.before && (costYes.json.use.ask_owner || []).length === 0 && costYes.endsAsStarted,
+    hd.changed ? `off > ${hd.changed_to} > ${hd.after_reload}, ends ${hd.final}` : hd.skipped || 'not found');
   ok('settings with the owner\'s yes: a switch that replies to other people by itself is left alone: the yes to settings does not cover it',
     /^acts for other people the moment it is on/.test(yes.row('Auto-reply to new comments').skipped || '') && yes.row('Auto-reply to new comments').changed === false && !yes.hits.some(h => h.startsWith('never=autoreply')), yes.row('Auto-reply to new comments').skipped || 'changed, or not found');
   ok('settings with the owner\'s yes: the Display settings form with a Save button is tried too, both are kept, and both end where they started',

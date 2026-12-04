@@ -93,7 +93,8 @@
 //     account, payment, billing or plan, API keys, tokens, secrets, passwords, the email address,
 //     connecting or disconnecting an integration, sharing, roles or permissions, exporting or
 //     deleting data. The setting's name, its options, the heading it sits under, the page and its
-//     Save button are all read against that list. A setting that shows a cost is left for the owner,
+//     Save button are all read against that list. A setting that shows a cost is held and listed
+//     under "Ask the owner" (ask in the chat before skipping it; "cost_ok" in use-limits.json lets it run),
 //     and so is one that acts for other people the moment it is on (it publishes, or it sends,
 //     replies, posts or invites by itself).
 // --profile / --session: stay signed in (see crawl.mjs). The profile is tried first. If the app no longer
@@ -124,7 +125,7 @@
 // format is in browser.mjs). --use reads it (--limits <file>, or the nearest one above --out) and holds
 // every switch whose name matches a held action: it is listed as held, with the owner's words, never flipped.
 // Writes explore.json, explore.md and E##-*.png to --out. Exit 0 ran, 2 usage or missing Playwright.
-import { openContext, signInFlags, openTarget, pagesToVisit, widthsFlag, viewportFor, analyzeScript, mergeLeads, settle, useLimits, heldBy, auditPaths, landedOn, normUrl, uncover, dialogList, dialogNote, notFollowedList, notFollowedNote, parkMouse, DANGER, CHANGES, neverTouch, costsIn, SPENDS } from './browser.mjs';
+import { openContext, signInFlags, openTarget, pagesToVisit, widthsFlag, viewportFor, analyzeScript, mergeLeads, settle, useLimits, heldBy, auditPaths, landedOn, normUrl, uncover, dialogList, dialogNote, notFollowedList, notFollowedNote, parkMouse, DANGER, CHANGES, neverTouch, costsIn, SPENDS, costOk } from './browser.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 
@@ -319,7 +320,7 @@ async function flipToggles({ url, width, routeId, opener, reopen }) {
     else if (t.perItem || ITEM_ACTION.test(t.name)) row.skipped = 'changes one of the user\'s items, not a setting: needs its own yes';
     else if (ACCOUNT_PLACE.test(where) || ACCOUNT_PLACE.test(t.place) || ACCOUNT_PLACE.test(opener || '')) row.skipped = 'on a settings or account screen: needs its own yes';
     else if (neverTouch(t.name)) row.skipped = `never touched: ${neverTouch(t.name)}`;
-    else if (costsIn(t.name).length) row.skipped = `shows a cost (${costsIn(t.name)[0].text}): ask the owner before flipping it`;
+    else if (costsIn(t.name).length && !costOk(limits, t.name)) { row.skipped = `shows a cost (${costsIn(t.name)[0].text}): stop and ask the owner in the chat before skipping it`; row.ask = askSetting(t.name, costsIn(t.name)[0].text); }
     else if (ACTS_NOW.test(t.name)) row.skipped = 'acts for other people the moment it is on (it publishes, sends or replies): needs its own yes';
     else if (toggles.filter(x => x.flipped && x.page === row.page).length >= MAX_FLIPS) row.skipped = 'page limit reached';
     if (row.skipped) continue;
@@ -879,6 +880,8 @@ const DISPLAY_PLACE = /\b(display|appearance|view|reading|reader|text|theme|acce
 // Screens where a change reaches further than this browser: never a display place, whatever the heading says.
 const ACCOUNT_AREA = /account|billing|profile|admin|security|notification|privacy|team|members|integrations|workspace|organi[sz]ation|cookie|consent/i;
 const MAX_SETTINGS = 10; // changed per page
+// A setting that shows a cost is a question for the owner, asked in the chat before it is skipped.
+const askSetting = (name, shown) => `Before I skip it: the setting "${name}" shows a cost (${shown}). May I change it, then put it back? Reply yes or no.`;
 const MAX_SETTINGS_USE = 40; // with the owner's yes every setting on a settings page is tried
 // A switch that acts for other people the moment it is on: it publishes, or it sends, replies, posts,
 // invites or charges by itself. A yes to "change settings" is not a yes to that.
@@ -1153,7 +1156,7 @@ async function settingsPass(url, width, routeId) {
       else if (s.media) row.skipped = 'a media control (seek, volume, playback), not a setting';
       else if (s.filter) row.skipped = 'a filter, sort or search control, not a setting';
       else if (ITEM_ACTION.test(s.name) || (s.rows >= 3 && (s.rows_repeat || !inPlace))) row.skipped = 'on every row of a list, or changes one of the user\'s items: not a setting';
-      else if (USE && priced.length) row.skipped = `shows a cost (${priced[0].text}): ask the owner before changing it`;
+      else if (USE && priced.length && !costOk(limits, s.name)) { row.skipped = `shows a cost (${priced[0].text}): stop and ask the owner in the chat before skipping it`; row.ask = askSetting(s.name, priced[0].text); }
       else if (USE && ACTS_NOW.test(s.name)) row.skipped = 'acts for other people the moment it is on (it publishes, sends or replies): needs its own yes';
       // With the owner's yes every setting on a settings page is tried, whatever its name, apart from
       // the never list above. Without it: only what today's rules allow.
@@ -1712,11 +1715,13 @@ merged.forEach((l, i) => { l.id = `E${String(i + 1).padStart(2, '0')}`; if (!['c
 const heldSwitches = toggles.filter(t => t.held_by);
 const picked = optionRows.filter(r => r.picks.length);
 const changedSettings = settingRows.filter(r => r.changed), heldSettings = settingRows.filter(r => r.held_by), neverRows = settingRows.filter(r => r.never);
+// Every setting or switch held for its cost, once, with the question to ask the owner in the chat.
+const askRows = [...new Map([...settingRows, ...toggles].filter(r => r.ask).map(r => [r.name || r.switch, { name: r.name || r.switch, why: r.skipped, ask: r.ask }])).values()];
 const use = { enabled: USE, switches_found: toggles.length, switches_flipped: flipped.length, turned_back: flipped.filter(t => t.restored).length, back_after_reload: flipped.filter(t => !t.restored && t.back_after_reload).map(t => t.switch), not_turned_back: flipped.filter(t => !t.restored && !t.back_after_reload).map(t => t.switch),
   // Option picks count as actions only when they ran on the owner's yes (--use). Without it they ran signed out.
   option_controls_used: picked.length, option_picks: USE ? picked.reduce((a, r) => a + r.picks.length, 0) : 0, options_not_put_back: picked.filter(r => r.restored === false && !r.back_after_reload).map(r => r.control), options_back_after_reload: picked.filter(r => r.restored === false && r.back_after_reload).map(r => r.control),
   // The same rule for settings: each one changed counts as an action only when it ran on the owner's yes.
-  settings_found: settingRows.length, settings_tried: changedSettings.length, settings_changed: USE ? changedSettings.length : 0, settings_saved: changedSettings.filter(r => r.saves).length, settings_never_touched: [...new Set(neverRows.map(r => r.name))], settings_reset: changedSettings.filter(r => r.kept === false).map(r => r.name), settings_not_put_back: changedSettings.filter(r => !r.restored).map(r => r.name),
+  settings_found: settingRows.length, settings_tried: changedSettings.length, settings_changed: USE ? changedSettings.length : 0, settings_saved: changedSettings.filter(r => r.saves).length, settings_never_touched: [...new Set(neverRows.map(r => r.name))], ask_owner: askRows, settings_reset: changedSettings.filter(r => r.kept === false).map(r => r.name), settings_not_put_back: changedSettings.filter(r => !r.restored).map(r => r.name),
   limits: limits ? { file: limits.file, owner_words: limits.owner_words, held_actions: limits.held.map(h => h.action), held_switches: heldSwitches.map(t => ({ switch: t.switch, page: t.page, held_by: t.held_by })), held_settings: heldSettings.map(r => ({ setting: r.name, page: r.page, held_by: r.held_by })) } : null };
 const unique = [...explored.values()];
 const wasClicked = r => !/^not clicked|^could not click/.test(r.result || '');
@@ -1741,6 +1746,7 @@ const md = ['# Explore: every safe control', '',
     '| Page | Control | Kind | Options at first | Was on | After each pick | Vanished | Ends |', '| --- | --- | --- | --- | --- | --- | --- | --- |',
     ...optionRows.map(r => `| ${r.page} | ${r.control.replace(/\|/g, '/')} | ${r.form} | ${r.options_before.join(', ').replace(/\|/g, '/')} | ${r.was || ''} | ${r.skipped ? `not picked: ${r.skipped}` : r.picks.map(p => `${p.picked}: ${p.shows.join(', ')}`).join(' · ').replace(/\|/g, '/')} | ${r.vanished.map(v => v.option).join(', ')} | ${r.skipped ? '' : r.restored === false ? (r.back_after_reload ? 'back after a reload' : `NOT PUT BACK (${r.ends_on || 'unknown'})`) : r.restored ? 'back as it was' : 'nothing was selected before'} |`)]
     : [PICK ? 'No theme switcher, view toggle or segmented control was found.' : 'Not checked. Picking options needs the owner\'s yes (run this again with `--use`).']),
+  ...(askRows.length ? ['', '## Ask the owner', '', 'Held for its cost. **Stop and ask the owner in the chat before you skip it.** On yes, add the name to "cost_ok" in use-limits.json and run this again. On no, name it in Not verified.', '', ...askRows.map(x => `- ${x.ask}`)] : []),
   '', '## Settings after a reload', '', ...(settingRows.length ? [`${PICK ? (USE ? 'Changed with the owner\'s yes' : 'Changed because the run was not signed in (nothing is saved to an account)') : 'Not changed'}: each setting on a settings panel or page was changed, the page was loaded again, and the setting was read. Then it was put back. A setting that shows its old value after the reload is in a setting-not-kept lead. ${changedSettings.length} changed, ${use.settings_reset.length} reset after the reload.${USE ? ` With the owner's yes every setting on a settings page is tried, the ones saved with a Save button too: ${use.settings_saved} saved with a Save button, and each one was put back, saved again and read after one more reload.${neverRows.length ? ` Never touched, whatever the yes: ${[...new Set(neverRows.map(r => `"${r.name}" (${r.never})`))].slice(0, 12).join(', ')}.` : ''}` : ''}${USE && changedSettings.length ? ` Count each changed setting as one action in the header's "Used as a user" count (${use.settings_changed} settings changed).` : ''}${use.settings_not_put_back.length ? ` **Not put back: ${use.settings_not_put_back.join(', ')}. Tell the owner and list it in Left behind.**` : ''}${heldSettings.length ? ` Held by the owner's limits and not changed: ${heldSettings.map(r => `"${r.name}" (${r.held_by})`).join(', ')}. Name what was held in Not verified.` : ''} Controls that were left alone are listed once, at most 8 per reason on a page.`, '',
     '| Page | Panel or opener | Setting | Kind | Was | Changed to | After the reload | Kept | Ends |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     ...settingRows.map(r => `| ${r.page} | ${r.opener || r.place || '(on the page)'} | ${r.name.replace(/\|/g, '/')} | ${r.kind} | ${String(r.before).replace(/\|/g, '/')} | ${r.changed ? String(r.changed_to).replace(/\|/g, '/') : `not changed: ${r.skipped}`} | ${r.changed ? (r.after_reload === null ? 'not found' : String(r.after_reload).replace(/\|/g, '/')) : ''} | ${!r.changed ? '' : r.kept === false ? '**no: reset**' : r.kept ? 'yes' : `unknown${r.note ? ` (${r.note})` : ''}`} | ${!r.changed ? '' : r.restored ? (r.back_confirmed ? `back as it was, read after a reload${r.saved_with ? ` (saved with "${r.saved_with}")` : ''}` : r.back_after_reload ? 'back after a reload' : 'back as it was') : `NOT PUT BACK (${r.final})`} |`)]
@@ -1757,3 +1763,4 @@ md.push(...dialogNote(local));
 md.push(...notFollowedNote(local));
 writeFileSync(join(outDir, 'explore.md'), md.join('\n') + '\n');
 console.log(`explore: ${totals.controls} control(s), ${totals.opened_something} opened something, ${merged.length} lead(s), ${totals.not_clicked} not clicked${USE ? `, ${use.switches_flipped} switch(es) flipped, ${use.turned_back} turned back${use.back_after_reload.length ? `, ${use.back_after_reload.length} back after reload` : ''}${use.not_turned_back.length ? `, ${use.not_turned_back.length} NOT BACK` : ''}` : ''}${limits ? `, ${heldSwitches.length + heldSettings.length} held by the owner's limits` : ''}${changedSettings.length ? `, ${changedSettings.length} setting(s) changed, ${use.settings_reset.length} reset after a reload${use.settings_not_put_back.length ? `, ${use.settings_not_put_back.length} NOT PUT BACK` : ''}` : ''} · ${outDir}`);
+for (const x of askRows) console.log(`explore: STOP. "${x.name}" was held for its cost. Ask the owner in the chat now, as the last thing on screen, and wait: ${x.ask}\n      On yes: add its name to "cost_ok" in use-limits.json and run this again. On no: name it in Not verified. Never skip it without asking.`);
