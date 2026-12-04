@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Library</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: Arial, sans-serif; margin: 0; color: #1c1c1c; }
+header { display: flex; gap: 16px; align-items: center; padding: 12px 24px; border-bottom: 1px solid #ddd; }
+button { padding: 8px 14px; font: inherit; border: 1px solid #999; border-radius: 8px; background: #fff; }
+.row { display: flex; align-items: flex-start; }
+.side { width: 0; overflow: hidden; visibility: hidden; border-right: 1px solid #ddd; transition: width 250ms ease-out, visibility 0s linear 250ms; }
+.side.open { width: 280px; visibility: visible; transition-delay: 0s; }
+.side .inner { width: 280px; padding: 24px; }
+.side label { display: block; margin: 10px 0; }
+main { flex: 1; min-width: 0; padding: 24px; }
+li { padding: 10px 0; border-bottom: 1px solid #eee; }
+ul { list-style: none; padding: 0; max-width: 560px; }
+</style></head>
+<body>
+<header><button id="open" aria-expanded="false" aria-controls="side">Shelves</button><strong>Library</strong></header>
+<div class="row">
+  <aside class="side" id="side" aria-label="Shelves">
+    <div class="inner">
+      <h2>Pick a shelf</h2>
+      <label><input type="radio" name="shelf" checked> Every shelf in the house</label>
+      <label><input type="radio" name="shelf"> Only the hallway shelf</label>
+      <p>Books that are lent out stay on their shelf in this list.</p>
+    </div>
+  </aside>
+  <main>
+    <h1>Books to read next</h1>
+    <ul>
+      <li>A book about walking the coast, 280 pages</li>
+      <li>A short guide to garden birds</li>
+      <li>A history of the village mill</li>
+      <li>Notes on growing herbs indoors</li>
+    </ul>
+  </main>
+</div>
+<script>
+  const side = document.getElementById('side'), open = document.getElementById('open');
+  const set = on => { side.classList.toggle('open', on); open.setAttribute('aria-expanded', String(on)); };
+  open.onclick = () => set(!side.classList.contains('open'));
+  addEventListener('keydown', e => { if (e.key === 'Escape') set(false); });
+</script>
+</body>
+</html>

@@ -52,6 +52,23 @@
 //                        themselves, while the content starts at the top
 //   risky-default        a checkbox or switch on a create or edit form with go-live words ("Turn on
 //                        right away", "Publish"), ticked by default, with no preview of what goes live
+// Four checks added in 0.11, pixel-level craft (V21 to V24 in references/visual-craft.md):
+//   off-grid             a block whose left edge is 1 to 6px off the edge most blocks in its stack share
+//   icon-size-mix        icons of different sizes in one row or rail of 3 or more controls
+//   content-width        at 1100 wide or more: a working screen in one column under 60% of the width,
+//                        with nothing beside it, that scrolls. At any width: text lines over 95 characters
+//   uneven-gaps          5 or more neighbors of one kind where one gap is 5 to 12px off the others
+// Mode switches and settings in context (new in 0.11, lenses L11 and L12 in references/heuristics.md):
+//   many-settings-before-action  on a work screen, more than 8 choice controls (dropdowns, switches,
+//                        checkboxes, choice groups, sliders) above the screen's main action
+// It also returns "modes": each mode control found (Free or Pro, Live or Test, Personal or Team, Draft
+// or Live, or a "Test mode" switch), and whether it sits in a settings page or panel. Not a lead: the
+// pain map answers 4 questions about each one. visual.mjs adds the lead mode-in-settings when a mode is
+// switched only inside Settings.
+// The generic AI-built look (new in 0.11, references/ai-slop.md): it returns "slop", the signs it can
+// measure out of the checklist's 10 (a purple-to-blue gradient, emoji as icons, glass blur on 3 or more
+// surfaces, every section centered, a grid of identical cards, decorative blobs, hype copy, placeholder
+// text, the same pill buttons everywhere). Signals for T8 in the First impression, never leads.
 // One more check lives in a second function at the end of this file, SHIPRIGHT_LAYERS (V16):
 //   see-through-layer    a sticky or fixed layer (top bar, chip, message box, bottom bar) with no solid
 //                        background, while page content sits under it. It looks at the page as it is
@@ -1175,6 +1192,333 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
     motion.moving = motion.moving.map(x => ({ what: x.what, props: x.props, ms: x.ms, forever: x.forever }));
   } catch (e) {}
 
+  // ---- Pixel-level craft (new in 0.11, V21 to V24) ------------------------------------------------
+  // What a senior designer sees at a glance: a block a few pixels off the column the others share, icons
+  // of different sizes in one row, a working screen squeezed into a narrow column (or lines too long to
+  // read), and gaps between siblings that are almost, but not quite, the same.
+  const craft = { content_width: null };
+  try {
+    const vw = document.documentElement.clientWidth, vh = innerHeight;
+    const rect = el => el.getBoundingClientRect();
+    const hasWords = t => /[\p{L}\p{N}]/u.test(t || '');
+    const styleOf = el => getComputedStyle(el);
+    const inFlow = el => { const st = styleOf(el); return st.position !== 'absolute' && st.position !== 'fixed' && st.position !== 'sticky' && st.float === 'none' && st.display !== 'contents'; };
+    const still = el => { const st = styleOf(el); return st.transform === 'none' && st.translate === 'none'; };
+    const most = nums => { const m = new Map(); for (const n of nums) { const k = Math.round(n * 2) / 2; m.set(k, (m.get(k) || 0) + 1); } return [...m.entries()].sort((a, b) => b[1] - a[1])[0] || [0, 0]; };
+
+    // off-grid: a block whose left edge is 1 to 6px off the edge most of its siblings share.
+    {
+      const OFF_MIN = 1, OFF_MAX = 6;
+      let worst = null;
+      for (const parent of document.querySelectorAll('body, body *')) {
+        if (parent.children.length < 4 || !inScope(parent) || parent.closest('svg, table, pre, code, select, [role=toolbar], [role=tablist], [role=menu]')) continue;
+        const kids = [...parent.children].filter(k => shown(k) && inFlow(k) && still(k) && !/^inline/.test(styleOf(k).display) && !k.matches('hr, br, input, svg, img') && rect(k).width >= 80 && rect(k).height >= 14);
+        if (kids.length < 4) continue;
+        // One under the other: a stack, not a row.
+        const rs = kids.map(rect);
+        if (rs.some((r, i) => i && r.top < rs[i - 1].bottom - 1)) continue;
+        const [edge, n] = most(rs.map(r => r.left));
+        if (n < 3 || n < kids.length * 0.6) continue;
+        const [rightEdge] = most(rs.filter(r => Math.abs(r.left - edge) <= 0.5).map(r => r.right));
+        const odd = kids.map((k, i) => ({ k, i, d: rs[i].left - edge, dr: rightEdge - rs[i].right })).filter(o => Math.abs(o.d) >= OFF_MIN && Math.abs(o.d) <= OFF_MAX);
+        if (!odd.length || odd.length > 2) continue;
+        // Every other block is on the edge: a mix of 3 or more edges is a layout, not a slip.
+        if (kids.length - n - odd.length > 0) continue;
+        for (const o of odd) {
+          // Narrower or wider by the same amount on both sides: an inset on purpose (a focus ring, a bleed).
+          if (Math.abs(o.d - o.dr) <= 0.75) continue;
+          if (!worst || Math.abs(o.d) > Math.abs(worst.d)) worst = { ...o, n, kids, rs };
+        }
+      }
+      if (worst) {
+        const near = worst.rs[worst.i ? worst.i - 1 : worst.i + 1], px = Math.round(Math.abs(worst.d) * 10) / 10;
+        add({ kind: 'off-grid', group: 'off-grid', what: `A block sits ${px}px ${worst.d > 0 ? 'right' : 'left'} of the edge the ${worst.n} blocks around it share: ${describe(worst.k)}`, detail: { off_px: px, side: worst.d > 0 ? 'right' : 'left', shared_by: worst.n, block: describe(worst.k) }, crop: pageBox([worst.rs[worst.i], near], 12) }, worst.k);
+      }
+    }
+
+    // icon-size-mix: icons of different sizes in one row or one rail of controls.
+    {
+      const CONTROL = 'button, a[href], [role=button], [role=tab], [role=menuitem]';
+      const iconOf = ctl => {
+        const ic = [...ctl.querySelectorAll('svg, img, i[class*=icon i], span[class*=icon i], [class*=material-icons i], [class*=material-symbols i]')].filter(shown).find(x => { const r = rect(x); return r.width >= 8 && r.width <= 40 && r.height >= 8 && r.height <= 40 && Math.abs(r.width - r.height) <= Math.max(r.width, r.height) * 0.3; });
+        if (!ic) return null;
+        if (/avatar|logo|photo|profile|flag|brand|emoji|spinner|loader/i.test([typeof ic.className === 'string' ? ic.className : (ic.getAttribute('class') || ''), ic.getAttribute('alt') || '', ic.getAttribute('src') || ''].join(' '))) return null;
+        if (ic.matches('img') && parseFloat(styleOf(ic).borderTopLeftRadius) >= rect(ic).width / 2 - 1) return null;
+        // An arrow or caret after the words is not the control's own icon.
+        if (hasWords(text(ctl))) { const range = document.createRange(); range.selectNodeContents(ctl); const words = [...range.getClientRects()].filter(r => r.width > 2 && !(r.left >= rect(ic).left - 1 && r.right <= rect(ic).right + 1)); if (words.length && rect(ic).left >= Math.min(...words.map(r => r.left)) + 4) return null; }
+        return ic;
+      };
+      let worst = null;
+      const seen = new Set();
+      for (const ctl of document.querySelectorAll(CONTROL)) {
+        const host = ctl.parentElement && ctl.parentElement.matches('li') ? ctl.parentElement.parentElement : ctl.parentElement;
+        if (!host || seen.has(host) || !inScope(host)) continue;
+        seen.add(host);
+        const ctls = [...host.querySelectorAll(CONTROL)].filter(c => shown(c) && (c.parentElement === host || (c.parentElement.matches('li') && c.parentElement.parentElement === host)));
+        const icons = ctls.map(c => ({ c, ic: iconOf(c) })).filter(x => x.ic).map(x => ({ ...x, r: rect(x.ic), size: Math.round(Math.max(rect(x.ic).width, rect(x.ic).height)) }));
+        if (icons.length < 3) continue;
+        // One row (the same height on screen) or one rail (the same distance from the left).
+        const mid = a => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)];
+        const cy = mid(icons.map(x => x.r.top + x.r.height / 2)), cx = mid(icons.map(x => x.r.left + x.r.width / 2));
+        const row = icons.filter(x => Math.abs(x.r.top + x.r.height / 2 - cy) <= 8), rail = icons.filter(x => Math.abs(x.r.left + x.r.width / 2 - cx) <= 8);
+        const line = row.length >= rail.length ? row : rail;
+        if (line.length < 3) continue;
+        const [size, n] = most(line.map(x => x.size));
+        if (n < line.length / 2) continue;
+        const odd = line.filter(x => Math.abs(x.size - size) >= 2 && Math.max(x.size, size) / Math.min(x.size, size) <= 1.6);
+        if (!odd.length || line.length - n - odd.length > 0) continue;
+        if (!worst || odd.length > worst.odd.length) worst = { host, line, odd, size, n, rail: line === rail && line !== row };
+      }
+      if (worst) {
+        const name = x => (text(x.c) || x.c.getAttribute('aria-label') || x.c.getAttribute('title') || 'no name').slice(0, 24);
+        add({ kind: 'icon-size-mix', group: 'icon-size-mix', what: `Icons in one ${worst.rail ? 'rail' : 'row'} of controls have different sizes: ${worst.n} are ${worst.size}px, and ${worst.odd.map(x => `"${name(x)}" is ${x.size}px`).join(', ')}`, detail: { sizes: worst.line.map(x => x.size), usual_px: worst.size, odd: worst.odd.map(x => ({ control: name(x), px: x.size })) }, crop: pageBox(worst.line.map(x => rect(x.c)), 10) }, worst.host);
+      }
+    }
+
+    // content-width: on a desktop screen, a working screen squeezed into a narrow column with nothing
+    // beside it; and at any width, text lines too long to read.
+    if (!opts.within) {
+      const pieces = [...document.querySelectorAll('body *')].filter(el => shown(el) && (ownText(el).length > 1 || el.matches('img, video, canvas, input, select, textarea, button')) && rect(el).width > 0 && rect(el).width <= vw + 2);
+      if (pieces.length) {
+        const left = Math.max(0, Math.min(...pieces.map(el => rect(el).left))), right = Math.min(vw, Math.max(...pieces.map(el => rect(el).right)));
+        const controls = [...document.querySelectorAll('button, a[href], input, select, textarea, [role=button], [role=tab], [role=switch]')].filter(shown).length;
+        const all = pieces.reduce((n, el) => n + ownText(el).length, 0);
+        const prose = [...document.querySelectorAll('p, li, blockquote, dd')].filter(el => shown(el) && ownText(el).length > 120).reduce((n, el) => n + ownText(el).length, 0);
+        const pageH = document.documentElement.scrollHeight;
+        craft.content_width = { px: Math.round(right - left), share: Math.round((right - left) / vw * 100), viewport: vw, controls, scrolls: pageH > vh + 40 };
+        const signIn = !!document.querySelector('input[type=password]');
+        const fields = [...document.querySelectorAll('input:not([type=hidden]):not([type=search]), select, textarea')].filter(shown).length;
+        // A reading page is meant to be narrow, and so are a form, a sign-in card and a short message. A
+        // working screen with many controls that scrolls while most of the width stays empty is not.
+        if (vw >= 1100 && right - left >= 240 && right - left < vw * 0.6 && controls >= 8 && fields < controls * 0.3 && pageH > vh * 1.25 && prose < all * 0.4 && !signIn) {
+          add({ kind: 'content-width', group: 'content-width|narrow', what: `The whole screen sits in a column ${Math.round(right - left)}px wide, ${Math.round((right - left) / vw * 100)}% of a ${vw}px desktop screen, with nothing beside it, and it scrolls for ${Math.round(pageH / vh * 10) / 10} screens. ${controls} controls share that column while the rest of the width stays empty`, detail: { how: 'narrow column', column_px: Math.round(right - left), share: Math.round((right - left) / vw * 100), viewport: vw, controls, screens_tall: Math.round(pageH / vh * 10) / 10 }, crop: { x: 0, y: 0, width: vw, height: Math.min(vh, 900) } }, document.querySelector('main') || document.body);
+        }
+      }
+      let long = null;
+      for (const el of document.querySelectorAll('p, li, dd, blockquote')) {
+        if (!shown(el) || !inScope(el) || el.closest('pre, code, [contenteditable=true]') || ownText(el).length < 240) continue;
+        const range = document.createRange(); range.selectNodeContents(el);
+        const fs = parseFloat(styleOf(el).fontSize) || 16;
+        const tops = [...range.getClientRects()].filter(r => r.width > 2).map(r => r.top).sort((a, b) => a - b);
+        const lines = tops.filter((t, i) => !i || t - tops[i - 1] > fs * 0.6).length;
+        if (lines < 3) continue;
+        const per = Math.round(text(el).length / (lines - 0.5));
+        if (per > 95 && (!long || per > long.per)) long = { el, per, lines };
+      }
+      if (long) add({ kind: 'content-width', group: 'content-width|long-lines', what: `Text lines run about ${long.per} characters wide (45 to 75 reads best, over 90 the eye loses its place): "${text(long.el).slice(0, 60)}..."`, detail: { how: 'long lines', chars_per_line: long.per, lines: long.lines, width_px: Math.round(rect(long.el).width) } }, long.el);
+    }
+
+    // uneven-gaps: siblings of one kind where one gap is a few pixels off the others. A gap that is
+    // much bigger groups things on purpose; a gap 5 to 12px off is a slip.
+    {
+      const DIFF_MIN = 4, DIFF_MAX = 12;
+      let worst = null;
+      for (const parent of document.querySelectorAll('body, body *')) {
+        if (parent.children.length < 5 || !inScope(parent) || parent.closest('svg, table, pre, code, select')) continue;
+        const kids = [...parent.children].filter(k => shown(k) && inFlow(k) && still(k) && styleOf(k).display !== 'inline');
+        // Runs of 5 or more neighbors of the same kind, with nothing else between them.
+        for (let i = 0; i < kids.length;) {
+          // The same kind: the same tag and the same size across the stack or row. Not the same class
+          // list, because the odd gap often comes from one extra spacing class.
+          const alike = (x, y) => { const p = rect(x), q = rect(y); return x.tagName === y.tagName && ((Math.abs(p.left - q.left) <= 2 && Math.abs(p.width - q.width) <= 2) || (Math.abs(p.top - q.top) <= 2 && Math.abs(p.height - q.height) <= 2)); };
+          let j = i + 1;
+          while (j < kids.length && alike(kids[i], kids[j])) j++;
+          const run = kids.slice(i, j); i = j;
+          if (run.length < 5 || rect(run[0]).width < 24 || rect(run[0]).height < 12) continue;
+          const rs = run.map(rect);
+          const stacked = rs.every((r, k) => !k || (Math.abs(r.left - rs[0].left) <= 2 && r.top >= rs[k - 1].bottom - 1));
+          const inRow = rs.every((r, k) => !k || (Math.abs(r.top - rs[0].top) <= 2 && r.left >= rs[k - 1].right - 1));
+          if (!stacked && !inRow) continue;
+          const gaps = rs.slice(1).map((r, k) => Math.round((stacked ? r.top - rs[k].bottom : r.left - rs[k].right) * 2) / 2);
+          const [usual, n] = most(gaps);
+          const odd = gaps.map((g, k) => ({ g, k })).filter(x => Math.abs(x.g - usual) > 1);
+          if (!odd.length || odd.length > 2 || n < 3 || n + odd.length !== gaps.length) continue;
+          const slips = odd.filter(x => Math.abs(x.g - usual) > DIFF_MIN && Math.abs(x.g - usual) <= DIFF_MAX);
+          if (slips.length !== odd.length) continue;
+          const o = slips.sort((a, b) => Math.abs(b.g - usual) - Math.abs(a.g - usual))[0];
+          if (!worst || Math.abs(o.g - usual) > Math.abs(worst.o.g - worst.usual)) worst = { run, rs, gaps, usual, o, stacked };
+        }
+      }
+      if (worst) {
+        const a = worst.run[worst.o.k], b = worst.run[worst.o.k + 1];
+        add({ kind: 'uneven-gaps', group: 'uneven-gaps', what: `The gaps between ${worst.run.length} ${worst.stacked ? 'stacked' : 'side-by-side'} items of one kind are not the same: ${worst.gaps.join(', ')}px. One gap is ${worst.o.g}px where the others are ${worst.usual}px, and nothing sits between those two items to explain it (${describe(a)})`, detail: { gaps_px: worst.gaps, usual_px: worst.usual, odd_px: worst.o.g, items: worst.run.length, between: [describe(a), describe(b)] }, crop: pageBox([rect(a), rect(b)], 12) }, b);
+      }
+    }
+  } catch (e) {}
+
+  // ---- Mode switches, and settings before the main action (new in 0.11) ---------------------------
+  // A mode changes what the whole app does: Free or Pro, Live or Test, Personal or Team, Draft or Live.
+  // Every mode control found is returned in "modes" (not a lead: the pain map answers 4 questions about
+  // each one in its Mode switches table). A control that sits in a settings page or panel is marked, so
+  // visual.mjs can report a mode that is switched only inside Settings (mode-in-settings).
+  // many-settings-before-action: on a work screen, more than 8 choice controls (dropdowns, switches,
+  // checkboxes, choice groups, sliders, number fields) above the screen's main action ("Start", "Record",
+  // "Generate"). The user passes them all first. Text fields are content, not settings. A settings page
+  // and a data-entry form are not flagged.
+  const modes = [];
+  try {
+    const rect = el => el.getBoundingClientRect();
+    const SETTINGS = /\b(settings?|preferences|account|profile|options|configuration|config)\b/i;
+    const pageIsSettings = SETTINGS.test(decodeURIComponent(location.pathname + location.hash).replace(/[-_/.#]+/g, ' ')) || SETTINGS.test(text(document.querySelector('h1') || document.createElement('i'))) || SETTINGS.test(document.title);
+    const inSettings = el => {
+      if (pageIsSettings) return true;
+      for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
+        if (!box.matches('[role=dialog], dialog, aside, section, details, form, fieldset, [class*=settings i], [class*=preferences i], [id*=settings i], [class*=drawer i], [class*=panel i], [class*=popover i], [role=menu]')) continue;
+        const head = box.querySelector('h1, h2, h3, h4, [role=heading], summary, legend');
+        if (SETTINGS.test([box.getAttribute('aria-label') || '', box.id || '', typeof box.className === 'string' ? box.className : '', head ? text(head) : ''].join(' ').replace(/[-_]+/g, ' '))) return true;
+      }
+      return false;
+    };
+    const labelOf = el => {
+      const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => document.getElementById(id)).filter(Boolean).map(text).join(' ');
+      const lab = el.id ? [...document.querySelectorAll(`label[for="${CSS.escape(el.id)}"]`)].map(text).join(' ') : '';
+      const wrap = el.closest('label');
+      return (el.getAttribute('aria-label') || by || lab || (wrap ? text(wrap) : '') || text(el) || el.getAttribute('title') || '').replace(/\s+/g, ' ').trim();
+    };
+    const PAIRS = [
+      ['Free / Pro', /^(free|basic|starter|lite)( plan| mode| tier)?$/i, /^(pro|premium|plus|paid)( plan| mode| tier)?$/i],
+      ['Live / Test', /^(live|production|real)( mode| data| keys)?$/i, /^(test|sandbox|demo|staging)( mode| data| keys)?$/i],
+      ['Personal / Team', /^(personal|individual|just me|solo)( account| mode| workspace)?$/i, /^(team|work|business|organi[sz]ation|company)( account| mode| workspace)?$/i],
+      ['Draft / Live', /^(draft|unpublished)( mode)?$/i, /^(live|published|public)( mode)?$/i],
+    ];
+    const ONE = /\b(test|sandbox|demo|live|production|pro|team|draft) mode\b/i;
+    const note = (mode, el, options, current) => {
+      const where = inSettings(el);
+      const have = modes.find(m => m.mode.toLowerCase() === mode.toLowerCase() && m.in_settings === where);
+      if (have) { have.shown = have.shown || shown(el); return; }
+      modes.push({ mode, options, current: current || null, shown: shown(el), in_settings: where, control: describe(el), mark: shown(el) ? tag(el) : null });
+    };
+    for (const g of document.querySelectorAll('[role=radiogroup], fieldset, select, [role=group], [class*=segment i], [class*=switcher i], [class*=toggle-group i], [class*=mode i]')) {
+      if (g.closest('[role=tablist]') || !inScope(g)) continue;
+      let options;
+      if (g.matches('select')) options = [...g.options].map(o => ({ t: o.textContent.replace(/\s+/g, ' ').trim(), on: o.selected }));
+      else options = [...g.querySelectorAll('[role=radio], [aria-pressed], [aria-checked], input[type=radio], button')].filter(o => !o.matches('[role=tab]')).map(o => ({ t: labelOf(o), on: o.checked === true || ['aria-pressed', 'aria-checked', 'aria-selected'].some(k => o.getAttribute(k) === 'true') }));
+      options = options.filter(o => o.t);
+      if (options.length < 2 || options.length > 4) continue;
+      const pair = PAIRS.find(([, a, b]) => options.some(o => a.test(o.t)) && options.some(o => b.test(o.t)));
+      if (pair) note(pair[0], g, options.map(o => o.t), (options.find(o => o.on) || {}).t);
+    }
+    for (const sw of document.querySelectorAll('[role=switch], input[type=checkbox]')) {
+      const l = labelOf(sw), m = l.length <= 48 && l.match(ONE);
+      if (m && inScope(sw)) note(m[0].replace(/^\w/, c => c.toUpperCase()), sw, ['on', 'off'], (sw.checked === true || sw.getAttribute('aria-checked') === 'true') ? 'on' : 'off');
+    }
+
+    if (!opts.within && !pageIsSettings) {
+      const START = /^(start|begin|record|go live|launch|run|play|generate|create|make|build|render|export|send|publish|post|book|scan|analy[sz]e|convert|translate|upload|import)\b/i;
+      const nameOf = b => (text(b) || b.value || b.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+      const filled = b => { const c = rgba(getComputedStyle(b).backgroundColor); const under = backdrop(b); return !!c && c.a > 0.5 && (!under || contrast(c, under) >= 1.6); };
+      const main = [...document.querySelectorAll('button, [role=button], input[type=submit], a[class*=btn i], a[class*=button i]')]
+        .filter(b => shown(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true' && START.test(nameOf(b)) && nameOf(b).length <= 32 && !b.closest('nav, header, [role=dialog], dialog, [role=menu], [role=toolbar], li, tr, article, [class*=card i]'))
+        .sort((x, y) => (filled(y) - filled(x)) || (rect(y).width * rect(y).height - rect(x).width * rect(x).height))[0];
+      if (main) {
+        const top = rect(main).top;
+        const KINDS = [['dropdown', 'select, [role=combobox], button[aria-haspopup=listbox]'], ['switch', '[role=switch], input[type=checkbox][class*=switch i], input[type=checkbox][class*=toggle i]'], ['checkbox', 'input[type=checkbox], [role=checkbox]'], ['choice group', '[role=radiogroup], input[type=radio], [role=radio]'], ['slider', 'input[type=range], [role=slider]'], ['number field', 'input[type=number]'], ['color picker', 'input[type=color]']];
+        const seen = new Set(), tally = {}, names = [];
+        for (const [kind, sel] of KINDS) for (const el of document.querySelectorAll(sel)) {
+          // A choice group counts once, whatever it is built from.
+          const one = el.closest('[role=radiogroup]') || (el.matches('input[type=radio]') && el.name ? document.querySelector(`input[type=radio][name="${CSS.escape(el.name)}"]`) : el);
+          if (seen.has(one) || !shown(el) || el.disabled || rect(el).bottom > top + 2 || el.closest('nav, header, [role=dialog], dialog, [role=menu]')) continue;
+          seen.add(one);
+          tally[kind] = (tally[kind] || 0) + 1;
+          const l = (one === el ? labelOf(el) : (one.getAttribute('aria-label') || labelOf(el))).slice(0, 30);
+          if (l) names.push(l);
+        }
+        const count = seen.size;
+        const form = main.closest('form');
+        const dataEntry = !!form && [...form.querySelectorAll('input:not([type]), input[type=text], input[type=email], input[type=tel], input[type=url], textarea')].filter(shown).length >= 3;
+        if (count > 8 && !dataEntry) {
+          const list = Object.entries(tally).map(([k, c]) => `${c} ${k}${c === 1 ? '' : (k.endsWith('x') || k.endsWith('ch') ? 'es' : 's')}`).join(', ');
+          const first = [...seen].filter(el => el.isConnected).map(rect).sort((x, y) => x.top - y.top)[0];
+          add({ kind: 'many-settings-before-action', group: 'many-settings-before-action', what: `${count} settings sit above "${nameOf(main)}", the screen's main action: ${list}. The user passes all of them first. Which ones matter at this moment, and which are set once? (Lens: Settings in context)`, detail: { settings: count, action: nameOf(main), kinds: tally, names: names.slice(0, 16) }, crop: pageBox([first, rect(main)], 16) }, main);
+        }
+      }
+    }
+  } catch (e) {}
+
+  // ---- The generic AI-built look (new in 0.11, references/ai-slop.md) -----------------------------
+  // 10 signs of a page nobody made a decision about. 9 can be measured here; the 10th (a default
+  // component-library look) is judged by eye. These are signals for T8 in the First impression, never
+  // leads: slop alone is not a pain.
+  const slop = { of: 10, measured: 9, hits: [] };
+  try {
+    const hit = (sign, what, count) => slop.hits.push({ sign, what, count });
+    const vw = document.documentElement.clientWidth;
+    const rect = el => el.getBoundingClientRect();
+    const hue = c => { const r = c.r / 255, g = c.g / 255, b = c.b / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (d < 0.12 || mx < 0.25) return null; let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; return h < 0 ? h + 360 : h; };
+    const hues = img => (String(img).match(/rgba?\([^)]+\)/g) || []).map(rgba).filter(c => c && c.a > 0.3).map(hue).filter(h => h !== null);
+    const all = [...document.querySelectorAll('body *')].filter(shown);
+    const BUTTON = 'button, [role=button], a[class*=btn i], a[class*=button i], input[type=submit]';
+
+    // 1. A purple-to-blue (or purple-to-pink) gradient on the hero, on buttons or on headline text.
+    const grads = all.filter(el => {
+      const st = getComputedStyle(el);
+      if (!/gradient/.test(st.backgroundImage)) return false;
+      const r = rect(el), clip = /text/.test(st.webkitBackgroundClip || st.backgroundClip || '');
+      if (!(r.width >= vw * 0.5 && r.height >= 120) && !el.matches(BUTTON) && !clip) return false;
+      const hs = hues(st.backgroundImage);
+      return hs.some(h => h >= 255 && h <= 300) && hs.some(h => (h >= 195 && h < 255) || (h > 300 && h <= 340));
+    });
+    if (grads.length) hit('purple-gradient', `a purple-to-blue gradient on ${grads.some(el => el.matches(BUTTON)) ? 'buttons' : 'the hero'}${grads.length > 1 ? ` (${grads.length} places)` : ''}`, grads.length);
+
+    // 2. Emoji used as icons: an emoji alone in a tile, or leading a button, a link or a card title.
+    const EMOJI = /\p{Emoji_Presentation}|\p{Extended_Pictographic}️/u, LEAD = /^(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}️)/u;
+    const emoji = all.filter(el => { const t = ownText(el); if (!t || !EMOJI.test(t)) return false; return (t.length <= 6 && !/[\p{L}\p{N}]/u.test(t)) || (el.matches('button, a, [role=button], h1, h2, h3, h4, li, summary') && LEAD.test(t)); });
+    if (emoji.length >= 3) hit('emoji-icons', `${emoji.length} emoji used as icons (${emoji.slice(0, 4).map(el => (ownText(el).match(EMOJI) || [''])[0]).join(' ')})`, emoji.length);
+
+    // 3. Glass blur on most surfaces.
+    const glass = all.filter(el => { const st = getComputedStyle(el); return /blur\(/.test(st.backdropFilter || st.webkitBackdropFilter || '') && rect(el).width >= 120 && rect(el).height >= 40; });
+    if (glass.length >= 3) hit('glass-blur', `glass blur on ${glass.length} surfaces`, glass.length);
+
+    // 4. Every section centered.
+    let host = document.querySelector('main') || document.body;
+    for (let kids = [...host.children].filter(shown); kids.length === 1 && kids[0].children.length; kids = [...host.children].filter(shown)) host = kids[0];
+    const secs = [...host.children].filter(el => shown(el) && !el.matches('nav, footer, script, style') && rect(el).height >= 100 && text(el).length > 20);
+    const centered = secs.filter(sec => { const h = sec.matches('h1, h2, h3') ? sec : (sec.querySelector('h1, h2, h3') || sec); return /center/.test(getComputedStyle(h).textAlign); });
+    slop.centered_sections = secs.length ? `${centered.length} of ${secs.length}` : null;
+    if (secs.length >= 3 && centered.length >= secs.length * 0.8) hit('all-centered', `${centered.length} of ${secs.length} sections are centered`, centered.length);
+
+    // 5. A grid of identical cards: an icon, a title and a line or two, 3 or more times.
+    const isIcon = el => { const r = rect(el); return (el.matches('svg, img, i, [class*=icon i]') && r.width <= 72 && r.height <= 72 && r.width >= 12) || (ownText(el) && ownText(el).length <= 6 && EMOJI.test(ownText(el)) && !/[\p{L}\p{N}]/u.test(ownText(el))); };
+    const plainCard = el => {
+      if (el.querySelector('input, select, textarea, table, video')) return false;
+      const parts = [...el.querySelectorAll('*')].filter(shown);
+      const titles = parts.filter(x => x.matches('h2, h3, h4, h5, strong, [class*=title i]') && ownText(x)), body = parts.filter(x => x.matches('p, span, div') && ownText(x).length > 20);
+      return parts.some(isIcon) && titles.length === 1 && body.length === 1 && ownText(body[0]).length <= 160 && parts.filter(x => x.matches('button, a')).length <= 1;
+    };
+    const grid = groups.map(g => g.items.filter(shown)).find(items => items.length >= 3 && items.every(plainCard) && items.some((x, i) => i && Math.abs(rect(x).top - rect(items[0]).top) <= 4));
+    if (grid) hit('identical-cards', `a grid of ${grid.length} identical cards (icon, title, a line or two)`, grid.length);
+
+    // 6. Decorative blobs and abstract shapes: big, blurred or round, holding nothing.
+    const blobs = all.filter(el => {
+      const st = getComputedStyle(el), r = rect(el);
+      if (el.matches('img, svg, picture') && /blob|abstract|\b3d\b|shape|mesh|\borb/i.test([el.getAttribute('src') || '', el.getAttribute('alt') || '', el.getAttribute('class') || ''].join(' '))) return r.width >= 120;
+      if (r.width < 160 || r.height < 160 || (el.textContent || '').trim() || el.children.length) return false;
+      const blur = /blur\(([\d.]+)px/.exec(st.filter || ''), rad = st.borderTopLeftRadius;
+      const round = rad.endsWith('%') ? parseFloat(rad) >= 40 : parseFloat(rad) >= Math.min(r.width, r.height) / 2 - 2;
+      const painted = /gradient/.test(st.backgroundImage) || ((rgba(st.backgroundColor) || { a: 0 }).a > 0.05);
+      return painted && /absolute|fixed/.test(st.position) && ((blur && Number(blur[1]) >= 24) || round);
+    });
+    if (blobs.length) hit('blobs', `${blobs.length} decorative blob${blobs.length === 1 ? '' : 's'} or abstract shape${blobs.length === 1 ? '' : 's'}`, blobs.length);
+
+    // 7. Hype copy: 2 or more stock phrases.
+    const copy = (document.body.innerText || '').replace(/\s+/g, ' ');
+    const HYPE = [/unlock the (full )?power of/i, /supercharge/i, /revolutioni[sz]e/i, /seamless(ly)?/i, /\belevate\b/i, /game[- ]?chang(er|ing)/i, /\bunleash\b/i, /effortless(ly)?/i, /next[- ]level|to the next level/i, /cutting[- ]edge/i, /transform the way/i, /like never before/i];
+    const hype = HYPE.map(re => (copy.match(re) || [null])[0]).filter(Boolean);
+    if (hype.length >= 2) hit('hype-copy', `hype copy (${hype.slice(0, 5).map(h => `"${h}"`).join(', ')})`, hype.length);
+
+    // 8. Placeholder text left in.
+    const filler = (copy.match(/lorem ipsum|dolor sit amet|your (text|title|headline|description|content) (goes )?here|(title|description|text|content) goes here|\bcard title\b|\bfeature (one|two|three)\b/i) || [null])[0];
+    if (filler || findings.some(f => f.kind === 'template-text')) hit('placeholder-text', `placeholder text left in ("${filler || 'template text'}")`, 1);
+
+    // 9. A default component-library look: judged by eye (references/ai-slop.md).
+
+    // 10. The same fully rounded pill buttons everywhere.
+    const btns = all.filter(el => el.matches(BUTTON) && rect(el).height >= 28 && rect(el).width >= 48 && /[\p{L}\p{N}]/u.test(text(el) || el.value || ''));
+    const round = btns.filter(el => radius(el) >= rect(el).height / 2 - 1);
+    if (btns.length >= 4 && round.length >= btns.length * 0.9) hit('pill-buttons', `${round.length} of ${btns.length} buttons are the same rounded pill`, round.length);
+    slop.signs = slop.hits.length;
+  } catch (e) { slop.signs = slop.hits.length; }
+
   // Corner scale: what radius do cards and buttons use?
   const rounded = [...groups.flatMap(g => g.items), ...document.querySelectorAll('button, input, select, textarea, [role=button]')]
     .filter(vis).map(el => ({ el, r: radius(el), h: el.getBoundingClientRect().height })).filter(x => x.r < x.h / 2 - 1);
@@ -1216,7 +1560,7 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
   const main = document.querySelector('main') || document.body;
   const empty = /\b(no ([\w-]+ ){0,3}(yet|found)|nothing (here|yet)|get started|create your first|you (don't|do not) have any|is empty)\b/i.test(text(main));
   const kept = opts.only ? findings.filter(f => opts.only.includes(f.kind)) : findings;
-  return { findings: kept, medianRadius, scale, counts, empty, style, shift, motion, item_states: itemStates, title: document.title, width: document.documentElement.clientWidth };
+  return { findings: kept, medianRadius, scale, counts, empty, style, craft, modes, slop, shift, motion, item_states: itemStates, title: document.title, width: document.documentElement.clientWidth };
 };
 
 // ---- Sticky and fixed layers need a solid background (new in 0.9) -----------------------------------

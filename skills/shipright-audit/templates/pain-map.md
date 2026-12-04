@@ -7,9 +7,27 @@ Scope: <the core tasks audited>
 Out of scope: <what was not audited>
 Context used: <users, business goal, analytics, owner rules read (owner-rules.md), files skipped for fairness: or "none given">
 
+## Project brief
+
+Written before any judging (Step 0b). Later steps quote it: settings in context, mode switches, the generic look. Core jobs: 3 to 5, split with ";" or listed under the line. Sources: the landing page, the app's own copy, the README or docs in the folder, the owner's answer.
+
+- What it is: <the app in one line>
+- Who it's for: <the people it is built for>
+- Main promise: <what it says the user gets>
+- Core jobs: <job 1; job 2; job 3>
+- Sources: <where each part comes from>
+
+One row for every screen in Screens.
+
+| Screen | The moment it serves |
+|---|---|
+| <screen> | <for example "Before recording: set up once"> |
+
 ## First impression
 
 <2 or 3 sentences: what a new user feels in the first 5 seconds, and the one change that would help most>
+
+T8 quotes the slop count from `visual/visual.md` ("Generic look") with the signs named, like: 5 of 10 slop signs: a purple-to-blue gradient on the hero, 6 emoji used as icons. See `references/ai-slop.md`. Slop alone is not a pain.
 
 | Area | Score (1-5) | Why |
 |---|---|---|
@@ -50,6 +68,43 @@ Fill this when any screen names an AI feature. One row per feature. "Can the use
 | Feature | What it decides | Can the user change it | At what level (a word, a line, one field, the whole draft) | Can they add their own |
 |---|---|---|---|---|
 
+## Components checked
+
+Fill this when `components/components.md` exists: copy its table. One row for every kind of component the script found. Add what you see by eye with `references/components.md` (anatomy, states, behavior, accessibility). Verdict: `Pass`, the pain ID (lens "Component: <name>"), or `Not verified:` and why. A component whose lead became a pain cannot say Pass.
+
+| Component | Where | Parts missing | States missing | Verdict |
+|---|---|---|---|---|
+
+## Design system
+
+Fill this when `consistency/consistency.md` exists: copy its summary line as it is, then say in a line or two what it means (which counts are too high, and what one system would look like). The off-system values, the components with 3 or more styles and the controls that are native on one screen and custom on another are C## leads: decide them in Script leads.
+
+<the summary line, like: 4 card styles, 3 button styles, 11 spacing values (4 off-system), 2 dropdown kinds (native and custom)>
+
+## Mode switches
+
+Fill this when the app has modes (Free or Pro, Live or Test, Personal or Team, Draft or Live). One row per mode, and one for every mode listed in `visual/visual.md` under "Mode switches seen". Each answer starts with Yes, No, Not needed or Not verified. A "No" is a pain with the lens "Mode switch": write its pain ID as the verdict. Verdict: `Pass`, the pain ID, `Not verified:` and why, or `Not a mode:` and why. Write "None: the app has no modes" if there are none.
+
+| Mode | Where it is switched | Current mode always visible | Says what changes first | Confirms when it costs, hides data or goes live | Way back | Verdict |
+|---|---|---|---|---|---|---|
+
+## Backend and security (look only)
+
+Fill this when `surface/surface.md` exists. Keep the first line as it is. One row per check, from the tables in `surface.md`, with the lead (B##) it raised. Never write a key or token in full: only its last 4 characters, like `****6HcY`. Verdict: `Fine`, the pain ID (lens "Backend: look only"), or `Not verified:` and why. The B## leads are also decided in Script leads.
+
+This is not a penetration test. Nothing was attacked.
+
+| Check | What was seen | Verdict |
+|---|---|---|
+| Secrets in the page | | |
+| Public source maps | | |
+| Security headers | | |
+| Cookies | | |
+| Errors that leak | | |
+| APIs that answer with no sign-in (GET only) | | |
+| Open CORS | | |
+| Backend health (failed, slow, repeated and dead calls) | | |
+
 ## Keeps
 
 A Keep about the actions on an item points to the Item lifecycles rows that passed (for example "LC02, LC03").
@@ -60,7 +115,7 @@ Convention: the convention each Keep follows (a Category conventions row, or a p
 
 ## Pains
 
-Lenses added in 0.10: "AI control" (the user cannot change what the AI decided, cannot change it at the level they work at, or cannot add their own) and "IA: IA3" for a set-once setting on a work screen. Taste scores never need pains of their own: a low score is handed to the improve step in the reply.
+Lenses added in 0.11: "Component: <name>" (a required part or state is missing, Step 4d), "Mode switch" (Step 5c), "Backend: look only" (Step 5d) and "Settings in context" (a set-once or later-only setting before the main action, judged against the Project brief). Lenses added in 0.10: "AI control" (the user cannot change what the AI decided, cannot change it at the level they work at, or cannot add their own) and "IA: IA3" for a set-once setting on a work screen. Taste scores never need pains of their own: a low score is handed to the improve step in the reply.
 
 | ID | What happens | Where (screens + screenshot) | Who | Heuristic or lens | Severity (1-4) | Cause | Source |
 |---|---|---|---|---|---|---|---|
@@ -90,7 +145,7 @@ Only in a re-check (`recheck.md` is in this folder). Copy its table: one row per
 
 ## Script leads
 
-One row per lead in `visual/visual.md` (V##), `explore/explore.md` (E##), `samples/samples.md` (R##), `consistency/consistency.md` (C##) and each `walk.md` (W-...). Decision: the pain ID it became, or "Rejected: <what you saw>".
+One row per lead in `visual/visual.md` (V##), `explore/explore.md` (E##), `samples/samples.md` (R##), `consistency/consistency.md` (C##), `components/components.md` (U##), `surface/surface.md` (B##) and each `walk.md` (W-...). Decision: the pain ID it became, or "Rejected: <what you saw>".
 
 | Lead | Check | Decision |
 |---|---|---|

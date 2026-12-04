@@ -24,6 +24,25 @@
 //     in a script's JSON) is named in Not verified by its host.
 //   - When the audit folder holds recheck.md (a re-check of an earlier audit), the header says "Re-check
 //     of:", and every earlier pain has a verdict: Fixed, Partly fixed or Still there.
+// New in 0.11:
+//   - "## Project brief" stands at the top, written before any judging (Step 0b), with 5 parts: what
+//     the app is, who it's for, its main promise, the 3 to 5 core jobs, and the moment each screen
+//     serves (a row for every screen in Screens). It also names its sources.
+//   - When components/components.json exists (components.mjs), its U## leads are decided in Script leads
+//     like the others, each field it typed into counts as an action, and "## Components checked" has a
+//     row for every kind of component it found: Component, Where, Parts missing, States missing, Verdict
+//     (Pass, the pain ID, or "Not verified:" and why).
+//   - When surface/surface.json exists (surface.mjs), its B## leads are decided in Script leads and the pain
+//     map has "## Backend and security (look only)" with the line "This is not a penetration test.
+//     Nothing was attacked." and a row with a verdict per check. No key or token may stand in full
+//     anywhere in the pain map: only its last 4 characters.
+//   - When consistency/consistency.json holds the design-system inventory ("design_system"), the pain map
+//     has a "## Design system" section that quotes its summary line.
+//   - When visual/visual.json lists modes ("modes": Free or Pro, Live or Test, Personal or Team, Draft
+//     or Live), "## Mode switches" has a row for each, with the 4 questions answered (Yes, No, Not
+//     needed or Not verified). A "No" names its pain. A control that is no mode says "Not a mode:" and why.
+//   - When visual/visual.json counts slop signs ("slop", references/ai-slop.md), the T8 row of the First
+//     impression quotes the count with the signs named ("5 of 10 slop signs: ...").
 //        node <skill>/scripts/check-stage.mjs --self-test
 // Exit 0 pass, 1 fail (fix and rerun), 2 usage. No dependencies.
 import { readFileSync, existsSync, readdirSync, statSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -31,7 +50,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, basename, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const SECTIONS = ['First impression', 'Category conventions', 'Screens', 'Task walks', 'Keeps', 'Pains', 'Missing', 'Fix map', 'Themes', 'Not verified', 'Left behind'];
+const SECTIONS = ['Project brief', 'First impression', 'Category conventions', 'Screens', 'Task walks', 'Keeps', 'Pains', 'Missing', 'Fix map', 'Themes', 'Not verified', 'Left behind'];
 const CAUSES = ['layout', 'flow', 'copy', 'missing feature', 'data model', 'rules or prerequisites', 'performance', 'trust', 'access'];
 const SEVERITY_WORDS = { blocker: 4, major: 3, minor: 2, polish: 1 };
 
@@ -55,6 +74,11 @@ function parse(md) {
 // dir: the pain map's folder. When given, every screenshot a pain cites must exist somewhere under it.
 export function check(md, dir = null) {
   const errors = [];
+  // A key or token never stands in full in a pain map (new in 0.11): only its last 4 characters.
+  const KEYS = [/(?<![A-Za-z0-9_])sk_live_[0-9a-zA-Z]{16,}/, /(?<![A-Za-z0-9_-])sk-(?:proj-|ant-)?[A-Za-z0-9]{20,}/, /(?<![A-Za-z0-9])AKIA[0-9A-Z]{16}(?![A-Za-z0-9])/, /(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}(?![A-Za-z0-9_-])/,
+    /(?<![A-Za-z0-9_])ghp_[A-Za-z0-9]{36}/, /(?<![A-Za-z0-9_])xox[baprs]-[A-Za-z0-9-]{10,}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{6,}\.eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}/];
+  const fullKey = KEYS.map(re => (md.match(re) || [null])[0]).find(Boolean);
+  if (fullKey) errors.push(`A key or token stands in full in the pain map (it ends in "${fullKey.slice(-4)}"). Never write a secret in full: show only its last 4 characters, like ****${fullKey.slice(-4)}.`);
   const { sections, table, header } = parse(md);
   const col = (t, name) => t.head.findIndex(h => h.includes(name));
   const cell = (t, row, name) => { const i = col(t, name); return i >= 0 ? (row[i] || '') : ''; };
@@ -132,6 +156,43 @@ export function check(md, dir = null) {
   if (header.includes('Phone coverage:')) {
     if (!coverage) errors.push('Header "Phone coverage:" must read "X of Y in-scope screens".');
     else if (screens.rows.length && (Number(coverage[1]) !== onPhone || Number(coverage[2]) !== screens.rows.length)) errors.push(`Header says "Phone coverage: ${coverage[1]} of ${coverage[2]}", but Screens lists ${screens.rows.length} screen(s) and ${onPhone} with a 390 screenshot. Write "Phone coverage: ${onPhone} of ${screens.rows.length} in-scope screens".`);
+  }
+
+  // Project brief (new in 0.11, Step 0b): written before any judging, at the top of the pain map. Its
+  // 5 parts: what the app is, who it's for, its main promise, the 3 to 5 core jobs, and the moment each
+  // screen serves. Later steps quote it when they judge (settings in context, mode switches, the generic look).
+  if (sections['Project brief']) {
+    const pb = sections['Project brief'];
+    const said = re => { const m = pb.map(l => l.match(re)).find(Boolean); return m ? m[1].replace(/\*+/g, '').trim() : null; };
+    const words = t => String(t || '').split(/\s+/).filter(Boolean).length;
+    const LINES = [
+      ['What it is', /^\s*[-*]?\s*\**\s*what (?:it|the app|this app) is\**\s*:\s*(.*)$/i, 'the app in one line', 3],
+      ["Who it's for", /^\s*[-*]?\s*\**\s*who (?:it['’]?s|it is|the app is) for\**\s*:\s*(.*)$/i, 'the people it is built for', 2],
+      ['Main promise', /^\s*[-*]?\s*\**\s*(?:its |the )?main promise\**\s*:\s*(.*)$/i, 'what it promises them', 3],
+      ['Sources', /^\s*[-*]?\s*\**\s*sources?\**\s*:\s*(.*)$/i, 'where the brief comes from (the landing page, the app\'s own copy, a README, the owner\'s answer)', 2],
+    ];
+    for (const [name, re, what, min] of LINES) {
+      const v = said(re);
+      if (v === null) errors.push(`Project brief: add the line "${name}:" (${what}).`);
+      else if (words(v) < min) errors.push(`Project brief, "${name}:": say ${what}.`);
+    }
+    // Core jobs: 3 to 5, on the line (split by ";") or as a list under it.
+    const at = pb.findIndex(l => /^\s*[-*]?\s*\**\s*(?:the )?core jobs\**\s*:/i.test(l));
+    if (at < 0) errors.push('Project brief: add the line "Core jobs:" with the 3 to 5 jobs the app exists for, each as a user goal.');
+    else {
+      const jobs = pb[at].replace(/^.*?:/, '').split(';').map(x => x.replace(/\*+/g, '').trim()).filter(Boolean);
+      for (let i = at + 1; i < pb.length && /^\s+(?:[-*]|\d+[.)])\s+\S/.test(pb[i]); i++) jobs.push(pb[i].trim());
+      if (jobs.length < 3 || jobs.length > 5) errors.push(`Project brief, "Core jobs:": ${jobs.length} job(s). Name the 3 to 5 jobs the app exists for (split them with ";" or list them under the line).`);
+    }
+    // The moment each screen serves ("Before recording: set up once"): a row for every screen in Screens.
+    const mt = table(pb);
+    if (col(mt, 'screen') < 0 || col(mt, 'moment') < 0 || !mt.rows.length) errors.push('Project brief: add the table "| Screen | The moment it serves |" with a row for every screen in Screens (for example "Before recording: set up once").');
+    else {
+      const loose = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      const have = mt.rows.filter(r => words(cell(mt, r, 'moment')) >= 2).map(r => loose(r[col(mt, 'screen')]));
+      const lost = screens.rows.map(r => r[0]).filter(n => n && !have.some(h => h && (h === loose(n) || h.includes(loose(n)) || loose(n).includes(h))));
+      if (lost.length) errors.push(`Project brief: say the moment each screen serves. No row (or an empty one) for: ${lost.join(', ')}.`);
+    }
   }
 
   const walks = table(sections['Task walks'] || []);
@@ -315,7 +376,7 @@ export function check(md, dir = null) {
     // Script leads ledger: no lead a script measured may vanish without a decision.
     let leads = [];
     const findAll = (d, name, depth = 0) => { if (depth > 4 || !existsSync(d)) return []; return readdirSync(d).flatMap(n => { const p = join(d, n); return n === name ? [p] : (statSync(p).isDirectory() ? findAll(p, name, depth + 1) : []); }); };
-    for (const name of ['visual.json', 'explore.json', 'samples.json', 'consistency.json']) {
+    for (const name of ['visual.json', 'explore.json', 'samples.json', 'consistency.json', 'components.json', 'surface.json']) {
       const f = find(dir, name);
       if (!f) continue;
       try { const v = JSON.parse(readFileSync(f, 'utf8')); leads.push(...(v.leads || v.findings || []).map(l => l.id)); } catch {}
@@ -330,6 +391,9 @@ export function check(md, dir = null) {
       try { const v = JSON.parse(readFileSync(f, 'utf8')); leads.push(...(v.leads || []).map(l => l.id)); scriptActions += (v.used_actions || []).length; heldCost.push(...((v.spend || {}).held || []).map(x => String(x.target || ''))); } catch {}
     }
     try { const ex = find(dir, 'explore.json'); if (ex) { const use = JSON.parse(readFileSync(ex, 'utf8')).use || {}; scriptActions += (use.switches_flipped || 0) + (use.option_picks || 0) + (use.settings_changed || 0); heldCost.push(...(use.ask_owner || []).map(x => String(x.name || ''))); } } catch {}
+    // Each field components.mjs typed its one fake value into is an action too (new in 0.11).
+    let comp = null;
+    try { const cf = find(dir, 'components.json'); if (cf) { comp = JSON.parse(readFileSync(cf, 'utf8')); scriptActions += (comp.use || {}).fields_typed || 0; } } catch {}
     const plainly = t => String(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     for (const name of [...new Set(heldCost.filter(Boolean))]) {
       if (!plainly(notVerifiedText).includes(plainly(name))) errors.push(`Held for its cost: "${name}" was held because its cost was over the owner's limit or unclear. Ask the owner in the chat before you skip it. On yes, run it ("cost_ok") and it leaves this list. On no, or with nobody to ask, name "${name}" in Not verified with the answer.`);
@@ -346,7 +410,7 @@ export function check(md, dir = null) {
     // A dialog a script closed on load (a "What's new" notice) changed something for the owner: it may
     // not show again. Left behind must name it, with how it was closed.
     const closed = [];
-    for (const name of ['crawl.json', 'explore.json', 'visual.json', 'samples.json', 'consistency.json']) {
+    for (const name of ['crawl.json', 'explore.json', 'visual.json', 'samples.json', 'consistency.json', 'components.json', 'surface.json']) {
       for (const f of findAll(dir, name)) { try { for (const d of (JSON.parse(readFileSync(f, 'utf8')).dialogs_closed || [])) if (d.how && !closed.some(c => c.dialog === d.dialog)) closed.push(d); } catch {} }
     }
     if (closed.length && !/dialog/i.test((sections['Left behind'] || []).join('\n'))) errors.push(`Left behind: the scripts closed ${closed.length === 1 ? 'a dialog' : `${closed.length} dialogs`} that covered a page (${closed.map(c => `"${c.dialog}" with ${c.how}`).join(', ')}). Name each one in Left behind, with how it was closed.`);
@@ -419,11 +483,102 @@ export function check(md, dir = null) {
     // A link or redirect a script did not follow, because it leads to a sign-in, consent or permission
     // page on another site (new in 0.10): Not verified names each host.
     const outside = new Set();
-    for (const name of ['crawl.json', 'explore.json', 'visual.json', 'samples.json', 'consistency.json', 'walk.json', 'recheck.json']) {
+    for (const name of ['crawl.json', 'explore.json', 'visual.json', 'samples.json', 'consistency.json', 'components.json', 'surface.json', 'walk.json', 'recheck.json']) {
       for (const f of findAll(dir, name)) { try { for (const n of (JSON.parse(readFileSync(f, 'utf8')).not_followed || [])) if (n.host) outside.add(n.host); } catch {} }
     }
     for (const host of outside) if (!notVerifiedText.includes(host.toLowerCase())) errors.push(`Not verified: a script did not follow a link or redirect to a sign-in page on another site. Add the line: "leads to ${host} sign-in, not followed".`);
     // A re-check of an earlier audit (new in 0.10): the header says which audit, every earlier pain has
+    // Backend and security, look only (new in 0.11): when surface.mjs ran, the pain map has the section
+    // with the line that says what the check is not, and a row with a verdict for each lead kind it raised.
+    const LOOK_ONLY = 'This is not a penetration test. Nothing was attacked.';
+    let surf = null;
+    try { const sj = find(dir, 'surface.json'); if (sj) surf = JSON.parse(readFileSync(sj, 'utf8')); } catch {}
+    if (surf) {
+      const sec = sections['Backend and security (look only)'];
+      if (!sec) errors.push(`Missing section "## Backend and security (look only)". surface.mjs ran: add the section, start it with the line "${LOOK_ONLY}", and give each check a row with a verdict.`);
+      else {
+        if (!sec.join(' ').replace(/\s+/g, ' ').includes(LOOK_ONLY)) errors.push(`Backend and security (look only): keep the line "${LOOK_ONLY}" in the section.`);
+        const bs = table(sec);
+        if (!bs.rows.length) errors.push('Backend and security (look only): add the table (Check, What was seen, Verdict), one row per check.');
+        else {
+          const all = bs.rows.map(r => r.join(' ')).join(' ');
+          for (const l of surf.leads || []) if (l.id && !new RegExp(`\\b${l.id}\\b`).test(all)) errors.push(`Backend and security (look only): the lead ${l.id} (${l.kind}) is not named in the table. Name it in the row of its check.`);
+          for (const r of bs.rows) {
+            const verdict = (cell(bs, r, 'verdict') || '').trim(), pid = verdict.match(/\bP\d+\b/);
+            if (!/^fine\b/i.test(verdict) && !pid && !/^not (verified|checked)\W+\w+/i.test(verdict)) errors.push(`Backend and security (look only) "${r[0]}": the verdict must be Fine, the pain ID, or "Not verified:" and why.`);
+            if (pid && !ids.has(pid[0])) errors.push(`Backend and security (look only) "${r[0]}": ${pid[0]} is not in Pains.`);
+          }
+        }
+      }
+    }
+    // Design system (new in 0.11): when consistency.mjs built the inventory, the pain map has a "Design
+    // system" section that quotes its summary line (card styles, spacing values, dropdown kinds).
+    let dsLine = '';
+    try { const cj = find(dir, 'consistency.json'); if (cj) dsLine = ((JSON.parse(readFileSync(cj, 'utf8')).design_system || {}).summary || '').trim(); } catch {}
+    if (dsLine) {
+      const flat = t => String(t).toLowerCase().replace(/[`*>"]/g, '').replace(/\s+/g, ' ');
+      const sec = sections['Design system'];
+      if (!sec) errors.push(`Missing section "## Design system". consistency.mjs built the inventory: copy its summary line from consistency/consistency.md ("${dsLine}"), then say in a line or two what it means for the owner.`);
+      else if (!flat(sec.join(' ')).includes(flat(dsLine))) errors.push(`Design system: quote the summary line from consistency/consistency.md as it is: "${dsLine}".`);
+    }
+    // Components checked (new in 0.11): components.mjs lists every kind of component it found. Each one
+    // needs a row with a verdict, so no component is skipped: Pass, the pain ID, or Not verified and why.
+    if (comp && (comp.checked || []).length) {
+      const cc = sections['Components checked'] ? table(sections['Components checked']) : null;
+      const kinds = comp.checked.map(c => c.component);
+      if (!cc || !cc.rows.length) errors.push(`${cc ? 'Components checked has no rows' : 'Missing section "## Components checked"'}. components.mjs found ${kinds.length} kind(s) of component (${kinds.join(', ')}). Copy the table from components/components.md and give every row a verdict: Pass, the pain ID, or "Not verified:" with the reason.`);
+      else {
+        for (const col of ['component', 'where', 'parts missing', 'states missing', 'verdict']) if (!cc.head.some(h => h.includes(col))) errors.push(`Components checked: add the column "${col}". The columns are Component, Where, Parts missing, States missing, Verdict.`);
+        const loose = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        const decided = new Map(table(sections['Script leads'] || []).rows.map(r => [r[0], r[r.length - 1] || '']));
+        for (const c of comp.checked) {
+          const r = cc.rows.find(row => loose(row[0]) === loose(c.component)) || cc.rows.find(row => loose(row[0]).includes(loose(c.component)));
+          if (!r) { errors.push(`Components checked: components.mjs found "${c.component}" on ${(c.pages || []).slice(0, 2).join(', ') || 'a screen'}, but it has no row here. Add it with its verdict.`); continue; }
+          const verdict = cell(cc, r, 'verdict') || '';
+          const pid = verdict.match(/\bP\d{2,}\b/);
+          if (!/^pass\b/i.test(verdict) && !pid && !/^not verified\W+\w+/i.test(verdict)) errors.push(`Components checked "${c.component}": the verdict must be Pass, the pain ID, or "Not verified:" with the reason.`);
+          if (pid && !ids.has(pid[0])) errors.push(`Components checked "${c.component}": ${pid[0]} is not in Pains.`);
+          const became = (c.leads || []).filter(id => /\bP\d{2,}\b/.test(decided.get(id) || ''));
+          if (/^pass\b/i.test(verdict) && became.length) errors.push(`Components checked "${c.component}": the verdict says Pass, but ${became.join(', ')} became a pain in Script leads. Write that pain ID as the verdict.`);
+        }
+      }
+    }
+    // The generic look (new in 0.11): when visual.mjs counted slop signs (references/ai-slop.md), the T8
+    // row quotes the count with the signs named, like "5 of 10 slop signs: ...".
+    let slopSeen = null;
+    try { const vj = find(dir, 'visual.json'); if (vj) slopSeen = JSON.parse(readFileSync(vj, 'utf8')).slop || null; } catch {}
+    if (slopSeen && slopSeen.signs >= 1 && sections['First impression']) {
+      const fi = table(sections['First impression']);
+      const row = fi.rows.find(r => /^T8\b/.test(r[0]));
+      const why = row ? cell(fi, row, 'why') : '';
+      if (row && !/\b\d+ of 10 slop signs?\b\W+\w+/i.test(why)) errors.push(`First impression T8: the scripts counted ${slopSeen.line || slopSeen.signs + ' of 10 slop signs'}. Quote the count and name the signs in the T8 row, like "${slopSeen.signs} of 10 slop signs: ...", with your own count if you saw more or fewer (references/ai-slop.md).`);
+    }
+    // Mode switches (new in 0.11): every mode the scripts saw (Free or Pro, Live or Test, Personal or
+    // Team, Draft or Live) needs a row with the 4 questions answered. A "No" names its pain.
+    let modesSeen = [];
+    try { const vj = find(dir, 'visual.json'); if (vj) modesSeen = JSON.parse(readFileSync(vj, 'utf8')).modes || []; } catch {}
+    if (modesSeen.length) {
+      const ms = sections['Mode switches'] ? table(sections['Mode switches']) : null;
+      const said = modesSeen.map(m => `${m.mode} on ${(m.pages || []).join(', ') || 'a screen'}`).join('; ');
+      if (!ms || !ms.rows.length) errors.push(`${ms ? 'Mode switches has no rows' : 'Missing section "## Mode switches"'}. The scripts saw ${modesSeen.length} mode(s) (${said}). Add one row for each: Mode, Where it is switched, Current mode always visible, Says what changes first, Confirms when it costs, hides data or goes live, Way back, Verdict.`);
+      else {
+        const loose = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        for (const m of modesSeen) {
+          // "Live / Test", "Live or Test" and "Test and Live" name the same mode.
+          const key = t => loose(t).split(' ').filter(w => w && !['or', 'and', 'vs', 'the'].includes(w)).sort().join(' ');
+          const r = ms.rows.find(row => row[0] && (key(row[0]) === key(m.mode) || loose(row[0]).includes(loose(m.mode))));
+          if (!r) { errors.push(`Mode switches: the scripts saw the mode "${m.mode}" (${(m.options || []).join(', ')}) on ${(m.pages || []).join(', ') || 'a screen'}, but it has no row here. Add it with the 4 questions answered.`); continue; }
+          const verdict = cell(ms, r, 'verdict') || '';
+          if (/^not a mode\W+\w+/i.test(verdict)) continue;
+          const answers = [['visible', 'Current mode always visible'], ['what changes', 'Says what changes first'], ['confirm', 'Confirms when it costs, hides data or goes live'], ['way back', 'Way back']].map(([key, name]) => [name, cell(ms, r, key)]);
+          for (const [name, v] of answers) if (!/^(yes|no|not needed|not verified)\b/i.test(v)) errors.push(`Mode switches "${r[0]}": "${name}" must start with Yes, No, Not needed or Not verified.`);
+          const pid = verdict.match(/\bP\d{2,}\b/);
+          if (!/^pass\b/i.test(verdict) && !pid && !/^not verified\W+\w+/i.test(verdict)) errors.push(`Mode switches "${r[0]}": the verdict must be Pass, the pain ID, "Not verified:" with the reason, or "Not a mode:" with the reason.`);
+          if (answers.some(([, v]) => /^no\b/i.test(v)) && !pid) errors.push(`Mode switches "${r[0]}": a "No" is a pain with the lens "Mode switch". Write its pain ID as the verdict.`);
+          if (pid && !ids.has(pid[0])) errors.push(`Mode switches "${r[0]}": ${pid[0]} is not in Pains.`);
+        }
+      }
+    }
     // a verdict, and each has its before and after image.
     const rj = find(dir, 'recheck.json');
     if (rj) {
@@ -466,6 +621,17 @@ Phone coverage: 1 of 1 in-scope screens · Used as a user: no · Competitor rese
 Scope: booking
 Out of scope: admin
 Context used: none given
+
+## Project brief
+- What it is: A booking page for a small hair salon
+- Who it's for: Local clients who book on their phone, and the owner who runs the calendar
+- Main promise: Book a visit in under a minute, without calling
+- Core jobs: Book a visit; Find prices; Cancel or move a booking
+- Sources: the landing page and the app's own copy
+
+| Screen | The moment it serves |
+|---|---|
+| Home | Before booking: see what is offered and start |
 
 ## First impression
 It reads as a calm booking tool, but four equal stat cards compete with the booking button. One clear focal point would help most.
@@ -585,7 +751,8 @@ function selfTest() {
   console.log(dirMissed.length === 0 ? `PASS  folder checks caught all ${dirExpect.length} problems` : `FAIL  folder checks missed: ${dirMissed.join(', ')}`);
   console.log(dirGood.length === 0 ? 'PASS  a complete ledger passes' : `FAIL  complete ledger: ${dirGood.join(' | ')}`);
   // Phone coverage: a wrong count fails, a missing 390 file fails, and a screen named in Not verified passes.
-  const twoScreens = good.replace('| Home | Start | Book | 4 | default | screens/home-1280.png, screens/home-390.png |', '| Home | Start | Book | 4 | default | screens/home-1280.png, screens/home-390.png |\n| Admin | Manage | Add | 9 | default | screens/admin-1280.png |');
+  const twoScreens = good.replace('| Home | Start | Book | 4 | default | screens/home-1280.png, screens/home-390.png |', '| Home | Start | Book | 4 | default | screens/home-1280.png, screens/home-390.png |\n| Admin | Manage | Add | 9 | default | screens/admin-1280.png |')
+    .replace('| Home | Before booking: see what is offered and start |', '| Home | Before booking: see what is offered and start |\n| Admin | After hours: the owner manages the calendar |');
   const cov = [
     ['a screen with no 390 screenshot fails', check(twoScreens.replace('Phone coverage: 1 of 1', 'Phone coverage: 1 of 2')).some(e => e.includes('"Admin": has no 390 screenshot'))],
     ['a screen named in Not verified passes', check(twoScreens.replace('Phone coverage: 1 of 1', 'Phone coverage: 1 of 2').replace('- Screen reader behavior', '- Screen reader behavior\n- Admin at 390 wide: the page needs a role this account does not have')).length === 0],
@@ -724,8 +891,39 @@ function selfTest() {
     ['re-check: an earlier pain with no row fails', check(reHead + reTable.replace(/\| P02 .*\n/, ''), dRe).some(e => e.includes('P02 from the earlier audit has no row'))],
     ['settings changed count as actions', (() => { const x = dirWith({}); mkdirSync(join(x, 'explore')); writeFileSync(join(x, 'explore/explore.json'), JSON.stringify({ leads: [], use: { switches_flipped: 1, option_picks: 0, settings_changed: 4 } })); return check(listed.replace('yes (3 actions)', 'yes (5 actions)'), x).length === 0 && check(listed, x).some(e => e.includes('the scripts recorded 5')); })()],
   );
+  // New in 0.11. The Project brief is written before any judging and has all 5 parts.
+  const briefPart = good.split('## Project brief')[1].split('## First impression')[0];
+  const swapBrief = f => good.replace(briefPart, f(briefPart));
+  cov.push(
+    ['brief: a pain map with no Project brief fails (new in 0.11)', check(good.replace('## Project brief' + briefPart, '')).some(e => e.includes('Missing section "## Project brief"'))],
+    ['brief: no "What it is" line fails', check(swapBrief(t => t.replace(/- What it is:.*\n/, ''))).some(e => e.includes('add the line "What it is:"'))],
+    ['brief: no "Who it\'s for" line fails', check(swapBrief(t => t.replace(/- Who it's for:.*\n/, ''))).some(e => e.includes('add the line "Who it\'s for:"'))],
+    ['brief: an empty "Main promise" fails', check(swapBrief(t => t.replace(/- Main promise:.*\n/, '- Main promise:\n'))).some(e => e.includes('"Main promise:": say'))],
+    ['brief: 2 core jobs fail, 3 to 5 pass', check(swapBrief(t => t.replace('; Cancel or move a booking', ''))).some(e => e.includes('"Core jobs:": 2 job(s)')) && check(swapBrief(t => t.replace(/- Core jobs:.*\n/, '- Core jobs:\n  1. Book a visit\n  2. Find prices\n  3. Cancel a booking\n  4. Move a booking\n'))).length === 0],
+    ['brief: 6 core jobs fail', check(swapBrief(t => t.replace('; Cancel or move a booking', '; Cancel; Move; Pay; Review'))).some(e => e.includes('"Core jobs:": 6 job(s)'))],
+    ['brief: no moment table fails', check(swapBrief(t => t.replace(/\| Screen \| The moment[\s\S]*$/, '\n'))).some(e => e.includes('add the table "| Screen | The moment it serves |"'))],
+    ['brief: a screen with no moment fails', check(swapBrief(t => t.replace('| Home | Before booking: see what is offered and start |', '| Prices | While choosing: compare services |'))).some(e => e.includes('No row (or an empty one) for: Home'))],
+    ['brief: no Sources line fails', check(swapBrief(t => t.replace(/- Sources:.*\n/, ''))).some(e => e.includes('add the line "Sources:"'))],
+  );
+  // 0.11: components, mode switches, the slop count, the design system, backend and security, full keys.
+  const dir11 = files => { const d = mkdtempSync(join(tmpdir(), 'gate-11-')); mkdirSync(join(d, 'screens')); for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(d, f), ''); for (const [f, v] of Object.entries(files)) { mkdirSync(dirname(join(d, f)), { recursive: true }); writeFileSync(join(d, f), JSON.stringify(v)); } return d; };
+  const dsLine = '3 card styles, 1 button style, 6 spacing values (1 off-system), 2 dropdown kinds (native and custom)';
+  const lookOnly = 'This is not a penetration test. Nothing was attacked.';
+  const backend = (line, verdict = 'Fine') => `\n## Backend and security (look only)\n\n${line}\n\n| Check | What was seen | Verdict |\n|---|---|---|\n| Security headers | Every header is set on the main page | ${verdict} |\n`;
+  const fakeKey = ['sk', 'live', 'Zx8Kq2Lm9Tv4Rb7Yc3Nd6HcY'].join('_');
+  const dSurf = dir11({ 'surface/surface.json': { leads: [] } }), dDs = dir11({ 'consistency/consistency.json': { leads: [], design_system: { summary: dsLine } } });
+  cov.push(
+    ['components: a kind of component components.mjs found needs its row (new in 0.11)', check(good, dir11({ 'components/components.json': { leads: [], checked: [{ component: 'Button', pages: ['/'], instances: 4, parts_missing: [], states_missing: [], leads: [] }] } })).some(e => e.includes('Missing section "## Components checked"'))],
+    ['mode switches: a mode the scripts saw needs its row (new in 0.11)', check(good, dir11({ 'visual/visual.json': { leads: [], modes: [{ mode: 'Test mode', options: ['on', 'off'], pages: ['/settings'] }] } })).some(e => e.includes('Missing section "## Mode switches"'))],
+    ['slop: T8 quotes the count the scripts made (new in 0.11)', check(good, dir11({ 'visual/visual.json': { leads: [], slop: { of: 10, signs: 5, hits: [], line: '5 of 10 slop signs: emoji used as icons' } } })).some(e => e.includes('First impression T8: the scripts counted 5 of 10 slop signs'))],
+    ['design system: the summary line is quoted (new in 0.11)', check(good, dDs).some(e => e.includes('Missing section "## Design system"')) && check(good + `\n## Design system\n\n${dsLine}\n`, dDs).length === 0 && check(good + '\n## Design system\n\nA few card styles.\n', dDs).some(e => e.includes('quote the summary line'))],
+    ['backend: the section is required when surface.mjs ran, with its line (new in 0.11)', check(good, dSurf).some(e => e.includes('Missing section "## Backend and security (look only)"')) && check(good + backend(lookOnly), dSurf).length === 0 && check(good + backend('We looked at the backend.'), dSurf).some(e => e.includes(`keep the line "${lookOnly}"`))],
+    ['backend: a row needs a verdict', check(good + backend(lookOnly, ''), dSurf).some(e => e.includes('the verdict must be Fine, the pain ID'))],
+    ['a key written in full fails, and the message shows 4 characters only (new in 0.11)', (() => { const e = check(good.replace('Rule shown late', `Rule shown late ${fakeKey}`)); return e.some(x => x.includes('A key or token stands in full') && x.includes('****6HcY')) && !e.join(' ').includes(fakeKey); })()],
+    ['a masked key passes', check(good.replace('Rule shown late', 'Rule shown late ****6HcY')).length === 0],
+  );
   const covFailed = cov.filter(([, pass]) => !pass).map(([name]) => name);
-  console.log(covFailed.length === 0 ? `PASS  header, research, owner-rule, use-limit, lifecycle and 0.10 checks: ${cov.length} cases` : `FAIL  header, research, owner-rule, use-limit, lifecycle and 0.10 checks: ${covFailed.join(', ')}`);
+  console.log(covFailed.length === 0 ? `PASS  header, research, owner-rule, use-limit, lifecycle, 0.10 and 0.11 checks: ${cov.length} cases` : `FAIL  header, research, owner-rule, use-limit, lifecycle, 0.10 and 0.11 checks: ${covFailed.join(', ')}`);
   const g = check(good), b = check(bad);
   const expect = ['Controls opened:', 'Phone coverage:', 'Used as a user:', 'has no 390 screenshot', 'Competitor research:', 'verdict must be Matches', 'Compare at least 10', 'row for T9', 'T8: score must be', 'T8: say why', 'sentence verdict', 'duplicate ID', 'no screenshot path', 'heuristic or lens', 'severity "high"', 'cause "navigation"', 'source must start', 'need a principle', 'need a test', 'Reviewers:', 'Not verified', 'joins problems', 'sentences', 'Missing: no rows', 'Left behind'];
   const missing = expect.filter(e => !b.some(x => x.includes(e)));

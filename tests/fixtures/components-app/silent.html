@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Beta editor</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: Arial, sans-serif; margin: 0; color: #1c1c1c; background: #f4f4f1; }
+main { max-width: 440px; margin: 56px auto; padding: 28px; background: #fff; border: 1px solid #8a8a84; border-radius: 12px; }
+h1 { margin: 0 0 12px; font-size: 22px; }
+h2 { margin: 0 0 12px; font-size: 18px; }
+p { margin: 0 0 16px; line-height: 1.5; color: #3a3a36; }
+label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: bold; }
+input[type=text], input[type=email], input[type=password], select { display: block; width: 100%; height: 44px; padding: 0 12px; border: 1px solid #6b6b66; border-radius: 8px; font: inherit; background: #fff; margin-bottom: 16px; }
+button { height: 44px; padding: 0 18px; border: 0; border-radius: 8px; background: #1a56db; color: #fff; font: inherit; cursor: pointer; }
+button:hover { background: #123f9f; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+
+</style></head>
+<body>
+<main>
+  <h1>Beta editor</h1>
+  <p>The beta editor opens with a code from our newsletter.</p>
+  <form id="f">
+    <label for="invite">Beta code</label>
+    <input id="invite" name="beta-code" type="text" autocomplete="off">
+    <button type="submit">Unlock</button>
+  </form>
+</main>
+<script>
+  const tell = what => fetch('/api/' + what, { method: 'POST' }).catch(() => {});
+  document.querySelectorAll('input').forEach(i => i.addEventListener('input', () => tell('typed=' + (i.name || i.type) + ':' + i.value.length)));
+  document.getElementById('f').onsubmit = e => { e.preventDefault(); tell('submit=' + document.getElementById('invite').value); };
+</script>
+</body>
+</html>

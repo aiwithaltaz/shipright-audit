@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Trips</title>
+<style>
+:root { --ease: cubic-bezier(0.16, 1, 0.3, 1); --spring: linear(0, 0.45 12%, 0.86 26%, 1.06 42%, 1.02 58%, 0.99 76%, 1); }
+* { box-sizing: border-box; }
+body { font-family: Arial, sans-serif; margin: 0; color: #1c1c1c; }
+header { display: flex; gap: 12px; align-items: center; padding: 12px 24px; border-bottom: 1px solid #ddd; position: relative; }
+header strong { margin-right: auto; }
+main { padding: 24px; max-width: 760px; }
+button { padding: 8px 14px; font: inherit; border: 1px solid #999; border-radius: 8px; background: #fff; transition: transform 300ms var(--spring); }
+button:active { transform: scale(.97); }
+li { padding: 10px 0; border-bottom: 1px solid #eee; }
+ul { list-style: none; padding: 0; }
+[role=tablist] { position: relative; display: inline-flex; gap: 4px; padding: 4px; margin: 16px 0; border-radius: 12px; background: #eef0f3; }
+[role=tab] { position: relative; z-index: 1; width: 120px; border: 0; background: none; }
+.pill { position: absolute; top: 4px; left: 4px; width: 120px; height: calc(100% - 8px); border-radius: 8px; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .15); transition: transform 250ms var(--ease); }
+[role=tabpanel] { min-height: 150px; }
+[role=tabpanel].fresh { animation: swap 200ms var(--ease); }
+@keyframes swap { from { opacity: 0; filter: blur(4px); } to { opacity: 1; filter: blur(0); } }
+.menu { position: absolute; right: 24px; top: 52px; width: 200px; background: #fff; border: 1px solid #ccc; border-radius: 10px; padding: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .15); transform-origin: top right; visibility: hidden; opacity: 0; transform: translateY(-4px) scale(.96); transition: opacity 100ms var(--ease), transform 100ms var(--ease), visibility 0s linear 100ms; }
+.menu.open { visibility: visible; opacity: 1; transform: none; transition: opacity 150ms var(--ease), transform 150ms var(--ease), visibility 0s; }
+.menu button { display: block; width: 100%; border: 0; text-align: left; }
+.veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); display: grid; place-items: center; visibility: hidden; opacity: 0; transition: opacity 150ms var(--ease), visibility 0s linear 150ms; }
+.card { width: min(480px, 92vw); background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 16px 48px rgba(0, 0, 0, .25); opacity: 0; transform: translateY(8px) scale(.96); transition: opacity 150ms var(--ease), transform 150ms var(--ease); }
+.card h2 { margin-top: 0; }
+.veil.open { visibility: visible; opacity: 1; transition: opacity 250ms var(--ease), visibility 0s; }
+.veil.open .card { opacity: 1; transform: none; transition-duration: 250ms; }
+.ghost { position: relative; overflow: hidden; height: 14px; margin: 14px 0; border-radius: 7px; background: #e6e9ed; }
+.ghost::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .8), transparent); animation: sweep 1.2s linear infinite; }
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.rise { animation: rise 300ms var(--ease) both; animation-delay: calc(var(--i) * 30ms); }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; transition: none !important; } }
+</style></head>
+<body>
+<header>
+  <strong>Trips</strong>
+  <button id="sort" aria-haspopup="menu" aria-expanded="false">Sort</button>
+  <button id="new" aria-haspopup="dialog">New trip</button>
+  <div class="menu" role="menu" aria-label="Sort" id="menu"><button role="menuitem">Soonest first</button><button role="menuitem">Longest first</button><button role="menuitem">By name</button></div>
+</header>
+<main>
+  <h1>Trips this year</h1>
+  <div role="tablist" aria-label="Trips">
+    <span class="pill" id="pill"></span>
+    <button role="tab" id="tab-a" aria-selected="true" aria-controls="panel-a">Planned</button>
+    <button role="tab" id="tab-b" aria-selected="false" aria-controls="panel-b">Done</button>
+  </div>
+  <div role="tabpanel" id="panel-a" aria-labelledby="tab-a"><p>Two trips are planned. The first is the long weekend in the hills in June.</p><p>The second is the week by the sea at the end of August.</p></div>
+  <div role="tabpanel" id="panel-b" aria-labelledby="tab-b" hidden><p>One trip is done. The city break in March took three days.</p><p>The notes and the pictures from it are kept with the trip.</p></div>
+</main>
+<div class="veil" id="veil">
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="title">
+    <h2 id="title">Start a new trip</h2>
+    <div id="body"><div class="ghost"></div><div class="ghost"></div><div class="ghost"></div></div>
+    <button id="shut">Close</button>
+  </div>
+</div>
+<script>
+  const menu = document.getElementById('menu'), sort = document.getElementById('sort');
+  const veil = document.getElementById('veil'), body = document.getElementById('body');
+  const lines = ['Give the trip a name you will know it by.', 'Pick the day you leave and the day you are back.', 'Add the people who come along.'];
+  let wait = 0;
+  const showMenu = on => { menu.classList.toggle('open', on); sort.setAttribute('aria-expanded', String(on)); };
+  const showDialog = on => {
+    veil.classList.toggle('open', on);
+    clearTimeout(wait);
+    if (!on) return;
+    body.innerHTML = '<div class="ghost"></div><div class="ghost"></div><div class="ghost"></div>';
+    wait = setTimeout(() => { body.innerHTML = lines.map((t, i) => `<p class="rise" style="--i: ${i}">${t}</p>`).join(''); }, 350);
+  };
+  sort.onclick = () => showMenu(!menu.classList.contains('open'));
+  document.getElementById('new').onclick = () => showDialog(true);
+  document.getElementById('shut').onclick = () => showDialog(false);
+  addEventListener('keydown', e => { if (e.key === 'Escape') { showMenu(false); showDialog(false); } });
+  const tabs = [...document.querySelectorAll('[role=tab]')];
+  for (const tab of tabs) tab.onclick = () => {
+    for (const t of tabs) {
+      const panel = document.getElementById(t.getAttribute('aria-controls'));
+      t.setAttribute('aria-selected', String(t === tab));
+      panel.hidden = t !== tab;
+      panel.classList.toggle('fresh', t === tab);
+    }
+    document.getElementById('pill').style.transform = `translateX(${tab.offsetLeft - 4}px)`;
+  };
+</script>
+</body>
+</html>

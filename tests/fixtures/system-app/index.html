@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Orchard Club: Members</title>
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<header class="top"><strong>Orchard Club</strong><nav aria-label="Main"><a href="index.html">Members</a><a href="plots.html">Plots</a><a href="billing.html">Billing</a></nav></header>
+<main>
+  <h1>Members</h1>
+  <div class="tools">
+    <input class="field" type="text" placeholder="Find a member" aria-label="Find a member">
+    <label id="sort-label">Sort by</label>
+    <div class="wrap">
+      <button class="picker" type="button" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="sort-label sort-value"><span id="sort-value">Newest first</span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+      <ul class="choices" role="listbox" aria-labelledby="sort-label" hidden><li role="option" aria-selected="true">Newest first</li><li role="option">Name</li><li role="option">Plot number</li></ul>
+    </div>
+    <button class="btn" type="button">Add a member</button>
+  </div>
+  <section class="grid">
+    <div class="card"><h2>Ana Ruiz</h2><p class="meta">Plot 4, since 2021</p><span class="pill">Active</span></div>
+    <div class="card"><h2>Tom Okafor</h2><p class="meta">Plot 9, since 2019</p><span class="pill">Active</span></div>
+    <div class="card"><h2>Mei Tanaka</h2><p class="meta">Plot 2, since 2023</p><span class="pill off">Paused</span></div>
+  </section>
+</main>
+<script>
+  for (const button of document.querySelectorAll('.picker')) {
+    const list = button.nextElementSibling;
+    button.addEventListener('click', () => { list.hidden = !list.hidden; button.setAttribute('aria-expanded', String(!list.hidden)); });
+    list.addEventListener('click', event => { button.firstElementChild.textContent = event.target.textContent; list.hidden = true; button.setAttribute('aria-expanded', 'false'); });
+  }
+</script>
+</body>
+</html>

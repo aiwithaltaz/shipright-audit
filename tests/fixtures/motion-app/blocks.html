@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Albums</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: Arial, sans-serif; margin: 0; color: #1c1c1c; }
+header { display: flex; gap: 12px; align-items: center; padding: 12px 24px; border-bottom: 1px solid #ddd; }
+header strong { margin-right: auto; }
+main { padding: 24px; max-width: 760px; }
+button { padding: 8px 14px; font: inherit; border: 1px solid #999; border-radius: 8px; background: #fff; }
+li { padding: 10px 0; border-bottom: 1px solid #eee; }
+ul { list-style: none; padding: 0; }
+.veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); display: grid; place-items: center; visibility: hidden; opacity: 0; transition: opacity 200ms ease-out, visibility 0s linear 200ms; }
+.card { width: min(480px, 92vw); background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 16px 48px rgba(0, 0, 0, .25); opacity: 0; transform: translateY(8px); transition: opacity 200ms ease-out, transform 200ms ease-out; pointer-events: none; }
+.card h2 { margin-top: 0; }
+.card label { display: block; margin: 12px 0; }
+.veil.open { visibility: visible; opacity: 1; transition: opacity 600ms ease-out, visibility 0s; }
+.veil.open .card { opacity: 1; transform: none; transition-duration: 600ms; }
+.veil.ready .card { pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { .card { transform: none; } }
+</style></head>
+<body>
+<header><strong>Albums</strong><button id="open" aria-haspopup="dialog">Sharing</button></header>
+<main>
+  <h1>Summer by the lake</h1>
+  <p>Sixty pictures from the two weeks at the cabin, in the order they were taken.</p>
+  <p>The first ten are from the drive up. The last five are from the evening on the jetty.</p>
+</main>
+<div class="veil" id="veil">
+  <div class="card" id="card" role="dialog" aria-modal="true" aria-labelledby="title">
+    <h2 id="title">Who can see this album</h2>
+    <label><input type="radio" name="who" checked> Only the people in the family group</label>
+    <label><input type="radio" name="who"> Anyone who has the link</label>
+    <button id="shut">Close</button>
+  </div>
+</div>
+<script>
+  const veil = document.getElementById('veil'), card = document.getElementById('card');
+  const set = on => { veil.classList.toggle('open', on); if (!on) veil.classList.remove('ready'); };
+  card.addEventListener('transitionend', e => { if (e.propertyName === 'transform' && veil.classList.contains('open')) veil.classList.add('ready'); });
+  document.getElementById('open').onclick = () => set(true);
+  document.getElementById('shut').onclick = () => set(false);
+  addEventListener('keydown', e => { if (e.key === 'Escape') set(false); });
+</script>
+</body>
+</html>

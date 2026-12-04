@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Account</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: Arial, sans-serif; margin: 0; color: #1c1c1c; background: #f4f4f1; }
+main { max-width: 440px; margin: 56px auto; padding: 28px; background: #fff; border: 1px solid #8a8a84; border-radius: 12px; }
+h1 { margin: 0 0 12px; font-size: 22px; }
+h2 { margin: 0 0 12px; font-size: 18px; }
+p { margin: 0 0 16px; line-height: 1.5; color: #3a3a36; }
+label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: bold; }
+input[type=text], input[type=email], input[type=password], select { display: block; width: 100%; height: 44px; padding: 0 12px; border: 1px solid #6b6b66; border-radius: 8px; font: inherit; background: #fff; margin-bottom: 16px; }
+button { height: 44px; padding: 0 18px; border: 0; border-radius: 8px; background: #1a56db; color: #fff; font: inherit; cursor: pointer; }
+button:hover { background: #123f9f; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+main { max-width: 560px; }
+section { margin-bottom: 28px; }
+.row { display: flex; gap: 12px; align-items: flex-start; }
+.row input { flex: 1; }
+.quiet { background: #fff; color: #1a56db; border: 1px solid #1a56db; }
+.quiet:hover { background: #e8effd; }
+button:disabled { background: #c9c9c3; color: #6b6b66; cursor: not-allowed; }
+.check { display: flex; gap: 8px; align-items: center; font-weight: normal; margin-bottom: 16px; }
+[role=tablist] { display: flex; gap: 4px; border-bottom: 1px solid #c9c9c3; margin-bottom: 20px; }
+[role=tab] { background: none; color: #3a3a36; border-radius: 8px 8px 0 0; border-bottom: 3px solid transparent; }
+[role=tab]:hover { background: #ececE7; }
+[role=tab][aria-selected=true] { color: #1a56db; border-bottom-color: #1a56db; font-weight: bold; }
+.msg { min-height: 20px; margin: 0 0 8px; color: #b42318; }
+.msg.ok { color: #18794e; }
+.veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; }
+.veil[hidden] { display: none; }
+.box { width: min(420px, 92vw); padding: 24px; background: #fff; border-radius: 12px; }
+.box .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.box h2 { margin: 0; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 8px 4px; border-bottom: 1px solid #c9c9c3; }
+</style></head>
+<body>
+<main>
+  <h1>Account</h1>
+  <div role="tablist" aria-label="Account sections">
+    <button role="tab" type="button" aria-selected="true">Profile</button>
+    <button role="tab" type="button" aria-selected="false">Orders</button>
+  </div>
+  <section>
+    <h2>Profile</h2>
+    <form id="profile">
+      <label for="name">Name</label>
+      <input id="name" name="name" type="text" autocomplete="off">
+      <label for="mail">Email</label>
+      <input id="mail" name="mail" type="email" autocomplete="off">
+      <label for="lang">Language</label>
+      <select id="lang" name="lang"><option>English</option><option>French</option></select>
+      <label class="check"><input type="checkbox" name="news"> Send me the monthly newsletter</label>
+      <p class="msg ok" id="saved" role="status"></p>
+      <div class="row">
+        <button type="submit">Save profile</button>
+        <button type="button" class="quiet" id="help" aria-haspopup="dialog">Help</button>
+        <button type="button" disabled>Delete photo</button>
+      </div>
+    </form>
+  </section>
+  <section>
+    <h2>Promo code</h2>
+    <form id="promo">
+      <label for="code">Promo code</label>
+      <div class="row">
+        <input id="code" name="promo-code" type="text" autocomplete="off">
+        <button type="submit">Apply</button>
+      </div>
+      <p class="msg" id="result" role="status"></p>
+    </form>
+  </section>
+  <section>
+    <h2>Orders</h2>
+    <table>
+      <tr><th>Order</th><th>Date</th><th>Total</th></tr>
+      <tr><td>1042</td><td>3 March</td><td>$18.00</td></tr>
+      <tr><td>1038</td><td>21 February</td><td>$42.50</td></tr>
+    </table>
+  </section>
+</main>
+<div class="veil" id="veil" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="t">
+    <div class="top"><h2 id="t">Help</h2><button type="button" class="quiet" id="close">Close</button></div>
+    <p>Change your name or email here, then press Save profile. A promo code is applied to your next order.</p>
+  </div>
+</div>
+<script>
+  const tell = what => fetch('/api/' + what, { method: 'POST' }).catch(() => {});
+  document.querySelectorAll('input').forEach(i => i.addEventListener('input', () => tell('typed=' + (i.name || i.type) + ':' + i.value.length)));
+  const veil = document.getElementById('veil');
+  document.getElementById('help').onclick = () => { veil.hidden = false; };
+  document.getElementById('close').onclick = () => { veil.hidden = true; };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') veil.hidden = true; });
+  document.getElementById('profile').onsubmit = e => { e.preventDefault(); tell('save'); document.getElementById('saved').textContent = 'Saved.'; };
+  document.getElementById('promo').onsubmit = e => { e.preventDefault(); tell('submit=' + document.getElementById('code').value); document.getElementById('result').textContent = 'That code is not valid. Check the spelling and try again.'; };
+</script>
+</body>
+</html>

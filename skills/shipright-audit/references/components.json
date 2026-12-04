@@ -1,0 +1,1209 @@
+{
+  "version": "0.11",
+  "about": "The machine-checkable half of references/components.md. components.mjs finds each component by \"selectors\" (minus \"not\"), then checks every required part that has a \"check\". A part with \"check\": null is judged by eye with components.md. A part checked by another script names it in \"note\". \"state_checks\" are the states compared on screen without saving anything. \"opened\": true means the component only exists after a control opens it.",
+  "checks": {
+    "submit": "A text or passcode field outside a search box has a submit control nearby, or a hint that Enter or autosave applies it.",
+    "result": "With the owner's yes: after one fake value (\"shipright-test\") is submitted, something visible changes within 3 seconds.",
+    "exit": "A dialog, drawer or sheet has a visible Close, Cancel or X.",
+    "dismiss": "A toast that stays longer than 8 seconds has a dismiss control.",
+    "label": "A choice control has a label a person can read next to it.",
+    "selected": "One option of a set of tabs or segments looks different from the others.",
+    "headers": "A data table has a header for its columns.",
+    "explore": "Checked by explore.mjs.",
+    "visual": "Checked by visual.mjs.",
+    "consistency": "Checked by consistency.mjs."
+  },
+  "state_checks": {
+    "hover": "Hover it and compare the look: no change at all is a lead (no-hover-state).",
+    "disabled": "A disabled one must look different from an enabled one of the same kind (disabled-looks-enabled)."
+  },
+  "components": [
+    {
+      "id": "button",
+      "name": "Button",
+      "group": "Actions",
+      "selectors": [
+        "button, [role=button], input[type=submit], input[type=button], a[class*=btn i], a[class*=button i]"
+      ],
+      "not": [
+        "[role=tab]",
+        "[role=switch]",
+        "[role=checkbox]",
+        "[role=menuitem]",
+        "[role=option]",
+        "[aria-pressed]"
+      ],
+      "state_checks": [
+        "hover",
+        "disabled"
+      ],
+      "required_parts": [
+        {
+          "part": "a label that says what happens (a verb)",
+          "check": null
+        },
+        {
+          "part": "one main button per view, the others quieter",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "default",
+        "hover",
+        "focus",
+        "pressed",
+        "disabled",
+        "loading"
+      ]
+    },
+    {
+      "id": "icon-button",
+      "name": "Icon button",
+      "group": "Actions",
+      "selectors": [
+        "button, [role=button], input[type=submit], input[type=button], a[class*=btn i], a[class*=button i]"
+      ],
+      "only": "icon-only",
+      "state_checks": [
+        "hover",
+        "disabled"
+      ],
+      "required_parts": [
+        {
+          "part": "a name people and screen readers can read (a tooltip and an accessible name)",
+          "check": "explore",
+          "lead": "no-tooltip",
+          "note": "checked by explore.mjs"
+        },
+        {
+          "part": "a target at least 24 by 24px, 44 on touch",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "default",
+        "hover",
+        "focus",
+        "pressed",
+        "disabled"
+      ]
+    },
+    {
+      "id": "link",
+      "name": "Link",
+      "group": "Actions",
+      "selectors": [
+        "a[href]"
+      ],
+      "not": [
+        "[class*=btn i]",
+        "[class*=button i]",
+        "[role=button]",
+        "[role=tab]"
+      ],
+      "required_parts": [
+        {
+          "part": "text that says where it goes, not \"click here\"",
+          "check": null
+        },
+        {
+          "part": "a look that tells it apart from plain text",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "default",
+        "hover",
+        "focus",
+        "visited"
+      ]
+    },
+    {
+      "id": "text-field",
+      "name": "Text field",
+      "group": "Text inputs",
+      "selectors": [
+        "input:not([type])",
+        "input[type=text]",
+        "input[type=email]",
+        "input[type=tel]",
+        "input[type=url]",
+        "input[type=number]"
+      ],
+      "not": [
+        "[type=search]",
+        "[role=searchbox]",
+        "[role=combobox]",
+        "[list]"
+      ],
+      "state_checks": [
+        "disabled"
+      ],
+      "required_parts": [
+        {
+          "part": "a visible label",
+          "check": "explore",
+          "lead": "unlabeled-field",
+          "note": "checked by explore.mjs"
+        },
+        {
+          "part": "a submit control, or a hint that Enter or autosave applies it",
+          "check": "submit",
+          "lead": "no-submit"
+        },
+        {
+          "part": "a result message after submit: saved, wrong, or what changed",
+          "check": "result",
+          "lead": "silent-submit",
+          "note": "needs the owner's yes (--use), and only on passcode and code fields"
+        }
+      ],
+      "required_states": [
+        "default",
+        "focus",
+        "filled",
+        "disabled",
+        "error",
+        "success"
+      ]
+    },
+    {
+      "id": "passcode-field",
+      "name": "Password and passcode field",
+      "group": "Text inputs",
+      "selectors": [
+        "input[type=password]",
+        "input[autocomplete=one-time-code]",
+        "input[name*=code i]",
+        "input[id*=code i]",
+        "input[placeholder*=code i]",
+        "input[name*=pin i]",
+        "input[aria-label*=code i]"
+      ],
+      "state_checks": [
+        "disabled"
+      ],
+      "required_parts": [
+        {
+          "part": "a visible label",
+          "check": "explore",
+          "lead": "unlabeled-field",
+          "note": "checked by explore.mjs"
+        },
+        {
+          "part": "a submit control, or a hint that Enter applies it",
+          "check": "submit",
+          "lead": "no-submit"
+        },
+        {
+          "part": "a result message: correct, wrong, or what unlocked",
+          "check": "result",
+          "lead": "silent-submit",
+          "note": "needs the owner's yes (--use). An account password, card number or API key field is never typed into"
+        },
+        {
+          "part": "a show or hide control on a password",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "default",
+        "focus",
+        "filled",
+        "disabled",
+        "error",
+        "success"
+      ]
+    },
+    {
+      "id": "search-field",
+      "name": "Search field",
+      "group": "Text inputs",
+      "selectors": [
+        "input[type=search]",
+        "[role=searchbox]",
+        "input[placeholder*=search i]",
+        "input[aria-label*=search i]",
+        "input[name*=search i]"
+      ],
+      "required_parts": [
+        {
+          "part": "a label or a search icon and placeholder that say what is searched",
+          "check": null
+        },
+        {
+          "part": "a way to clear the text",
+          "check": null
+        },
+        {
+          "part": "a message when nothing is found",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "default",
+        "focus",
+        "filled",
+        "loading",
+        "no results"
+      ]
+    },
+    {
+      "id": "text-area",
+      "name": "Text area",
+      "group": "Text inputs",
+      "selectors": [
+        "textarea",
+        "[contenteditable=true]",
+        "[role=textbox][aria-multiline=true]"
+      ],
+      "required_parts": [
+        {
+          "part": "a visible label",
+          "check": null
+        },
+        {
+          "part": "a submit control, or a hint that it saves by itself",
+          "check": null
+        },
+        {
+          "part": "a limit shown before it is hit, when there is one",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "default",
+        "focus",
+        "filled",
+        "disabled",
+        "error"
+      ]
+    },
+    {
+      "id": "select",
+      "name": "Select and dropdown",
+      "group": "Choices",
+      "selectors": [
+        "select",
+        "button[aria-haspopup=listbox]",
+        "[role=listbox]"
+      ],
+      "state_checks": [
+        "disabled"
+      ],
+      "required_parts": [
+        {
+          "part": "a label next to it",
+          "check": "label",
+          "lead": "unlabeled-control"
+        },
+        {
+          "part": "the current choice shown when closed",
+          "check": null
+        },
+        {
+          "part": "one kind across the app: all native or all custom",
+          "check": "consistency",
+          "lead": "native-custom-mix",
+          "note": "checked by consistency.mjs"
+        }
+      ],
+      "required_states": [
+        "default",
+        "hover",
+        "focus",
+        "open",
+        "selected",
+        "disabled"
+      ]
+    },
+    {
+      "id": "combobox",
+      "name": "Combobox",
+      "group": "Choices",
+      "selectors": [
+        "[role=combobox]",
+        "input[list]"
+      ],
+      "required_parts": [
+        {
+          "part": "a label next to it",
+          "check": "label",
+          "lead": "unlabeled-control"
+        },
+        {
+          "part": "a list that narrows as the user types",
+          "check": null
+        },
+        {
+          "part": "a message when nothing matches",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "default",
+        "focus",
+        "open",
+        "option focused",
+        "selected",
+        "no results",
+        "disabled"
+      ]
+    },
+    {
+      "id": "checkbox",
+      "name": "Checkbox",
+      "group": "Choices",
+      "selectors": [
+        "input[type=checkbox]",
+        "[role=checkbox]"
+      ],
+      "not": [
+        "[role=switch]"
+      ],
+      "state_checks": [
+        "disabled"
+      ],
+      "required_parts": [
+        {
+          "part": "a label that can be clicked",
+          "check": "label",
+          "lead": "unlabeled-control"
+        },
+        {
+          "part": "a box that shows on or off without color alone",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "unchecked",
+        "checked",
+        "mixed",
+        "focus",
+        "disabled"
+      ]
+    },
+    {
+      "id": "radio-group",
+      "name": "Radio group",
+      "group": "Choices",
+      "selectors": [
+        "input[type=radio]",
+        "[role=radio]"
+      ],
+      "required_parts": [
+        {
+          "part": "a label on every option",
+          "check": "label",
+          "lead": "unlabeled-control"
+        },
+        {
+          "part": "a group label that asks the question",
+          "check": null
+        },
+        {
+          "part": "one option picked by default when a default is safe",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "unselected",
+        "selected",
+        "focus",
+        "disabled"
+      ]
+    },
+    {
+      "id": "switch",
+      "name": "Switch",
+      "group": "Choices",
+      "selectors": [
+        "[role=switch]",
+        "input[type=checkbox][class*=switch i]",
+        "input[type=checkbox][class*=toggle i]"
+      ],
+      "state_checks": [
+        "disabled"
+      ],
+      "required_parts": [
+        {
+          "part": "a label that names the setting, not the state",
+          "check": "label",
+          "lead": "unlabeled-control"
+        },
+        {
+          "part": "an effect at once, with no Save button",
+          "check": null
+        },
+        {
+          "part": "on and off that differ by more than color",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "off",
+        "on",
+        "focus",
+        "disabled"
+      ]
+    },
+    {
+      "id": "slider",
+      "name": "Slider",
+      "group": "Choices",
+      "selectors": [
+        "input[type=range]",
+        "[role=slider]"
+      ],
+      "required_parts": [
+        {
+          "part": "a label",
+          "check": "label",
+          "lead": "unlabeled-control"
+        },
+        {
+          "part": "the current value shown as a number",
+          "check": null
+        },
+        {
+          "part": "the range and the unit",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "default",
+        "hover",
+        "focus",
+        "dragging",
+        "disabled"
+      ]
+    },
+    {
+      "id": "segmented-control",
+      "name": "Segmented control",
+      "group": "Choices",
+      "selectors": [
+        "[role=radiogroup]",
+        "[role=group]:has([aria-pressed])",
+        "[class*=segment i]"
+      ],
+      "required_parts": [
+        {
+          "part": "2 to 5 short options of equal weight",
+          "check": null
+        },
+        {
+          "part": "one option that looks picked",
+          "check": "selected",
+          "lead": "no-selected-state"
+        }
+      ],
+      "required_states": [
+        "default",
+        "hover",
+        "focus",
+        "selected",
+        "disabled"
+      ]
+    },
+    {
+      "id": "tabs",
+      "name": "Tabs",
+      "group": "Navigation",
+      "selectors": [
+        "[role=tablist]"
+      ],
+      "state_checks": [
+        "hover"
+      ],
+      "required_parts": [
+        {
+          "part": "one tab that looks picked",
+          "check": "selected",
+          "lead": "no-selected-state"
+        },
+        {
+          "part": "short labels in one row",
+          "check": null
+        },
+        {
+          "part": "content that stays in the same place when the tab changes",
+          "check": "explore",
+          "lead": "tab-shift",
+          "note": "checked by explore.mjs"
+        }
+      ],
+      "required_states": [
+        "default",
+        "hover",
+        "focus",
+        "selected",
+        "disabled"
+      ]
+    },
+    {
+      "id": "nav-bar",
+      "name": "Nav bar",
+      "group": "Navigation",
+      "selectors": [
+        "nav",
+        "[role=navigation]",
+        "header"
+      ],
+      "required_parts": [
+        {
+          "part": "the current place marked",
+          "check": null
+        },
+        {
+          "part": "the same items in the same order on every screen",
+          "check": null
+        },
+        {
+          "part": "a way to reach it on phone",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "default",
+        "hover",
+        "focus",
+        "current"
+      ]
+    },
+    {
+      "id": "sidebar",
+      "name": "Sidebar or rail",
+      "group": "Navigation",
+      "selectors": [
+        "aside",
+        "[class*=sidebar i]",
+        "[class*=rail i]"
+      ],
+      "required_parts": [
+        {
+          "part": "the current place marked",
+          "check": null
+        },
+        {
+          "part": "a label for every icon, shown or on hover",
+          "check": null
+        },
+        {
+          "part": "a phone version: a drawer or a bottom bar",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "default",
+        "hover",
+        "focus",
+        "current",
+        "collapsed"
+      ]
+    },
+    {
+      "id": "breadcrumbs",
+      "name": "Breadcrumbs",
+      "group": "Navigation",
+      "selectors": [
+        "nav[aria-label*=breadcrumb i]",
+        "[class*=breadcrumb i]"
+      ],
+      "required_parts": [
+        {
+          "part": "every level a link except the current one",
+          "check": null
+        },
+        {
+          "part": "the current page last, not a link",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "default",
+        "hover",
+        "focus",
+        "current"
+      ]
+    },
+    {
+      "id": "pagination",
+      "name": "Pagination",
+      "group": "Navigation",
+      "selectors": [
+        "nav[aria-label*=pagination i]",
+        "[class*=pagination i]"
+      ],
+      "required_parts": [
+        {
+          "part": "the current page marked",
+          "check": null
+        },
+        {
+          "part": "Previous and Next, off at the ends",
+          "check": null
+        },
+        {
+          "part": "the total, when it is known",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "default",
+        "hover",
+        "focus",
+        "current",
+        "disabled"
+      ]
+    },
+    {
+      "id": "back-control",
+      "name": "Back control",
+      "group": "Navigation",
+      "selectors": [
+        "a[aria-label*=back i]",
+        "button[aria-label*=back i]",
+        "[class*=back i]"
+      ],
+      "required_parts": [
+        {
+          "part": "a place it always sits: the top left",
+          "check": null
+        },
+        {
+          "part": "it returns to the screen the user came from",
+          "check": "explore",
+          "lead": "back-goes-elsewhere",
+          "note": "checked by explore.mjs"
+        }
+      ],
+      "required_states": [
+        "default",
+        "hover",
+        "focus"
+      ]
+    },
+    {
+      "id": "dialog",
+      "name": "Dialog and modal",
+      "group": "Layers",
+      "selectors": [
+        "[role=dialog]",
+        "[role=alertdialog]",
+        "dialog[open]",
+        "[aria-modal=true]"
+      ],
+      "opened": true,
+      "required_parts": [
+        {
+          "part": "a title that says what it is about",
+          "check": null
+        },
+        {
+          "part": "a way out: Close, Cancel or an X",
+          "check": "exit",
+          "lead": "no-dialog-exit"
+        },
+        {
+          "part": "one main action, named by what it does",
+          "check": null
+        },
+        {
+          "part": "the page behind dimmed and not clickable",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "opening",
+        "open",
+        "closing"
+      ]
+    },
+    {
+      "id": "drawer",
+      "name": "Drawer or sheet",
+      "group": "Layers",
+      "selectors": [
+        "[class*=drawer i]",
+        "[class*=sheet i]",
+        "[class*=offcanvas i]"
+      ],
+      "opened": true,
+      "required_parts": [
+        {
+          "part": "a title",
+          "check": null
+        },
+        {
+          "part": "a way out: Close, an X or a drag handle",
+          "check": "exit",
+          "lead": "no-dialog-exit"
+        },
+        {
+          "part": "the side it comes from matches where its button sits",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "opening",
+        "open",
+        "closing"
+      ]
+    },
+    {
+      "id": "popover",
+      "name": "Popover",
+      "group": "Layers",
+      "selectors": [
+        "[popover]",
+        "[role=dialog][aria-modal=false]",
+        "[class*=popover i]"
+      ],
+      "opened": true,
+      "required_parts": [
+        {
+          "part": "it opens next to its button",
+          "check": null
+        },
+        {
+          "part": "it closes on Escape and on a click outside",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "closed",
+        "open"
+      ]
+    },
+    {
+      "id": "menu",
+      "name": "Menu",
+      "group": "Layers",
+      "selectors": [
+        "[role=menu]",
+        "[role=listbox]"
+      ],
+      "opened": true,
+      "required_parts": [
+        {
+          "part": "items named by what they do",
+          "check": null
+        },
+        {
+          "part": "risky items last and set apart",
+          "check": null
+        },
+        {
+          "part": "it stays inside the screen",
+          "check": "visual",
+          "lead": "offscreen-menu",
+          "note": "checked by visual.mjs"
+        }
+      ],
+      "required_states": [
+        "closed",
+        "open",
+        "item hover",
+        "item focus",
+        "item disabled"
+      ]
+    },
+    {
+      "id": "tooltip",
+      "name": "Tooltip",
+      "group": "Layers",
+      "selectors": [
+        "[role=tooltip]"
+      ],
+      "opened": true,
+      "required_parts": [
+        {
+          "part": "a few words, never the only place for needed information",
+          "check": null
+        },
+        {
+          "part": "it shows on hover and on keyboard focus",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "hidden",
+        "shown"
+      ]
+    },
+    {
+      "id": "toast",
+      "name": "Toast and snackbar",
+      "group": "Feedback",
+      "selectors": [
+        "[class*=toast i]",
+        "[class*=snackbar i]",
+        "[role=status][class*=notif i]"
+      ],
+      "required_parts": [
+        {
+          "part": "one short line that says what happened",
+          "check": null
+        },
+        {
+          "part": "a way to dismiss it when it stays longer than 8 seconds",
+          "check": "dismiss",
+          "lead": "toast-no-dismiss"
+        },
+        {
+          "part": "Undo, when the action can be undone",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "entering",
+        "shown",
+        "leaving"
+      ]
+    },
+    {
+      "id": "banner",
+      "name": "Banner and alert",
+      "group": "Feedback",
+      "selectors": [
+        "[role=alert]",
+        "[class*=banner i]",
+        "[class*=alert i]"
+      ],
+      "required_parts": [
+        {
+          "part": "what happened and what to do next",
+          "check": null
+        },
+        {
+          "part": "an icon or word for the kind, not color alone",
+          "check": null
+        },
+        {
+          "part": "a way to dismiss it when it is not critical",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "info",
+        "success",
+        "warning",
+        "error"
+      ]
+    },
+    {
+      "id": "progress",
+      "name": "Progress and loading",
+      "group": "Feedback",
+      "selectors": [
+        "[role=progressbar]",
+        "progress",
+        "[class*=spinner i]",
+        "[class*=skeleton i]",
+        "[aria-busy=true]"
+      ],
+      "required_parts": [
+        {
+          "part": "a sign within 1 second that work started",
+          "check": null
+        },
+        {
+          "part": "how far along it is, when that is known",
+          "check": null
+        },
+        {
+          "part": "a way to cancel long work",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "waiting",
+        "in progress",
+        "done",
+        "failed"
+      ]
+    },
+    {
+      "id": "empty-state",
+      "name": "Empty state",
+      "group": "Feedback",
+      "selectors": [
+        "[class*=empty i]",
+        "[class*=no-data i]",
+        "[class*=placeholder i]:not(input)"
+      ],
+      "required_parts": [
+        {
+          "part": "a line that says what will show here",
+          "check": null
+        },
+        {
+          "part": "one action that fills it",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "first use",
+        "no results",
+        "cleared"
+      ]
+    },
+    {
+      "id": "error-state",
+      "name": "Error state",
+      "group": "Feedback",
+      "selectors": [
+        "[class*=error i]:not(input)",
+        "[aria-invalid=true]",
+        "[role=alert]"
+      ],
+      "required_parts": [
+        {
+          "part": "what went wrong, in plain words",
+          "check": null
+        },
+        {
+          "part": "how to fix it or try again",
+          "check": null
+        },
+        {
+          "part": "the user's work kept",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "field error",
+        "page error",
+        "offline"
+      ]
+    },
+    {
+      "id": "card",
+      "name": "Card",
+      "group": "Content",
+      "selectors": [
+        "article",
+        "[class*=card i]"
+      ],
+      "required_parts": [
+        {
+          "part": "one subject per card",
+          "check": null
+        },
+        {
+          "part": "one main action, or the whole card as the link",
+          "check": null
+        },
+        {
+          "part": "one style across the app",
+          "check": "consistency",
+          "lead": "component-versions",
+          "note": "checked by consistency.mjs"
+        }
+      ],
+      "required_states": [
+        "default",
+        "hover",
+        "focus",
+        "selected",
+        "loading"
+      ]
+    },
+    {
+      "id": "list",
+      "name": "List",
+      "group": "Content",
+      "selectors": [
+        "ul",
+        "ol",
+        "[role=list]",
+        "[role=listbox]"
+      ],
+      "required_parts": [
+        {
+          "part": "rows that line up and share one height rule",
+          "check": null
+        },
+        {
+          "part": "a clear order, and a way to change it in a long list",
+          "check": null
+        },
+        {
+          "part": "an empty state",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "default",
+        "row hover",
+        "row selected",
+        "empty",
+        "loading"
+      ]
+    },
+    {
+      "id": "table",
+      "name": "Table",
+      "group": "Content",
+      "selectors": [
+        "table",
+        "[role=table]",
+        "[role=grid]"
+      ],
+      "not": [
+        "[role=presentation]",
+        "[role=none]"
+      ],
+      "required_parts": [
+        {
+          "part": "a header for every column",
+          "check": "headers",
+          "lead": "table-no-headers"
+        },
+        {
+          "part": "numbers lined up on the right",
+          "check": null
+        },
+        {
+          "part": "a phone version: stacked rows, or a scroll the user can see",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "default",
+        "row hover",
+        "sorted",
+        "empty",
+        "loading"
+      ]
+    },
+    {
+      "id": "badge",
+      "name": "Badge and pill",
+      "group": "Content",
+      "selectors": [
+        "[class*=badge i]",
+        "[class*=pill i]",
+        "[class*=chip i]",
+        "[class*=tag i]"
+      ],
+      "required_parts": [
+        {
+          "part": "1 or 2 words",
+          "check": null
+        },
+        {
+          "part": "a meaning that does not rest on color alone",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "default",
+        "selected",
+        "removable"
+      ]
+    },
+    {
+      "id": "avatar",
+      "name": "Avatar",
+      "group": "Content",
+      "selectors": [
+        "[class*=avatar i]",
+        "img[alt*=avatar i]",
+        "img[alt*=profile i]"
+      ],
+      "required_parts": [
+        {
+          "part": "a fallback when there is no picture: initials or an icon",
+          "check": null
+        },
+        {
+          "part": "a name next to it or on hover",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "image",
+        "fallback",
+        "loading"
+      ]
+    },
+    {
+      "id": "date-picker",
+      "name": "Date and time picker",
+      "group": "Date and file",
+      "selectors": [
+        "input[type=date]",
+        "input[type=time]",
+        "input[type=datetime-local]",
+        "[class*=datepicker i]",
+        "[class*=date-picker i]"
+      ],
+      "required_parts": [
+        {
+          "part": "a label",
+          "check": "label",
+          "lead": "unlabeled-control"
+        },
+        {
+          "part": "typing allowed as well as picking",
+          "check": null
+        },
+        {
+          "part": "the format shown",
+          "check": null
+        },
+        {
+          "part": "one kind across the app: all native or all custom",
+          "check": "consistency",
+          "lead": "native-custom-mix",
+          "note": "checked by consistency.mjs"
+        }
+      ],
+      "required_states": [
+        "default",
+        "focus",
+        "open",
+        "selected",
+        "disabled",
+        "error"
+      ]
+    },
+    {
+      "id": "file-upload",
+      "name": "File upload",
+      "group": "Date and file",
+      "selectors": [
+        "input[type=file]",
+        "[class*=dropzone i]",
+        "[class*=upload i]"
+      ],
+      "required_parts": [
+        {
+          "part": "what files it takes: types and size",
+          "check": null
+        },
+        {
+          "part": "progress while it uploads",
+          "check": null
+        },
+        {
+          "part": "the file named after upload, with a way to remove it",
+          "check": null
+        },
+        {
+          "part": "a message when a file is refused",
+          "check": null
+        }
+      ],
+      "required_states": [
+        "default",
+        "drag over",
+        "uploading",
+        "done",
+        "error"
+      ]
+    }
+  ]
+}

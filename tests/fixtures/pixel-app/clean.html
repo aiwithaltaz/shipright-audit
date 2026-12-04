@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bakery notes</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: Arial, sans-serif; margin: 0; color: #1c1c1c; background: #f4f4f1; }
+main { max-width: 960px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 20px; font-size: 26px; }
+h2 { margin: 0 0 6px; font-size: 17px; }
+p { margin: 0; line-height: 1.5; color: #3a3a36; }
+.card { padding: 16px; background: #fff; border: 1px solid #8a8a84; border-radius: 10px; margin-bottom: 16px; }
+button { height: 40px; padding: 0 14px; border: 1px solid #6b6b66; border-radius: 8px; background: #fff; color: #1c1c1c; font: inherit; cursor: pointer; }
+button:hover { background: #e9e9e4; }
+.bar { display: flex; gap: 8px; margin-bottom: 16px; }
+.bar button { width: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.note { min-height: 180px; }
+.layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 32px; }
+nav a { display: block; padding: 10px 12px; margin-bottom: 4px; border-radius: 8px; color: #1c1c1c; text-decoration: none; }
+nav a:hover { background: #e9e9e4; }
+nav a.last { margin-top: 36px; }
+.text p { max-width: 62ch; margin-bottom: 16px; }
+blockquote { margin: 0 0 16px 24px; padding-left: 12px; border-left: 3px solid #8a8a84; }
+.inset { margin-left: 4px; margin-right: 4px; }
+.bar .big { width: 56px; height: 56px; border-radius: 28px; }
+.pick { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 700px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+</style></head>
+<body>
+<main>
+  <h1>Bakery notes</h1>
+  <div class="layout">
+    <nav aria-label="Sections">
+      <a href="#orders">Orders</a>
+      <a href="#recipes">Recipes</a>
+      <a href="#stock">Stock</a>
+      <a href="#staff">Staff</a>
+      <a href="#reports">Reports</a>
+      <a href="#help" class="last">Help</a>
+    </nav>
+    <div>
+      <div class="bar" role="group" aria-label="Formatting">
+    <button type="button" aria-label="Bold" title="Bold"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <button type="button" aria-label="Italic" title="Italic"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5h8M6 19h8M14 5l-4 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <button type="button" aria-label="Link" title="Link"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <button type="button" aria-label="List" title="List"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <button type="button" aria-label="Quote" title="Quote"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17h3l2-4V7H5v6h3zM14 17h3l2-4V7h-6v6h3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <button type="button" class="big" aria-label="New note" title="New note"><svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <button type="button" class="pick" style="width:auto;padding:0 12px">Sort <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+  </div>
+    <section class="card"><h2>Order 1042</h2><p>Two oat loaves and a rye, ready Friday at 9.</p></section>
+    <section class="card"><h2>Order 1043</h2><p>One seeded loaf, ready Friday at 10.</p></section>
+    <section class="card"><h2>Order 1044</h2><p>Six rolls and a baguette, ready Saturday at 8.</p></section>
+      <section class="card inset"><h2>Tip</h2><p>Orders after six go to the next day.</p></section>
+    <section class="card"><h2>Order 1045</h2><p>One sourdough, ready Saturday at 9.</p></section>
+    <section class="card"><h2>Order 1046</h2><p>A dozen rolls, ready Sunday at 8.</p></section>
+      <div class="text">
+        <p>Bread keeps best when it is left whole until the day it is eaten, wrapped in a clean cloth and kept away from the oven and from direct sun, because a cut loaf loses its moisture through the open crumb within hours while a whole loaf holds it for two or three days without any change in taste. A paper bag is the next best choice for a day or two, and a plastic bag only makes sense for soft rolls that are meant to stay soft, since it turns a good crust to leather by the next morning and there is no way to bring it back short of the oven.</p>
+        <p>A loaf that has gone a little dry is not lost. Run it under the tap for a second, put it in a hot oven for eight minutes, and the crust comes back while the crumb softens, though this only works once and the bread should be eaten the same day. Older bread makes better toast than fresh bread does, and bread that is too hard even for toast still makes crumbs, croutons and the thick soups that were invented for exactly this purpose in every kitchen that ever baked more than it could eat in a week.</p>
+        <blockquote><p>Never cut a warm loaf. The crumb has not set and the knife will tear it.</p></blockquote>
+      </div>
+    </div>
+  </div>
+</main>
+</body>
+</html>

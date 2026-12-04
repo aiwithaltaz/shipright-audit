@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Orchard Club: Plots</title>
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<header class="top"><strong>Orchard Club</strong><nav aria-label="Main"><a href="index.html">Members</a><a href="plots.html">Plots</a><a href="billing.html">Billing</a></nav></header>
+<main>
+  <h1>Plots</h1>
+  <div class="tools">
+    <input class="field" type="text" placeholder="Find a plot" aria-label="Find a plot">
+    <label id="show-label">Show</label>
+    <div class="wrap">
+      <button class="picker" type="button" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="show-label show-value"><span id="show-value">All rows</span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+      <ul class="choices" role="listbox" aria-labelledby="show-label" hidden><li role="option" aria-selected="true">All rows</li><li role="option">North row</li><li role="option">South row</li></ul>
+    </div>
+    <button class="btn" type="button">Add a plot</button>
+  </div>
+  <section class="grid">
+    <div class="plot"><h2>Plot 2</h2><p class="meta">North row, 6 apple trees</p><span class="pill">In use</span></div>
+    <div class="plot"><h2>Plot 4</h2><p class="meta">North row, 4 pear trees</p><span class="pill">In use</span></div>
+    <div class="plot"><h2>Plot 7</h2><p class="meta">South row, 5 plum trees</p><span class="pill off">Free</span></div>
+  </section>
+</main>
+<script>
+  for (const button of document.querySelectorAll('.picker')) {
+    const list = button.nextElementSibling;
+    button.addEventListener('click', () => { list.hidden = !list.hidden; button.setAttribute('aria-expanded', String(!list.hidden)); });
+    list.addEventListener('click', event => { button.firstElementChild.textContent = event.target.textContent; list.hidden = true; button.setAttribute('aria-expanded', 'false'); });
+  }
+</script>
+</body>
+</html>

@@ -55,7 +55,7 @@ export async function run10(ok, { hasPw, only = [] } = {}) {
   // Steps 2, 3 and 12, and the gate parts of 8, 9 and 11: the gate and the documents.
   if (want('gate')) {
     const st = runSync([S + 'check-stage.mjs', '--self-test']);
-    ok('gate self-test passes, with the 0.10 cases in it', st.status === 0 && !/FAIL/.test(st.stdout) && /0\.10 checks: \d+ cases/.test(st.stdout), st.stdout.split('\n').filter(l => /FAIL/.test(l)).join(' | ') || `exit ${st.status}`);
+    ok('gate self-test passes, with the 0.10 cases in it', st.status === 0 && !/FAIL/.test(st.stdout) && /0\.10(?: and 0\.11)? checks: \d+ cases/.test(st.stdout), st.stdout.split('\n').filter(l => /FAIL/.test(l)).join(' | ') || `exit ${st.status}`);
     const selfTest = read(S + 'check-stage.mjs');
 
     // Step 2. Keeps are guesses too.
