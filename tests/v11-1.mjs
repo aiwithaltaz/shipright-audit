@@ -12,7 +12,7 @@ import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { samplePainMap } from '../skills/shipright-audit/scripts/check-stage.mjs';
+import { samplePainMap, check } from '../skills/shipright-audit/scripts/check-stage.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const S = 'skills/shipright-audit/scripts/';
@@ -172,10 +172,49 @@ export async function recheckTests(ok) {
   }
 }
 
+// ---- 4. Who set a hold ---------------------------------------------------------------------------
+// The owner said a plain yes. The audit held "Save draft" itself, under its own rule. The walk holds the
+// step and names the rule, the gate passes with "Used as a user: yes", and a header that says "yes with
+// limits" is refused, because the owner set none.
+export async function holdTests(ok) {
+  const { useLimits, heldBy, holdText } = await import('../skills/shipright-audit/scripts/browser.mjs');
+  const dir = tmp('v111-holds');
+  const RULE = 'nothing is saved in the owner\'s app without its own yes';
+  writeFileSync(join(dir, 'use-limits.json'), JSON.stringify({ answer: 'yes', owner_words: 'Yes, go ahead.', held: [{ action: 'save a draft', match: ['draft'], held_by: 'audit', rule: RULE }, { action: 'generate a video' }] }));
+  const lim = useLimits(['--audit', dir]);
+  const a = heldBy(lim, 'Save draft'), o = heldBy(lim, 'Generate video');
+  ok('holds: use-limits.json says who set each hold, and the text says so', a?.by === 'audit' && o?.by === 'owner' && holdText(a) === `held by the audit's safety rules: ${RULE}` && holdText(o) === 'held by the owner\'s limit ("generate a video")',
+    `${a ? holdText(a) : 'none'} · ${o ? holdText(o) : 'none'}`);
+
+  const gate = tmp('v111-gate');
+  writeFileSync(join(gate, 'use-limits.json'), JSON.stringify({ answer: 'yes', owner_words: 'Yes, go ahead.', held: [{ action: 'save a draft', match: ['draft'], held_by: 'audit', rule: RULE }] }));
+  const plan = join(gate, 'walks', 'draft.json');
+  mkdirSync(dirname(plan), { recursive: true });
+  writeFileSync(plan, JSON.stringify({ task: 'Start and draft', steps: [{ do: 'click', text: 'Start', owner_said_yes: true }, { do: 'click', text: 'Stop', owner_said_yes: true }, { do: 'click', text: 'Save draft', owner_said_yes: true }] }));
+  await runNode([S + 'walk.mjs', W1, plan, '--audit', gate]);
+  const wj = readJson(join(gate, 'walks', 'start-and-draft', 'walk.json'));
+  const step = (wj.widths?.['1280']?.steps || []).find(x => x.n === 3) || {};
+  const wmd = readText(join(gate, 'walks', 'start-and-draft', 'walk.md'));
+  ok('holds: a walk step the audit held records held_by "audit", and walk.md names the safety rule',
+    step.held === true && step.held_by === 'audit' && step.held_rule === RULE && wmd.includes(`held by the audit's safety rules: ${RULE}`) && !/owner ruled|owner's limit/.test(wmd),
+    `${step.held_by || 'no held_by'}: ${step.error || 'not held'}`);
+  mkdirSync(join(gate, 'screens'));
+  for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(gate, f), '');
+  const n = (wj.used_actions || []).length;
+  const map = samplePainMap().replace('Used as a user: no', `Used as a user: yes (${n} actions)`)
+    .replace('- Nothing: no test data was created', '| Where | What I created or changed | Removed? |\n|---|---|---|\n| The app | Pressed Start, then Stop (the prompter opened and closed) | yes, nothing was kept |')
+    .replace('- Screen reader behavior', `- Screen reader behavior\n- Save draft: held by the audit's safety rules: ${RULE}`);
+  const errs = check(map, gate);
+  const limited = check(map.replace(`yes (${n} actions)`, `yes with limits: "Yes, go ahead." (${n} actions)`), gate);
+  ok('holds: with a plain yes and one audit-held action the gate passes with "Used as a user: yes", and refuses "yes with limits"',
+    n === 2 && errs.length === 0 && limited.some(e => e.includes("are the audit's own")), errs.join(' / ').slice(0, 200) || `${n} actions, yes with limits: ${limited.length} error(s)`);
+}
+
 export async function run111(ok, { hasPw } = {}) {
   dollarTests(ok);
   if (hasPw) await crawlTests(ok);
   if (hasPw) await recheckTests(ok);
+  if (hasPw) await holdTests(ok);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

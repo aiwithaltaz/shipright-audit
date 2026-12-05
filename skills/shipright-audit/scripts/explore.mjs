@@ -153,7 +153,7 @@
 // format is in browser.mjs). --use reads it (--limits <file>, or the nearest one above --out) and holds
 // every switch whose name matches a held action: it is listed as held, with the owner's words, never flipped.
 // Writes explore.json, explore.md and E##-*.png to --out. Exit 0 ran, 2 usage or missing Playwright.
-import { openContext, signInFlags, openTarget, pagesToVisit, widthsFlag, viewportFor, analyzeScript, mergeLeads, settle, useLimits, heldBy, auditPaths, landedOn, normUrl, uncover, dialogList, dialogNote, notFollowedList, notFollowedNote, parkMouse, DANGER, CHANGES, neverTouch, costsIn, SPENDS, costOk } from './browser.mjs';
+import { openContext, signInFlags, openTarget, pagesToVisit, widthsFlag, viewportFor, analyzeScript, mergeLeads, settle, useLimits, heldBy, holdText, holdFields, markAuditHolds, auditPaths, landedOn, normUrl, uncover, dialogList, dialogNote, notFollowedList, notFollowedNote, parkMouse, DANGER, CHANGES, neverTouch, costsIn, SPENDS, costOk } from './browser.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 
@@ -341,7 +341,7 @@ async function flipToggles({ url, width, routeId, opener, reopen }) {
     const row = { page: local(url), width, opener: opener || null, switch: t.name, before: t.state, after: null, final: null, restored: null, flipped: false, added: [], removed: [], url_changed: false, errors: [], shots: {}, skipped: null };
     toggles.push(row);
     const ruledOut = heldBy(limits, t.name);
-    if (ruledOut) { row.skipped = `held: the owner ruled this out ("${ruledOut.action}")`; row.held_by = ruledOut.action; }
+    if (ruledOut) { row.skipped = holdText(ruledOut); Object.assign(row, holdFields(ruledOut)); }
     else if (t.option) row.skipped = 'one option of a segmented control, not a switch: see Option controls';
     else if (DANGER.test(t.name)) row.skipped = 'risky word';
     else if (ACCOUNT_NAME.test(t.name)) row.skipped = 'an account-wide setting: needs its own yes';
@@ -784,7 +784,7 @@ async function optionPass(url, width) {
     const words = `${c.name} ${c.options.join(' ')}`;
     const look = LOOK_NAME.test(c.name) || LOOK_MENU.test(c.name) || (c.options.length > 0 && c.options.every(o => LOOK_OPTION.test(o)));
     const ruledOut = heldBy(limits, c.name) || c.options.map(o => heldBy(limits, o)).find(Boolean);
-    if (ruledOut) { row.skipped = `held: the owner ruled this out ("${ruledOut.action}")`; row.held_by = ruledOut.action; }
+    if (ruledOut) { row.skipped = holdText(ruledOut); Object.assign(row, holdFields(ruledOut)); }
     else if (DANGER.test(words) || ACCOUNT_NAME.test(words) || OPTION_RISK.test(words)) row.skipped = 'risky or account-wide words: needs its own yes';
     else if (!look && (ACCOUNT_PLACE.test(where) || ACCOUNT_PLACE.test(c.place))) row.skipped = 'on a settings or account screen, and not about the look of the app: needs its own yes';
     else if (optionRows.filter(r => !r.skipped && r.page === row.page).length > 6) row.skipped = 'page limit reached';
@@ -1178,7 +1178,7 @@ async function settingsPass(url, width, routeId) {
       // What no yes covers: its own name, its options, the heading it sits under, the page, the button that opened it.
       const never = neverTouch(`${s.name} ${(s.options || []).join(' ')}`) || neverTouch(s.section) || neverTouch(s.place) || (s.page ? neverTouch(`${title} ${where}`) : null) || neverTouch(scope.opener || '') || (save ? neverTouch(save) : null);
       const priced = costsIn(`${s.name} ${save || ''}`);
-      if (ruledOut) { row.skipped = `held: the owner ruled this out ("${ruledOut.action}")`; row.held_by = ruledOut.action; }
+      if (ruledOut) { row.skipped = holdText(ruledOut); Object.assign(row, holdFields(ruledOut)); }
       else if (USE && never) { row.skipped = `never touched: ${never}`; row.never = never; }
       else if (s.disabled) row.skipped = 'disabled';
       else if (s.media) row.skipped = 'a media control (seek, volume, playback), not a setting';
@@ -2158,9 +2158,10 @@ const backs = [...backControls.values()].map(b => ({ ...b, routes: b.routes.map(
 const motionSystemSeen = motionSystem();
 const merged = mergeLeads(found.map((f, i) => ({ ...f, id: `E${i}` })), widths, local);
 merged.forEach((l, i) => { l.id = `E${String(i + 1).padStart(2, '0')}`; if (!['clipped-text', 'no-name', 'back-goes-elsewhere'].includes(l.kind)) l.what = l.what.replace(/ \(at \d+ wide only\)$/, ''); });
-const heldSwitches = toggles.filter(t => t.held_by);
+markAuditHolds([...toggles, ...optionRows, ...settingRows]);
+const heldSwitches = toggles.filter(t => t.held_by === 'owner');
 const picked = optionRows.filter(r => r.picks.length);
-const changedSettings = settingRows.filter(r => r.changed), heldSettings = settingRows.filter(r => r.held_by), neverRows = settingRows.filter(r => r.never);
+const changedSettings = settingRows.filter(r => r.changed), heldSettings = settingRows.filter(r => r.held_by === 'owner'), neverRows = settingRows.filter(r => r.never);
 // Every setting or switch held for its cost, once, with the question to ask the owner in the chat.
 const askRows = [...new Map([...settingRows, ...toggles].filter(r => r.ask).map(r => [r.name || r.switch, { name: r.name || r.switch, why: r.skipped, ask: r.ask }])).values()];
 const use = { enabled: USE, switches_found: toggles.length, switches_flipped: flipped.length, turned_back: flipped.filter(t => t.restored).length, back_after_reload: flipped.filter(t => !t.restored && t.back_after_reload).map(t => t.switch), not_turned_back: flipped.filter(t => !t.restored && !t.back_after_reload).map(t => t.switch),
@@ -2168,7 +2169,9 @@ const use = { enabled: USE, switches_found: toggles.length, switches_flipped: fl
   option_controls_used: picked.length, option_picks: USE ? picked.reduce((a, r) => a + r.picks.length, 0) : 0, options_not_put_back: picked.filter(r => r.restored === false && !r.back_after_reload).map(r => r.control), options_back_after_reload: picked.filter(r => r.restored === false && r.back_after_reload).map(r => r.control),
   // The same rule for settings: each one changed counts as an action only when it ran on the owner's yes.
   settings_found: settingRows.length, settings_tried: changedSettings.length, settings_changed: USE ? changedSettings.length : 0, settings_saved: changedSettings.filter(r => r.saves).length, settings_never_touched: [...new Set(neverRows.map(r => r.name))], ask_owner: askRows, settings_reset: changedSettings.filter(r => r.kept === false).map(r => r.name), settings_not_put_back: changedSettings.filter(r => !r.restored).map(r => r.name),
-  limits: limits ? { file: limits.file, owner_words: limits.owner_words, held_actions: limits.held.map(h => h.action), held_switches: heldSwitches.map(t => ({ switch: t.switch, page: t.page, held_by: t.held_by })), held_settings: heldSettings.map(r => ({ setting: r.name, page: r.page, held_by: r.held_by })) } : null };
+  limits: limits ? { file: limits.file, owner_words: limits.owner_words, held_actions: limits.held.map(h => h.action), held_switches: heldSwitches.map(t => ({ switch: t.switch, page: t.page, held_by: t.held_by, held_action: t.held_action })), held_settings: heldSettings.map(r => ({ setting: r.name, page: r.page, held_by: r.held_by, held_action: r.held_action })) } : null,
+  // Holds the audit set itself (new in 0.11.1): its safety rules, never the owner's limit.
+  audit_holds: [...toggles.map(t => ({ name: t.switch, page: t.page, held_by: t.held_by, rule: t.held_rule })), ...optionRows.map(r => ({ name: r.control, page: r.page, held_by: r.held_by, rule: r.held_rule })), ...settingRows.map(r => ({ name: r.name, page: r.page, held_by: r.held_by, rule: r.held_rule }))].filter(x => x.held_by === 'audit').map(({ held_by, ...x }) => x) };
 const unique = [...explored.values()];
 const wasClicked = r => !/^not clicked|^could not click/.test(r.result || '');
 const openedCount = unique.filter(r => /^(opened|went|changed)/.test(r.result || '')).length;
@@ -2184,7 +2187,8 @@ const md = ['# Explore: every safe control', '',
   ...(USE ? ['', '## Used as a user: switches flipped and turned back', '',
     `${use.switches_flipped} of ${use.switches_found} switch(es) flipped, ${use.turned_back} turned back.${use.back_after_reload.length ? ` Back after reload (clicking again did not turn them back, loading the page again did): ${use.back_after_reload.join(', ')}.` : ''}${use.not_turned_back.length ? ` **Not back: ${use.not_turned_back.join(', ')}. Tell the owner and list it in Left behind.**` : ''} Count each flipped switch as one action in the header's "Used as a user: yes (N actions)".`, '',
     `Actions by this script, for that count: **${use.switches_flipped + use.option_picks + use.settings_changed}** (${use.switches_flipped} switch(es) flipped, ${use.option_picks} option pick(s), ${use.settings_changed} setting(s) changed).`, '',
-    ...(limits ? [`The owner's limits (${limits.file}): "${limits.owner_words}". Held and not flipped: ${heldSwitches.length ? [...new Set(heldSwitches.map(t => `"${t.switch}" (${t.held_by})`))].join(', ') : 'no switch matched a held action'}. Name what was held in Not verified.`, ''] : []),
+    ...(limits ? [`The owner's limits (${limits.file}): "${limits.owner_words}". Held by the owner's limit and not flipped: ${heldSwitches.length ? [...new Set(heldSwitches.map(t => `"${t.switch}" (${t.held_action})`))].join(', ') : 'no switch matched a held action'}. Name what was held in Not verified.`, ''] : []),
+    ...(use.audit_holds.length ? [`Held by the audit's safety rules (not the owner's limit): ${[...new Set(use.audit_holds.map(x => `"${x.name}" (${x.rule})`))].slice(0, 12).join(', ')}. In Not verified, say "held by the audit's safety rules" and name the rule.`, ''] : []),
     '| Page | Opened from | Switch | Was | Flipped to | Ends | What appeared away from the switch | Before | After |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     ...(toggles.length ? toggles.map(t => `| ${t.page} | ${t.opener || '(on the page)'} | ${t.switch.replace(/\|/g, '/')} | ${t.before === 'true' ? 'on' : 'off'} | ${t.skipped ? `not flipped: ${t.skipped}` : (t.after === 'true' ? 'on' : t.after === 'false' ? 'off' : t.after)} | ${t.skipped ? '' : (t.restored ? 'back as it was' : t.back_after_reload ? 'back after reload' : `NOT BACK (${t.final})`)} | ${t.added.map(a => `"${a.text}"${a.near_message_box ? ' (near the message box)' : ''}`).join(', ').replace(/\|/g, '/')}${t.url_changed ? ' · the URL changed' : ''} | ${t.shots.before || ''} | ${t.shots.after || ''} |`) : ['| none | | No switches found | | | | | | |'])]
     : ['', '## Switches', '', 'Not flipped. Flipping switches needs the owner\'s yes to "use the app like a real user" (then run this again with `--use`). Until then, write in Not verified: "How features behave when used (switches, sending, results)".']),

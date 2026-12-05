@@ -42,7 +42,7 @@
 // decide each one in the pain map's Script leads. components.md also prints the "Components checked"
 // table for the pain map: component, where, parts missing, states missing, verdict.
 // Exit 0 ran, 2 usage or missing Playwright, 3 the app signed us out.
-import { openContext, signInFlags, openTarget, pagesToVisit, widthsFlag, viewportFor, mergeLeads, settle, auditPaths, landedOn, shootFinding, uncover, parkMouse, dialogList, dialogNote, notFollowedList, notFollowedNote, useLimits, heldBy, costsIn, neverTouch, DANGER, CHANGES, SPENDS } from './browser.mjs';
+import { openContext, signInFlags, openTarget, pagesToVisit, widthsFlag, viewportFor, mergeLeads, settle, auditPaths, landedOn, shootFinding, uncover, parkMouse, dialogList, dialogNote, notFollowedList, notFollowedNote, useLimits, heldBy, holdText, holdFields, costsIn, neverTouch, DANGER, CHANGES, SPENDS } from './browser.mjs';
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -392,10 +392,10 @@ try {
           const held = heldBy(limits, f.name) || (f.submit && heldBy(limits, f.submit.name));
           // A passcode or code field is the one kind this script may type into: the word itself does not hold it back.
           const off = neverTouch([f.name, f.under, f.submit ? f.submit.name : ''].join(' ').replace(/pass[ -]?code/gi, 'code'));
-          const why = f.never || (off ? `it is about ${off}, which is never touched` : null) || (held ? `the owner's limits hold "${held.action}"` : null)
+          const why = f.never || (off ? `it is about ${off}, which is never touched` : null) || (held ? holdText(held) : null)
             || (f.submit && (RISKY.test(f.submit.name) || costsIn(f.submit.name).length) ? `its button "${f.submit.name}" could send, spend or publish` : null)
             || (!USE ? 'needs the owner\'s yes (--use)' : null) || (typed.length >= MAX_TYPED ? `the limit of ${MAX_TYPED} fields an audit is reached` : null);
-          if (why) { notTyped.push({ page: local(url), field: f.name, why }); continue; }
+          if (why) { notTyped.push({ page: local(url), field: f.name, why, ...(held && why === holdText(held) ? holdFields(held) : { held_by: 'audit', held_rule: why }) }); continue; }
           if (!firstWidth) { testedFields.delete(key); continue; }
           await page.evaluate(m => { const el = document.querySelector(`[data-srv="${m}"]`); if (el) el.blur(); }, f.mark).catch(() => {});
           const before = await page.evaluate(AROUND, f.mark).catch(() => null);
