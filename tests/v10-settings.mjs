@@ -103,7 +103,7 @@ export async function settingsTests(ok, { hasPw } = {}) {
   // the switch is still tried. Each changed setting counts as one action, because this ran on --use.
   const heldSize = held.row('Font size');
   ok('--use with a limits file holds the setting that matches a held action, and changes the rest',
-    /^held: the owner ruled this out \("change the font size"\)/.test(heldSize.skipped || '') && heldSize.changed === false && heldSize.held_by === 'change the font size' && !held.hits.some(h => h.startsWith('size='))
+    /^held by the owner's limit \("change the font size"\)/.test(heldSize.skipped || '') && heldSize.changed === false && heldSize.held_by === 'owner' && heldSize.held_action === 'change the font size' && !held.hits.some(h => h.startsWith('size='))
     && held.row('Dark theme').changed === true && held.row('Dark theme').restored === true && held.json.use.settings_changed === 1 && held.json.use.limits?.held_settings?.[0]?.setting === 'Font size' && held.leads.length === 0 && held.endsAsStarted,
     `Font size: ${heldSize.skipped || 'changed'}; ${held.json.use.settings_changed} counted; size calls: ${held.hits.filter(h => h.startsWith('size=')).length}`);
   // The other way round: only the slider is tried, it resets, so none is kept and the lead ends with the hint.
