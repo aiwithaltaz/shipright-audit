@@ -52,7 +52,8 @@
 //     question to ask. Stop and ask the owner in the chat before you skip the step. Their yes goes
 //     on that one step as "cost_ok": "<the owner's words>", or as a higher "spend" in the limits file.
 //     walk.json lists what was spent and what was held under "spend".
-// Writes <out>/<width>-NN.png per step, walk.json (full log) and walk.md (summary table).
+// Writes <out>/<width>-NN.png per step, walk.json (full log, and since 0.11.1 the plan's steps, so a
+// re-check can walk to the same screen again) and walk.md (summary table).
 // Needs Node 18+ and Playwright with Chromium. Exit 0 walk finished at both widths, 1 a width broke, 2 usage.
 import { createRequire } from 'node:module';
 import { openContext, signInFlags, settle, normUrl, analyzeScript, mergeLeads, useLimits, heldBy, auditFolder, landedOn, DANGER, CHANGES, CLICK_KIND, COST_TEXT, COST_TEXT_AT_CURSOR, costCheck, spendLimit, askCost, SPENDS, outsideSource, guardOutside, guardReady, notFollowedList, notFollowedNote } from './browser.mjs';
@@ -299,7 +300,7 @@ finally { await opened.close(); if (server) server.close(); }
 
 const leads = mergeLeads(resultFindings, WIDTHS, local);
 leads.forEach((l, i) => { l.id = `W-${slug.slice(0, 20)}-${i + 1}`; });
-const report = { task: plan.task || slug, target, signed_in_with: opened.mode !== 'none' ? opened.label : null, used_actions: usedActions, limits: limits ? { file: limits.file, owner_words: limits.owner_words, held_actions: limits.held.map(h => h.action) } : null, spend: { limit: spendCap, spent, held: spendHeld }, leads, not_followed: notFollowedList(local), widths: Object.fromEntries(runs.map(r => [r.width, r])) };
+const report = { task: plan.task || slug, target, plan: plan.steps, signed_in_with: opened.mode !== 'none' ? opened.label : null, used_actions: usedActions, limits: limits ? { file: limits.file, owner_words: limits.owner_words, held_actions: limits.held.map(h => h.action) } : null, spend: { limit: spendCap, spent, held: spendHeld }, leads, not_followed: notFollowedList(local), widths: Object.fromEntries(runs.map(r => [r.width, r])) };
 writeFileSync(join(outDir, 'walk.json'), JSON.stringify(report, null, 2) + '\n');
 const [d, p] = runs;
 const state = r => r.broke_at ? `broke at step ${r.broke_at}` : r.held_at ? `held back at step ${r.held_at} (${r.steps.find(x => x.n === r.held_at)?.held_by ? 'the owner ruled it out' : r.steps.find(x => x.n === r.held_at)?.held_cost ? 'its cost needs the owner\'s answer' : "needs the owner's yes"})` : r.once_at ? `stopped at step ${r.once_at} (owner-approved actions run once, at ${WIDTHS[0]})` : 'finished';

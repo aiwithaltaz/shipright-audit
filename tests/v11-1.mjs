@@ -6,12 +6,13 @@
 //   3. Re-check pairs for screens reached only by using the app (a walk).
 //   4. Every hold says who set it, and the gate asks for "yes with limits" only for the owner's.
 //   5. Picking an option that reveals a field is checked, and nothing is typed into a passcode.
-import { readFileSync, readdirSync, existsSync, mkdtempSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { samplePainMap } from '../skills/shipright-audit/scripts/check-stage.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const S = 'skills/shipright-audit/scripts/';
@@ -26,7 +27,7 @@ const runNode = (args, env = {}) => new Promise(res => {
 });
 
 // ---- 1. The crawl and buttons ------------------------------------------------------------------
-async function crawlTests(ok) {
+export async function crawlTests(ok) {
   const { localUrl } = await import('../skills/shipright-audit/scripts/browser.mjs');
   const locals = ['file:///tmp/a/index.html', 'http://localhost:5173/', 'http://127.0.0.1:8080/x', 'http://[::1]:3000/', 'http://app.localhost/'];
   const lives = ['https://app.example.com/', 'http://shop.example:4000/', 'http://127.0.0.1.example.com/', 'https://localhost.example.org/'];
@@ -90,7 +91,7 @@ export function fillArguments(text, args) {
   out = out.replace(/\$ARGUMENTS\[(\d+)\]/g, (m, n) => words[+n] ?? '').replace(/\$(\d+)(?!\w)/g, (m, n) => words[+n] ?? '').replaceAll('$ARGUMENTS', args);
   return out.replaceAll(keep, '$');
 }
-function dollarTests(ok) {
+export function dollarTests(ok) {
   const files = FILLED();
   const bare = files.flatMap(f => bareDollars(readFileSync(f, 'utf8'), f));
   ok('skill text: no bare "$" plus a digit or ARGUMENTS in SKILL.md or commands/*.md, outside the one argument line', bare.length === 0, bare.join(', ') || `${files.length} files`);
@@ -105,9 +106,76 @@ function dollarTests(ok) {
   ok('skill text: the command still passes its arguments', command.includes('audit this app: https://app.example.com'));
 }
 
+// ---- 3. Re-check pairs for screens reached only by using the app -----------------------------------
+// The prompter appears only after pressing Start (the address stays the same). v1 shows its script in
+// faint 11px text, v2 fixes it. The earlier pain cites the walk's step 1 at 1280.
+const W1 = 'tests/fixtures/walk-recheck-app/v1/index.html', W2 = 'tests/fixtures/walk-recheck-app/v2/index.html';
+const START = { task: 'Start the prompter', steps: [{ do: 'click', text: 'Start' }, { do: 'expect', text: 'Good evening' }] };
+const DRAFT = { task: 'Start after a draft', steps: [{ do: 'click', text: 'Save draft' }, { do: 'click', text: 'Start' }] };
+const slugOf = t => t.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+function walkPainMap(rows) {
+  return samplePainMap().replace(/(## Pains\n\|[^\n]*\n\|[^\n]*\n)[\s\S]*?(\n\n## Missing)/, `$1${rows.join('\n')}$2`);
+}
+async function walkInto(dir, page, plan) {
+  const file = join(dir, 'walks', `${slugOf(plan.task)}.json`);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify(plan));
+  return runNode([S + 'walk.mjs', page, file, '--audit', dir]);
+}
+export async function recheckTests(ok) {
+  const base = tmp('v111-recheck');
+  const old = join(base, 'then', '2026-11-30-read-aloud');
+  mkdirSync(old, { recursive: true });
+  await runNode([S + 'crawl.mjs', W1, '--audit', old, '--no-emulate']);
+  await walkInto(old, W1, START);
+  await walkInto(old, W1, DRAFT);
+  const oldWalk = readJson(join(old, 'walks', slugOf(START.task), 'walk.json'));
+  ok('recheck fixture: the earlier walk reaches the prompter at step 1 and keeps its plan in walk.json',
+    oldWalk.widths?.['1280']?.steps?.[1]?.h1 === 'Prompter' && Array.isArray(oldWalk.plan) && oldWalk.plan.length === 2, oldWalk.widths?.['1280']?.steps?.map(x => x.h1).join(' / ') || 'no walk');
+  writeFileSync(join(old, 'pain-map.md'), walkPainMap([
+    `| P01 | The prompter script is faint 11px text, hard to read from a distance | Prompter, walks/${slugOf(START.task)}/1280-01.png | Everyone | Visual craft | 2 | layout | Found |`,
+    `| P02 | After a draft, the prompter keeps the faint script | Prompter, walks/${slugOf(DRAFT.task)}/1280-02.png | Everyone | Visual craft | 3 | layout | Found |`]));
+
+  const pairOf = (json, id) => (json.pains || []).find(p => p.id === id) || { shots: [] };
+  const same = (a, b) => existsSync(a) && existsSync(b) && readFileSync(a).equals(readFileSync(b));
+  // (a) This audit walked the same task: its step is the "after", at both widths.
+  {
+    const now = join(base, 'now-a', '2026-12-05-read-aloud');
+    mkdirSync(now, { recursive: true });
+    await runNode([S + 'crawl.mjs', W2, '--audit', now, '--no-emulate']);
+    await walkInto(now, W2, START);
+    const r = await runNode([S + 'recheck.mjs', W2, '--audit', now, '--recheck', old]);
+    const p1 = pairOf(readJson(join(now, 'recheck.json')), 'P01');
+    const main = p1.shots.find(x => x.width === 1280) || {};
+    ok('recheck: a screen reached only by pressing Start gets its "after" from this audit\'s walk, at 1280 and 390',
+      p1.shots.length === 2 && p1.shots.every(x => x.after && /this audit's walk "Start the prompter"/.test(x.after_how)) && same(join(now, main.after || 'x'), join(now, 'walks', slugOf(START.task), '1280-01.png')) && existsSync(join(now, p1.image || 'x')),
+      r.code ? `exit ${r.code}: ${r.err.trim().split('\n').pop()}` : p1.shots.map(x => `${x.width}: ${x.after ? x.after_how : x.after_how}`).join(' · '));
+  }
+  // (b) This audit has no walk: the earlier walk's read-only steps are walked again to reach it. P02's
+  // walk presses "Save draft" first, which is not read-only: "after: not reached", with the reason.
+  {
+    const now = join(base, 'now-b', '2026-12-05-read-aloud');
+    mkdirSync(now, { recursive: true });
+    await runNode([S + 'crawl.mjs', W2, '--audit', now, '--no-emulate']);
+    await runNode([S + 'visual.mjs', W2, '--audit', now]);
+    const r = await runNode([S + 'recheck.mjs', W2, '--audit', now, '--recheck', old]);
+    const json = readJson(join(now, 'recheck.json'));
+    const p1 = pairOf(json, 'P01'), p2 = pairOf(json, 'P02');
+    const again = readJson(join(now, 'before-after', 'walks', slugOf(START.task), 'walk.json'));
+    ok('recheck: with no walk this time, the earlier walk\'s read-only steps are walked again and fill the pair',
+      p1.shots.length === 2 && p1.shots.every(x => x.after && /walked again/.test(x.after_how)) && again.widths?.['1280']?.steps?.[1]?.h1 === 'Prompter',
+      r.code ? `exit ${r.code}: ${r.err.trim().split('\n').pop()}` : p1.shots.map(x => x.after_how).join(' · '));
+    const md = readText(join(now, 'recheck.md'));
+    ok('recheck: a walk screen that needs a step that is not read-only says "after: not reached" and why, never a blank',
+      p2.shots.length >= 1 && p2.shots.every(x => !x.after && /^after: not reached \(reaching it needs step 1 \(click "Save draft"\), which is not read-only/.test(x.after_how)) && p2.verdict === 'Decide' && /P02:[^\n]*after: not reached/.test(md) && existsSync(join(now, p2.image || 'x')) && !existsSync(join(now, 'before-after', 'walks', slugOf(DRAFT.task), 'walk.json')),
+      p2.shots.map(x => x.after_how).join(' · ') || 'no shots');
+  }
+}
+
 export async function run111(ok, { hasPw } = {}) {
   dollarTests(ok);
   if (hasPw) await crawlTests(ok);
+  if (hasPw) await recheckTests(ok);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

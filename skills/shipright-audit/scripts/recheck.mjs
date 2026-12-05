@@ -31,8 +31,15 @@
 //   Decide        no script lead is linked to it (a judgment pain), its page can no longer be reached,
 //                 or the script that found its lead did not run this time. A person looks at the image
 //                 and decides, then passes --verdicts.
+// Screens reached only by using the app (new in 0.11.1): a pain whose screenshot is a step of a walk
+// (the prompter after "Start", a review screen) cannot be reached by its address. Its "after" is that
+// step of this audit's walk with the same name, else a step of any walk of this audit with the same
+// screen title. With neither, the earlier walk's read-only steps up to that one are walked again
+// (walk.mjs, into before-after/walks/). A step that is not read-only (an owner-approved one, typing
+// outside a search box, a risky or work-carrying button, Enter) is never walked again. Still not
+// reached: the pair says "after: not reached" and why. It is never a blank or a wrong screen.
 // Read-only: it loads pages by their address, at 1280 and 390 wide, waits for each to settle, and takes
-// screenshots. It never clicks. A dialog that covers a page is closed the way every script does it
+// screenshots. It never clicks, other than through walk.mjs on a walk's read-only steps. A dialog that covers a page is closed the way every script does it
 // (Escape first), and it says so.
 // Writes, all inside the new folder:
 //   before-after/<PainID>-<slug>.png   one image per earlier pain: its one-line summary, then before and
@@ -43,10 +50,12 @@
 //   recheck.md                         first line "<N> of <M> fixed, <K> new", then the tables
 // Prints one line: recheck: 2 of 3 fixed, 1 still there, 1 new · <folder>
 // Exit 0 ran, 2 usage, missing Playwright or nothing to compare with, 3 the app signed us out.
-import { openContext, signInFlags, openTarget, auditFolder, settle, viewportFor, uncover, normUrl, landedOn, shootFinding, dialogList, dialogNote } from './browser.mjs';
+import { openContext, signInFlags, openTarget, auditFolder, settle, viewportFor, uncover, normUrl, landedOn, shootFinding, dialogList, dialogNote, DANGER, CHANGES } from './browser.mjs';
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, mkdirSync, copyFileSync, rmSync, realpathSync } from 'node:fs';
 import { resolve, join, dirname, basename, relative, extname, sep } from 'node:path';
 import { homedir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
 const valueFlags = ['--audit', '--recheck', '--verdicts', '--session', '--profile'];
@@ -260,7 +269,9 @@ function shotInfo(file) {
       const width = (!Array.isArray(parent) && Number(key) >= 240 ? Number(key) : key === 'desktop' ? 1280 : key === 'phone' ? 390 : null)
         ?? (beside ? beside.width : null) ?? (own && holder.box_width ? holder.box_width : null) ?? (inName >= 240 ? inName : null)
         ?? (Array.isArray(holder.widths) && holder.widths.length ? Math.max(...holder.widths) : 1280);
-      hits.push({ page: holder.url || holder.page || holder.pages[0], width, box: own && holder.box ? holder.box : null, near: f.dir === dirname(file), exact: typeof holder.width === 'number' });
+      // A step of a walk: the screen was reached by using the app, so its address alone does not show it.
+      const walk = f.name === 'walk.json' && typeof holder.n === 'number' && holder.shot === v ? { dir: f.dir, name: basename(f.dir), task: f.json.task || basename(f.dir), n: holder.n, h1: holder.h1 || '', plan: Array.isArray(f.json.plan) ? f.json.plan : null } : null;
+      hits.push({ page: holder.url || holder.page || holder.pages[0], width, box: own && holder.box ? holder.box : null, near: f.dir === dirname(file), exact: typeof holder.width === 'number', walk });
       return;
     }
     if (!v || typeof v !== 'object') return;
@@ -297,6 +308,80 @@ const pains = map.pains.map(p => {
 // ---- Plan the page loads: each page once per width, with every crop it needs ------------------------
 const outDir = join(audit, 'before-after'), partsDir = join(outDir, 'parts');
 const rel = p => slash(relative(audit, p));
+
+// ---- Screens reached by a walk: this audit's walk, else the earlier walk's read-only steps again -----
+const walksOf = r => r.files.filter(f => f.name === 'walk.json').map(f => ({ dir: f.dir, name: basename(f.dir), task: f.json.task || basename(f.dir), json: f.json }));
+const reachedStep = s => s && !s.held && !s.once && (s.ok || s.do === 'expect') && s.shot;
+const stepAt = (w, width, test) => (((w.json.widths || {})[width] || {}).steps || []).find(s => reachedStep(s) && existsSync(join(w.dir, s.shot)) && test(s));
+const sameTitle = (a, b) => !!a && !!b && a.replace(/\s+/g, ' ').trim().toLowerCase() === b.replace(/\s+/g, ' ').trim().toLowerCase();
+// The step this audit's walks hold for an earlier walk step: same walk and step, else the same screen title.
+function walkAfter(ws, pw, width) {
+  for (const w of ws) if (w.name === pw.name || w.task === pw.task) { const s = stepAt(w, width, x => x.n === pw.n); if (s) return { file: join(w.dir, s.shot), how: `step ${s.n} of this audit's walk "${w.task}"` }; }
+  if (pw.h1) for (const w of ws) { const s = stepAt(w, width, x => sameTitle(x.h1, pw.h1)); if (s) return { file: join(w.dir, s.shot), how: `step ${s.n} of this audit's walk "${w.task}", the same screen title ("${s.h1}")` }; }
+  return null;
+}
+// Why a plan step may not be walked again, or null when it is read-only.
+function notReadOnly(s) {
+  const words = [s.text, s.field, s.key].filter(Boolean).join(' ');
+  if (s.owner_said_yes) return 'it was approved by the owner for the earlier audit';
+  if ((s.do === 'fill' || s.do === 'select') && !/search|find|filter/i.test(s.field || '')) return `it types into "${s.field}"`;
+  if (s.do === 'click' && (DANGER.test(s.text || '') || CHANGES.test(s.text || ''))) return `"${s.text}" could change data`;
+  if (s.do === 'press' && /enter|return/i.test(s.key || '')) return 'Enter can send or save';
+  if (!['goto', 'click', 'fill', 'select', 'press', 'expect', 'note'].includes(s.do)) return `"${s.do}" is not a walk step`;
+  return null;
+}
+// The earlier walk's plan: kept in its walk.json since 0.11.1, else its plan file next to it.
+function planOf(pw) {
+  if (pw.plan) return pw.plan;
+  const tries = [join(dirname(pw.dir), `${pw.name}.json`), join(pw.dir, 'plan.json')];
+  try { for (const n of readdirSync(dirname(pw.dir))) if (n.endsWith('.json')) tries.push(join(dirname(pw.dir), n)); } catch {}
+  for (const f of tries) { const j = readJson(f); if (j && Array.isArray(j.steps) && (f === tries[0] || f === tries[1] || j.task === pw.task)) return j.steps; }
+  return null;
+}
+const replays = new Map();
+function replay(pw) {
+  if (replays.has(pw.dir)) return replays.get(pw.dir);
+  const plan = planOf(pw);
+  let out;
+  if (!plan) out = { why: `the earlier walk's plan was not found (walk.json or ${pw.name}.json), so it could not be walked again` };
+  else {
+    const steps = plan.slice(0, pw.n);
+    const bad = steps.map((s, i) => ({ i: i + 1, s, why: notReadOnly(s) })).find(x => x.why);
+    if (bad) out = { why: `reaching it needs step ${bad.i} (${bad.s.do} "${bad.s.text || bad.s.field || bad.s.key || bad.s.to || ''}"), which is not read-only: ${bad.why}` };
+    else {
+      const dir = join(outDir, 'walks', pw.name), planFile = join(outDir, 'walks', `${pw.name}.json`);
+      mkdirSync(dirname(planFile), { recursive: true });
+      writeFileSync(planFile, JSON.stringify({ task: pw.task, steps }, null, 2) + '\n');
+      const r = spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'walk.mjs'), target, planFile, '--audit', audit, '--out', dir, ...['--profile', '--session'].flatMap(f => (flag(f) ? [f, flag(f)] : []))], { encoding: 'utf8', timeout: 180000 });
+      const json = readJson(join(dir, 'walk.json'));
+      if (r.status === 3) out = { why: 'the app signed us out while its walk was walked again' };
+      else if (!json) out = { why: `walking it again failed (${String(r.stderr || r.error || '').trim().split('\n').pop().slice(0, 160) || `exit ${r.status}`})` };
+      else out = { walk: { dir, name: pw.name, task: pw.task, json }, steps: steps.length };
+    }
+  }
+  replays.set(pw.dir, out);
+  return out;
+}
+const nowWalks = walksOf(now);
+for (const p of pains) {
+  const pw = p.proof && p.proof.walk;
+  if (!pw) continue;
+  p.walkScreen = { task: pw.task, n: pw.n, h1: pw.h1 };
+  const before = width => { const s = (((then.files.find(f => f.dir === pw.dir && f.name === 'walk.json') || {}).json || {}).widths || {})[width]; const x = ((s && s.steps) || []).find(y => y.n === pw.n && y.shot && existsSync(join(pw.dir, y.shot))); return x ? join(pw.dir, x.shot) : null; };
+  p.rows = [p.width, otherWidth(p.width)].map((width, i) => {
+    let found = walkAfter(nowWalks, pw, width), note = '';
+    if (!found) {
+      const again = replay(pw);
+      if (again.walk) {
+        const s = stepAt(again.walk, width, x => x.n === pw.n);
+        if (s) found = { file: join(again.walk.dir, s.shot), how: `the earlier walk "${pw.task}" walked again, read-only steps 1 to ${pw.n} (${rel(again.walk.dir)})` };
+        else { const run = (again.walk.json.widths || {})[width] || {}; const stop = (run.steps || []).find(x => x.n === (run.broke_at || run.held_at)); note = `walking it again stopped at step ${run.broke_at || run.held_at || '?'}${stop && stop.error ? ` (${stop.error})` : ''}`; }
+      } else note = again.why;
+    }
+    return { width, main: i === 0, walk: true, beforeFile: i === 0 ? null : before(width), copy: found, job: { reached: found ? true : false, note: found ? '' : note, shot: null }, before: null, after: null };
+  });
+  p.url = null;
+}
 const jobs = new Map();
 const job = (url, width) => { const key = `${width} ${url}`; if (!jobs.has(key)) jobs.set(key, { url, width, crops: [], done: false, reached: null, note: '', shot: null }); return jobs.get(key); };
 for (const p of pains) {
@@ -368,7 +453,8 @@ try {
     p.reached = main ? main.job.reached : null;
     const said = p.leads.map(l => `${l.id}${l.kind ? ` (${l.kind})` : ''} ${l.why}`).join('; ');
     let why;
-    if (main && p.reached === false) { p.measured = 'Decide'; why = `The page ${local(p.proof.page)} ${main.job.note}.`; }
+    if (main && p.reached === false && p.walkScreen) { p.measured = 'Decide'; why = `The screen${p.walkScreen.h1 ? ` "${p.walkScreen.h1}"` : ''} (step ${p.walkScreen.n} of the walk "${p.walkScreen.task}") was not reached this time: ${main.job.note}.`; }
+    else if (main && p.reached === false) { p.measured = 'Decide'; why = `The page ${local(p.proof.page)} ${main.job.note}.`; }
     else if (!p.leads.length) { p.measured = 'Decide'; why = 'No script lead is linked to this pain.'; }
     else if (p.leads.some(l => l.state === 'not checked')) { p.measured = 'Decide'; why = `${said}.`; }
     else { p.measured = p.leads.every(l => l.state === 'gone') ? 'Fixed' : p.leads.every(l => l.state === 'still there') ? 'Still there' : 'Partly fixed'; why = `${said}.`; }
@@ -385,6 +471,7 @@ try {
       const part = (when, from) => join(partsDir, `${p.id}-${r.width ? `${r.width}-` : ''}${when}${from ? extname(from).toLowerCase() || '.png' : '.png'}`);
       let from = null;
       if (r.main) from = p.cited && existsSync(p.cited) ? p.cited : null;
+      else if (r.walk) from = r.beforeFile; // the earlier walk's same step at this width: a crawl shot of its address is another screen
       else {
         // The other width: the earlier crawl's screenshot of the same page.
         for (const c of then.crawls) {
@@ -408,7 +495,7 @@ try {
     // 3. One image: the summary on top, then a row per width, before on the left and after on the right.
     const title = [p.id, p.verdict === 'Decide' ? null : p.verdict, short(p.summary, 110)].filter(Boolean).join(' · ');
     const half = (label, date, file, none) => `<div class="half"><p class="label">${label} <span>${esc(date)}</span></p>${file ? `<img src="${dataUrl(file)}" alt="">` : `<p class="none">${esc(none)}</p>`}</div>`;
-    const rowsHtml = shots.map(r => `<section><p class="width">${r.width ? `${r.width} wide` : 'The earlier screenshot'}</p><div class="pair">${half('Before', dates.earlier, r.before)}${half('After', dates.now, r.after, `Not shot again: the page ${r.job.note || 'did not load'}.`)}</div></section>`).join('');
+    const rowsHtml = shots.map(r => `<section><p class="width">${r.width ? `${r.width} wide` : 'The earlier screenshot'}</p><div class="pair">${half('Before', dates.earlier, r.before)}${half('After', dates.now, r.after, r.walk ? `After: not reached (${r.job.note}).` : `Not shot again: the page ${r.job.note || 'did not load'}.`)}</div></section>`).join('');
     const html = `<!doctype html><html><head><meta charset="utf-8"><style>
 * { box-sizing: border-box; }
 body { margin: 0; padding: 40px; width: 1600px; background: #fff; color: #111; font: 18px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
@@ -448,7 +535,8 @@ const report = {
     page: p.proof ? local(p.proof.page) : null, reached: p.reached,
     leads_then: p.leads.map(l => ({ ...leadOut(l, earlier), state: l.state, why: l.why, now: nowOf.get(l)?.id || null })),
     leads_now: p.leads.map(l => nowOf.get(l)).filter(Boolean).map(n => ({ ...leadOut(n, audit), was: thenOf.get(n).id })),
-    shots: (p.shots || []).map(r => ({ width: r.width, before: rel(r.before), before_from: r.before_from, after: r.after ? rel(r.after) : null, after_how: r.after ? r.after_how : `not shot again: the page ${r.job.note || 'did not load'}` })),
+    shots: (p.shots || []).map(r => ({ width: r.width, before: rel(r.before), before_from: r.before_from, after: r.after ? rel(r.after) : null, after_how: r.after ? r.after_how : r.walk ? `after: not reached (${r.job.note})` : `not shot again: the page ${r.job.note || 'did not load'}` })),
+    ...(p.walkScreen ? { walk: p.walkScreen } : {}),
     image: rel(p.image),
   })),
   new: fresh.map(n => leadOut(n, audit)),
@@ -467,7 +555,7 @@ const md = [summary, '', `# Re-check: ${report.site || basename(audit)}`, '',
 for (const p of pains) {
   const main = (p.shots || []).find(r => r.main) || (p.shots || [])[0];
   const was = p.leads.map(l => `${l.id}${l.kind ? ` ${l.kind}` : ''}${at(l.widths)}`).join(', ') || 'no script lead';
-  md.push(`| ${p.id}: ${bar(short(p.summary, 110))} | ${p.verdict}${p.decided_by === 'reviewer' ? ' (reviewer)' : ''} | ${main ? `\`${rel(main.before)}\` · ` : ''}${was} | ${main && main.after ? `\`${rel(main.after)}\` · ` : ''}${bar(p.how)} | \`${rel(p.image)}\` |`);
+  md.push(`| ${p.id}: ${bar(short(p.summary, 110))} | ${p.verdict}${p.decided_by === 'reviewer' ? ' (reviewer)' : ''} | ${main ? `\`${rel(main.before)}\` · ` : ''}${was} | ${main && main.after ? `\`${rel(main.after)}\` · ${main.walk ? `${bar(main.after_how)}. ` : ''}` : main && main.walk ? `after: not reached (${bar(main.job.note)}) · ` : ''}${bar(p.how)} | \`${rel(p.image)}\` |`);
 }
 md.push('', '## New', '', 'Leads of this audit that match no lead of the earlier one. Decide each one in this audit\'s pain map (Script leads). New judgment pains are added by hand.', '',
   '| Lead | Check | What it found | Screenshot |', '| --- | --- | --- | --- |');
