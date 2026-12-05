@@ -171,6 +171,17 @@ export const CLICK_KIND = el => {
   return { name: (c.innerText || c.value || c.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 60), link, opener, button, posts };
 };
 
+// A page on this machine: a local file, or a server on localhost, 127.0.0.1 or [::1] (new in 0.11.1).
+// Only there may the crawl press a demo sign-in button. A live site's sign-in goes through login.mjs.
+export function localUrl(u) {
+  try {
+    const x = new URL(u);
+    if (x.protocol === 'file:') return true;
+    const host = x.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    return host === 'localhost' || host.endsWith('.localhost') || host === '127.0.0.1' || host === '::1';
+  } catch { return false; }
+}
+
 // ---- What no audit touches, with or without the owner's yes (new in 0.10) ------------------------
 // A yes to "use the app like a real user" covers flipping switches and changing settings, then putting
 // each one back. It never covers these. A setting is left alone when its own name, one of its options,
