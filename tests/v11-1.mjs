@@ -72,11 +72,45 @@ async function crawlTests(ok) {
     JSON.stringify(sj.demo_sign_in || {}));
 }
 
+// ---- 2. No "$1" in skill or command text ----------------------------------------------------------
+// Claude Code fills "$ARGUMENTS", "$ARGUMENTS[n]" and "$n" in a skill or a command with the arguments, so
+// "under $1" read "under --recheck". A backslash before the "$" keeps it as text. Only the files
+// Claude Code fills count: SKILL.md and commands/*.md (references, templates and AGENTS.md are read as
+// they are). The one line meant to take the arguments is the command's "audit this app: $ARGUMENTS".
+const FILLED = () => [join(root, 'skills', 'shipright-audit', 'SKILL.md'), ...readdirSync(join(root, 'commands')).filter(f => f.endsWith('.md')).map(f => join(root, 'commands', f))];
+const ARG_LINE = /^Use the shipright-audit skill to audit this app: \$ARGUMENTS$/;
+export function bareDollars(text, file = '') {
+  return text.split('\n').flatMap((line, i) => (ARG_LINE.test(line) && /commands/.test(file) ? [] : [...line.matchAll(/(?<!\\)\$(\d+|ARGUMENTS)/g)].map(m => `${file.slice(root.length + 1)}:${i + 1} ${m[0]}`)));
+}
+// What Claude Code 2.1 does with a skill's text and its arguments (the steps of its own function, in
+// order): escaped "\$" kept, then "$ARGUMENTS[n]", "$n" and "$ARGUMENTS" filled.
+export function fillArguments(text, args) {
+  const words = args.split(/\s+/).filter(Boolean), keep = '\uFFFF';
+  let out = text.replace(/(?<!\\)\\\$(?=\d|ARGUMENTS)/g, keep);
+  out = out.replace(/\$ARGUMENTS\[(\d+)\]/g, (m, n) => words[+n] ?? '').replace(/\$(\d+)(?!\w)/g, (m, n) => words[+n] ?? '').replaceAll('$ARGUMENTS', args);
+  return out.replaceAll(keep, '$');
+}
+function dollarTests(ok) {
+  const files = FILLED();
+  const bare = files.flatMap(f => bareDollars(readFileSync(f, 'utf8'), f));
+  ok('skill text: no bare "$" plus a digit or ARGUMENTS in SKILL.md or commands/*.md, outside the one argument line', bare.length === 0, bare.join(', ') || `${files.length} files`);
+  ok('skill text: the check catches a bare "$1", and passes an escaped one and the argument line',
+    bareDollars('spend under $1 or 10 credits', join(root, 'x.md')).length === 1 && bareDollars('spend under \\$1', join(root, 'x.md')).length === 0
+    && bareDollars('Use the shipright-audit skill to audit this app: $ARGUMENTS', join(root, 'commands', 'audit.md')).length === 0);
+  const skill = fillArguments(readFileSync(files[0], 'utf8'), 'https://app.example.com --recheck');
+  const first = (skill.match(/One question while I start:[^\n]*/) || [''])[0];
+  ok('skill text: run with arguments, the first message reads "under $1 or 10 credits" and "up to $5 or 50 credits"',
+    first.includes('spending under $1 or 10 credits') && first.includes('yes, up to $5 or 50 credits') && !/--recheck|\\\$/.test(first), first.slice(first.indexOf('spending'), first.indexOf('spending') + 60));
+  const command = fillArguments(readFileSync(join(root, 'commands', 'audit.md'), 'utf8'), 'https://app.example.com');
+  ok('skill text: the command still passes its arguments', command.includes('audit this app: https://app.example.com'));
+}
+
 export async function run111(ok, { hasPw } = {}) {
+  dollarTests(ok);
   if (hasPw) await crawlTests(ok);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const results = [];
   let hasPw = false;
   try { createRequire(join(root, 'package.json'))('playwright'); hasPw = true; } catch {}
