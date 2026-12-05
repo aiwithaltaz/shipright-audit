@@ -4,7 +4,7 @@ Use in Step 4 (pass 2). Check every screen in scope against each item. Name the 
 
 Contents:
 - Part A: The 10 usability heuristics (H1 to H10)
-- Part B: ShipRight lenses (L1 to L10)
+- Part B: ShipRight lenses (L1 to L12)
 
 ## Part A: The 10 usability heuristics
 
@@ -113,3 +113,18 @@ Pain example: the only explanation of "family plan" is buried on the FAQ page.
 - Q3. Are final actions (Publish, Pay, Send) only offered once the item is ready?
 - Q4. Does a failed state say why and how to fix it?
 - A state that fails a question is a pain with the lens "L10: Q#". Never judge an item's buttons before its states are mapped: "the buttons fit" can be true for a finished item and false for one still being edited.
+
+**L11. Mode switch.** Use in Step 5c. A mode changes what the whole app does: Free or Pro, Live or Test, Personal or Team, Draft or Live. For each mode the app has, ask:
+- Q1. Is the current mode always visible where the user works? A mode named only in Settings is forgotten, and the user then works in the wrong one.
+- Q2. Does switching say what changes before it happens ("Test mode: nothing is sent to customers")?
+- Q3. Is there a confirm when the switch costs money, hides data or changes what goes live? A switch that only changes a view needs none.
+- Q4. Is there an obvious way back, in the same place as the way in?
+- A "no" is a pain with the lens "Mode switch", with the question it fails ("Mode switch: Q1"). Quote the Project brief for who it hurts.
+- The script reports `mode-in-settings` when the control that switches a mode sits only inside a settings page or panel.
+
+**L12. Settings in context.** Use in Step 5c. For each screen that holds settings, read its row in the Project brief ("the moment it serves") and ask of every setting: does the user need this now, to do this screen's job?
+- A setting changed once (a language, an account, a default) or only later (export quality on a screen that records) does not belong before the main action. It goes to Settings, behind "More options", or after the action.
+- A group of settings the user sets again every session is a preset waiting to be made: suggest one ("Morning practice: 25 minutes, bell, dim screen").
+- What stays in view is what changes the result of this action, this time.
+- A pain uses the lens "Settings in context" and quotes the brief: `Brief: "Before recording: set up once"`.
+- The script reports `many-settings-before-action` when more than 8 choice controls sit above the screen's main action.

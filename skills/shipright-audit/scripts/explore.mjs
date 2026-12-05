@@ -16,6 +16,34 @@
 //     (layout shift over 0.1), that is a lead.
 //   - Reduced motion: once per page it switches the browser to "reduce motion", loads the page again
 //     and opens one menu. Anything that still slides, zooms or spins without need is a lead.
+//   - Motion quality (new in 0.11): for each control that opens a dialog, a drawer, a panel, a menu or
+//     a tab, it records how the thing appears and how it goes away on Escape: how long the transition
+//     runs, its easing and the properties it animates, plus any long task while it runs. It adds no
+//     click: it watches the clicks and the Escape this script already makes, for at most 450ms each.
+//     What it saw is the "motion" list in explore.json and the "## Motion" table in explore.md.
+//     - "motion-abrupt": a dialog, a drawer or a side or bottom panel shows and hides with no
+//       transition at all. Menus, popovers, tooltips and tabs may pop in: they are never reported.
+//     - "motion-slow": not for being long. Only when the transition of what opened takes over 700ms
+//       (delay included) as the answer to a click or to Escape, or when it blocks the next action:
+//       450ms after the click it still runs and no control in it takes a click, or 450ms after Escape
+//       the page behind is still covered. Loaders, spinners and loops do not count.
+//     - "motion-linear": something moves 16px or more from one place to another at one constant speed
+//       for 120ms or longer. A fade at constant speed is fine, and so is a loop (a shimmer, a spinner,
+//       anything that repeats).
+//     - "motion-jank": the app's own script blocks the page for over 50ms while the animation runs.
+//       Only Chromium reports this, and only the time the app's script ran counts, so a slow machine
+//       does not make a lead.
+//     - "motion-layout": width, height, top, left or another layout property is animated, and it
+//       pushes other content around: content outside the box is squeezed or shoved sideways by more
+//       than 4px. A box that resizes as one piece is fine. So is the content after it moving down or
+//       up as it grows or shrinks (an accordion), and a drawer that slides over the page.
+//     - "motion-inconsistent" (one per run): motion with no system. More than 2 different easing
+//       curves move things, or the same kind of thing opens (or closes) over 3 or more different
+//       durations, or 5 or more different durations are in use for opening (or for closing) and one
+//       kind of thing uses more than one.
+//     One lead per kind per control. A motion that runs from script, frame by frame, counts as a
+//     transition (so no "motion-abrupt") but is not timed or judged. What good motion looks like is
+//     in references/motion.md: a guide the reviewer compares the app with, not the only correct style.
 // It also checks, without clicking anything:
 //   - Markers with no filter: when the items of a list carry a marker control (star, favorite, like,
 //     pin, bookmark, save, flag), the same screen should offer a way to see only the marked items: a
@@ -1425,6 +1453,406 @@ async function labelPass(url, width) {
   lead('unlabeled-field', `${unlabeled.length === 1 ? 'A field has' : `${unlabeled.length} fields have`} no visible label: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''}. ${unlabeled[0].why.charAt(0).toUpperCase() + unlabeled[0].why.slice(1)}`, url, width, ok ? shot : null,
     { group: 'unlabeled-field', detail: { count: unlabeled.length, fields: unlabeled.slice(0, 8).map(f => ({ field: f.hint || f.kind, kind: f.kind, why: f.why })) } });
 }
+// ---- Motion quality (new in 0.11) ---------------------------------------------------------------
+// How long the script waits, at most, for an opening and for a closing to play out. Up to 200ms of the
+// closing wait replaces the pause that was already there, so one opened thing costs at most 700ms more.
+const OPEN_CAP = 450, CLOSE_CAP = 450;
+// Runs in the page just before a click (phase "open") or before Escape (phase "close"). It watches the
+// page until the motion is over and keeps what it saw in window.__srMo. MOTION_READ waits for the result.
+//   - Animations: document.getAnimations() on every frame and on transitionrun / animationstart. Each
+//     one is read the first time it is seen (it is gone once it ends): target, duration, delay, easing,
+//     properties. The ones that ran before the click (a spinner, a hover) are left out.
+//   - What opened: every element in view is listed before the click and again at the end. The ones that
+//     are new, with their parent not new, are what opened. Only animations on them, inside them or on
+//     their backdrop count.
+//   - Long tasks: a PerformanceObserver. The script's own work on each frame is timed and taken off.
+//   - Content pushed: the boxes of up to 80 pieces of content before, on each frame of an animation of
+//     a layout property, and at the end.
+// It stops 2 frames after the click when nothing on the page changed, so a dead control costs no wait.
+const MOTION_ARM = ([phase, sel, cap]) => {
+  const old = window.__srMo;
+  if (old && old.stop) old.stop();
+  window.__srMo = null;
+  if (phase === 'close' && !(old && old.cores && old.cores.some(c => c.isConnected))) return false;
+  const now = () => performance.now(), vw = innerWidth, vh = innerHeight;
+  const LOADER = '[role=progressbar], [aria-busy="true"], [class*=spinner i], [class*=loading i], [class*=loader i], [class*=skeleton i], [class*=shimmer i], [class*=progress i], [class*=countdown i], [class*=timer i]';
+  const MOVES = /^(transform|translate|scale|top|left|right|bottom|inset(-.+)?|width|height|(max|min)-(width|height)|margin(-.+)?|padding(-.+)?|flex-basis|grid-template(-.+)?)$/;
+  const LAYOUT = /^(top|left|right|bottom|inset(-.+)?|width|height|(max|min)-(width|height)|margin(-.+)?|padding(-.+)?|flex-basis|grid-template(-.+)?)$/;
+  const moves = r => r.props.some(p => MOVES.test(p));
+  const isLinear = e => /^(linear|cubic-bezier\(0,0,1,1\))$/.test(String(e || '').replace(/\s+/g, ''));
+  const is = (el, q) => { try { return el.matches(q); } catch (e) { return false; } };
+  const area = el => { const r = el.getBoundingClientRect(); return r.width * r.height; };
+  const box = el => { const r = el.getBoundingClientRect(); return [r.left + scrollX, r.top + scrollY, r.width, r.height]; };
+  const gap = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]), Math.abs(a[3] - b[3]));
+  const say = el => `${el.tagName.toLowerCase()} "${(el.innerText || el.getAttribute('aria-label') || el.getAttribute('alt') || '').replace(/\s+/g, ' ').trim().slice(0, 30)}"`;
+  // Every element a person can see in the viewport right now. A box with no size that clips its
+  // content (a closed accordion) hides everything inside it, and so does opacity near 0.
+  const seen = () => {
+    const set = new Set();
+    let n = 0;
+    const go = (el, op) => {
+      if (++n > 8000) return;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse' || (el.checkVisibility && !el.checkVisibility())) return;
+      op *= Number(cs.opacity);
+      if (op < 0.05) return;
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) { if (cs.display !== 'contents' && (cs.overflowX !== 'visible' || cs.overflowY !== 'visible')) return; }
+      else if (r.bottom > 0 && r.right > 0 && r.top < vh && r.left < vw) set.add(el);
+      for (const k of el.children) go(k, op);
+    };
+    if (document.body) go(document.body, 1);
+    return set;
+  };
+  const shown = el => {
+    if (!el.isConnected) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1 || r.bottom <= 0 || r.right <= 0 || r.top >= vh || r.left >= vw) return false;
+    let op = 1;
+    for (let x = el; x && x.nodeType === 1; x = x.parentElement) { const cs = getComputedStyle(x); if (cs.display === 'none' || cs.visibility === 'hidden') return false; op *= Number(cs.opacity); }
+    return op >= 0.05;
+  };
+  const S = window.__srMo = { phase, t0: null, went: false, frames: 0, over: false, anims: new Map(), base: new Set(), tasks: [], scripts: [], own: [], muts: 0, lastMut: 0, styled: new Map(), pre: 0, scroll: [scrollX, scrollY],
+    control: phase === 'open' ? document.querySelector(sel) : old.control, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches };
+  S.done = new Promise(r => { S.resolve = r; });
+  if (phase === 'open') {
+    S.before = seen();
+    const CONTENT = 'h1, h2, h3, h4, h5, h6, p, li, td, th, label, a, button, input, select, textarea, img, svg, video, canvas, [role=button]';
+    const all = [...S.before].filter(el => el.matches(CONTENT) || [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim().length > 1));
+    const step = Math.max(1, Math.ceil(all.length / 80));
+    S.sample = all.filter((_, i) => i % step === 0).map(el => ({ el, was: box(el), mid: [] }));
+  } else {
+    for (const k of ['roots', 'cores', 'scope', 'veil', 'kind', 'size']) S[k] = old[k];
+    S.sample = old.sample.filter(x => x.el.isConnected).map(x => ({ el: x.el, was: box(x.el), mid: [] }));
+  }
+  const mine = el => !!S.control && (S.control === el || S.control.contains(el));
+  // Read one animation the first time it is seen.
+  const note = a => {
+    if (S.base.has(a) || S.anims.has(a) || !a.effect || !a.effect.target) return;
+    let t, kf;
+    try { t = a.effect.getComputedTiming(); kf = a.effect.getKeyframes(); } catch (e) { return; }
+    const el = a.effect.target;
+    const props = a.transitionProperty ? [a.transitionProperty] : [...new Set(kf.flatMap(k => Object.keys(k)))].filter(k => !/^(offset|computedOffset|easing|composite)$/.test(k)).map(p => p.replace(/[A-Z]/g, m => '-' + m.toLowerCase()));
+    // A transition keeps its easing on the effect. A CSS animation keeps it on each keyframe.
+    const eases = a.transitionProperty || !isLinear(t.easing) ? [t.easing] : [...new Set(kf.slice(0, -1).map(k => k.easing))];
+    // Linear only with 2 keyframes: many keyframes at a constant pace often hold an easing worked out by a script.
+    S.anims.set(a, { el, pseudo: a.effect.pseudoElement || '', props, dur: Number(t.duration) || 0, end: Number.isFinite(t.endTime) ? t.endTime : Infinity, forever: t.iterations === Infinity, loop: Number(t.iterations) > 1, easing: eases.join(' / ') || 'linear',
+      linear: eases.every(isLinear) && kf.length === 2, seen: now(), start: null, edges: null, area: area(el), own: mine(el), live: true });
+  };
+  const grab = () => {
+    for (const a of document.getAnimations()) note(a);
+    let layout = false, n = 0;
+    for (const [a, r] of S.anims) {
+      if (r.start === null && a.startTime !== null) r.start = Number(a.startTime);
+      const was = r.live;
+      r.live = a.playState === 'running' || a.pending;
+      if ((!r.live && !was) || r.own) continue;
+      if (r.live && r.props.some(p => LAYOUT.test(p))) layout = true;
+      // How far the edges of the target travel while it animates, up to the frame after it ends.
+      if (!moves(r) || ++n > 40) continue;
+      const b = r.el.getBoundingClientRect();
+      if (b.width < 1 || b.height < 1) continue;
+      const e = r.edges || (r.edges = [[b.left, b.left], [b.top, b.top], [b.right, b.right], [b.bottom, b.bottom]]);
+      [b.left, b.top, b.right, b.bottom].forEach((v, i) => { e[i][0] = Math.min(e[i][0], v); e[i][1] = Math.max(e[i][1], v); });
+    }
+    if (layout) for (const x of S.sample) if (x.mid.length < 40 && x.el.isConnected) x.mid.push(box(x.el));
+  };
+  // Long tasks, and the scripts that ran in each slow frame (long-animation-frame). A long task counts
+  // as jank for the time the app's scripts ran in it. A frame that was slow to draw does not: a
+  // headless browser draws without a graphics card, so drawing time here says little about a real screen.
+  const tasks = l => { for (const e of l.getEntries ? l.getEntries() : l) S.tasks.push([e.startTime, e.duration]); };
+  const scripts = l => { for (const e of l.getEntries ? l.getEntries() : l) for (const x of e.scripts || []) S.scripts.push([x.startTime, x.duration]); };
+  let po = null, fo = null;
+  try { po = new PerformanceObserver(tasks); po.observe({ type: 'longtask', buffered: false }); } catch (e) { po = null; }
+  try { fo = new PerformanceObserver(scripts); fo.observe({ type: 'long-animation-frame', buffered: false }); } catch (e) { fo = null; }
+  const mo = new MutationObserver(list => {
+    const t = now();
+    for (const m of list) {
+      if ((m.type === 'attributes' && /^data-sr/.test(m.attributeName)) || mine(m.target)) continue;
+      // Styles that a script already set on every frame before the click are the app's own motion, not this click's.
+      if (S.t0 === null) { if (m.attributeName === 'style') S.pre++; continue; }
+      S.muts++; S.lastMut = t;
+      if (m.attributeName === 'style') { const s = S.styled.get(m.target) || { n: 0, first: t, last: t }; s.n++; s.last = t; S.styled.set(m.target, s); }
+    }
+  });
+  mo.observe(document.documentElement, { subtree: true, childList: true, attributes: true });
+  const INPUT = ['pointerdown', 'mousedown', 'click', 'keydown'], STARTS = ['transitionrun', 'transitionstart', 'animationstart'];
+  const onInput = e => {
+    if (!e.isTrusted) return;
+    if (S.t0 === null) { const t = now(); S.t0 = e.timeStamp > 0 && e.timeStamp <= t ? e.timeStamp : t; S.base = new Set(document.getAnimations()); S.backstop = setTimeout(finish, cap + 250); }
+    if (e.type === 'click' || e.type === 'keydown') S.went = true;
+  };
+  const onStart = () => { if (S.t0 !== null && !S.over) { const a = now(); grab(); S.own.push([a, now()]); } };
+  const collect = () => { try { if (po) tasks(po.takeRecords()); if (fo) scripts(fo.takeRecords()); } catch (e) {} };
+  const stop = () => {
+    S.over = true;
+    cancelAnimationFrame(S.raf); clearTimeout(S.backstop); clearTimeout(S.late);
+    collect();
+    try { if (po) po.disconnect(); if (fo) fo.disconnect(); } catch (e) {}
+    mo.disconnect();
+    INPUT.forEach(t => removeEventListener(t, onInput, true)); STARTS.forEach(t => document.removeEventListener(t, onStart, true));
+  };
+  S.stop = () => { if (!S.done_) { stop(); S.done_ = true; S.resolve(null); } };
+  const finish = () => {
+    if (S.over) return;
+    S.over = true;
+    const end = now(), go = () => { if (S.done_) return; S.done_ = true; try { conclude(end); } catch (e) { stop(); S.resolve(null); } };
+    collect();
+    // The scripts of a slow frame are reported a moment after the frame: wait for them once.
+    if (fo && S.tasks.length && !S.scripts.length) S.late = setTimeout(go, 60); else go();
+  };
+  const conclude = end => {
+    stop();
+    const out = { phase, input: S.t0 !== null, waited_ms: S.t0 === null ? 0 : Math.round(end - S.t0), reduced: S.reduced };
+    if (S.t0 === null) return S.resolve(out);
+    if (phase === 'open') {
+      const after = seen(), before = S.before;
+      const fresh = el => after.has(el) && !before.has(el);
+      const scrolled = Math.abs(scrollX - S.scroll[0]) > 2 || Math.abs(scrollY - S.scroll[1]) > 2;
+      const roots = scrolled ? [] : [...after].filter(el => fresh(el) && !(el.parentElement && fresh(el.parentElement)) && !mine(el)).filter(el => { const r = el.getBoundingClientRect(); return r.width >= 24 && r.height >= 16 && r.width * r.height >= 2400; });
+      S.before = null;
+      out.roots = roots.length;
+      if (!roots.length) { S.cores = null; return S.resolve(out); }
+      // When most of the page was drawn again, the new elements are the page, not something that opened over it.
+      const redrawn = S.sample.length >= 4 && S.sample.filter(x => !x.el.isConnected).length > S.sample.length / 2;
+      const big = el => { const r = el.getBoundingClientRect(); return r.width >= vw * 0.9 && r.height >= vh * 0.9; };
+      const painted = el => { const cs = getComputedStyle(el), c = cs.backgroundColor.match(/[\d.]+/g) || []; return c.length === 3 || (c.length > 3 && Number(c[3]) > 0.02) || cs.backgroundImage !== 'none' || (!!cs.backdropFilter && cs.backdropFilter !== 'none'); };
+      // Out of the page's flow, so it lies over the page: in the top layer, or fixed or absolute (itself, or a box between it and what opened).
+      const floats = (el, top) => { if (is(el, ':modal') || is(el, ':popover-open')) return true; for (let x = el; x && x !== document.body; x = x.parentElement) { const p = getComputedStyle(x).position; if (p === 'fixed' || p === 'absolute') return true; if (x === top) break; } return false; };
+      const rootOf = el => roots.find(r => r === el || r.contains(el)) || el;
+      const hit = q => { for (const r of roots) { const x = r.matches(q) ? r : [...r.querySelectorAll(q)].find(y => after.has(y)); if (x) return x; } return null; };
+      const tab = !!S.control && S.control.getAttribute('role') === 'tab';
+      const dialog = hit('[role=dialog], [role=alertdialog], [aria-modal=true], dialog');
+      const menu = dialog ? null : hit('[role=menu], [role=listbox], [role=tooltip], [role=tree], [popover]');
+      const largest = roots.slice().sort((a, b) => area(b) - area(a))[0];
+      let surface = dialog || menu || largest, veil = null;
+      // A full-screen layer with a card in it and no roles: the card is the surface, the layer its backdrop.
+      if (!dialog && !menu && !tab && !redrawn && big(largest) && floats(largest, largest)) {
+        const card = [...largest.querySelectorAll('*')].filter(x => after.has(x) && !big(x) && area(x) >= vw * vh * 0.04 && painted(x)).sort((a, b) => area(b) - area(a))[0];
+        if (card) { surface = card; veil = largest; }
+      }
+      if (!veil && !redrawn) veil = [...after].find(x => fresh(x) && x !== surface && !surface.contains(x) && big(x) && painted(x) && floats(x, x)) || null;
+      const r = surface.getBoundingClientRect();
+      const large = Math.min(r.width, r.height) >= 240 || r.width * r.height >= vw * vh / 3;
+      const modal = surface.getAttribute('aria-modal') === 'true' || is(surface, ':modal');
+      const side = r.height >= vh * 0.8 && r.width <= vw * 0.85 && (r.left <= 2 || r.right >= vw - 2);
+      const sheet = r.width >= vw * 0.8 && r.height <= vh * 0.85 && r.bottom >= vh - 2;
+      const over = modal || floats(surface, rootOf(surface));
+      // A dialog, a drawer or a side or bottom panel should not pop in. A menu, a popover, a tooltip, a
+      // tab or a part of the page that unfolds may. A role=dialog that is not modal, has no backdrop and
+      // sits away from the edges is a popover (a date picker, a color picker), unless it fills a third of the screen.
+      let kind = 'panel', eligible = false;
+      if (tab) kind = 'tab';
+      else if (menu) kind = 'menu';
+      else if (dialog) { eligible = modal || !!veil || side || sheet || r.width * r.height >= vw * vh / 3; kind = !eligible ? 'menu' : side ? 'drawer' : sheet ? 'panel' : 'dialog'; }
+      else if (over) { eligible = large && (side || sheet || !!veil); kind = side ? 'drawer' : sheet ? 'panel' : veil && large ? 'dialog' : large ? 'panel' : 'menu'; }
+      const narrow = !!(dialog || menu || veil);
+      const chain = [];
+      if (narrow) for (let x = surface.parentElement, top = rootOf(surface); x && top !== surface && top.contains(x); x = x.parentElement) chain.push(x);
+      S.roots = roots; S.cores = narrow ? [surface] : roots; S.scope = [...S.cores, ...chain, ...(veil ? [veil] : [])]; S.veil = veil; S.kind = kind;
+      S.size = new Map(S.cores.map(c => [c, area(c)]));
+      // A transition or an animation written on the surface or its backdrop: closing may use it even when opening did not.
+      const declares = [surface, veil, ...roots].filter(Boolean).some(x => { const cs = getComputedStyle(x); return cs.animationName !== 'none' || cs.transitionDuration.split(',').some(d => parseFloat(d) > 0); });
+      Object.assign(out, { opened: kind, tab, eligible: eligible && !redrawn && !S.reduced, overlay: over, declares, surface: { width: Math.round(r.width), height: Math.round(r.height) } });
+    } else out.closed = S.cores.every(c => !shown(c));
+    // The animations that belong to what opened: on it, inside it, on its backdrop, or on a box around it.
+    const within = el => S.scope.some(s => s === el || s.contains(el)) || (el !== document.body && el !== document.documentElement && S.cores.some(c => el.contains(c)));
+    const sizeOf = el => Math.max(S.size.get(el) || 0, el.isConnected ? area(el) : 0);
+    const all = [...S.anims.values()].filter(r => r.dur >= 16 && (within(r.el) || /^::view-transition/.test(r.pseudo)));
+    // Only what brings the thing in or takes it out: it moves, resizes, fades or unblurs. A button in it
+    // that changes color under the pointer, or an input that gets its focus ring, is not the opening.
+    // Loaders and anything without end are not part of it either.
+    const enters = r => moves(r) || r.props.some(p => /^(opacity|rotate|clip-path|filter|backdrop-filter)$/.test(p)) || /^::view-transition/.test(r.pseudo) || ((r.el === S.veil || S.cores.includes(r.el)) && r.props.some(p => /^background/.test(p)));
+    const ui = all.filter(r => !r.forever && !r.el.closest(LOADER) && enters(r));
+    // The surface itself moving, not the small things in it: a row that fades in is not "the dialog".
+    // A loop (a shimmer, a spinner, a band that drifts a few times) is not how the thing arrives either.
+    const mains = ui.filter(r => !r.loop && r.end <= 4000 && within(r.el) && (r.el === S.veil || S.cores.some(c => c === r.el || r.el.contains(c) || (c.contains(r.el) && Math.max(r.area, sizeOf(r.el)) >= sizeOf(c) * 0.5))));
+    // Motion run by a script shows as a style attribute rewritten frame after frame.
+    const scripted = S.pre > 2 ? [] : [...S.styled].filter(([el, s]) => s.n >= 4 && s.last - s.first >= 48 && within(el));
+    const pool = mains.length ? mains : ui.filter(r => r.end <= 4000);
+    // The one to name: the longest, and at the same length the one that moves the surface, not its backdrop.
+    const top = pool.slice().sort((a, b) => b.end - a.end || moves(b) - moves(a) || (a.el === S.veil) - (b.el === S.veil))[0] || null;
+    const range = r => r.edges ? Math.max(...r.edges.map(e => e[1] - e[0])) : 0;
+    out.animated = ui.length > 0 || scripted.length > 0;
+    out.closing = phase === 'close' && !out.closed && ui.some(r => r.live);
+    out.duration_ms = top ? Math.round(top.end) : scripted.length ? Math.round(Math.max(...scripted.map(([, s]) => s.last - s.first)) + 16) : 0;
+    out.main_ms = mains.length ? Math.round(Math.max(...mains.map(r => r.end))) : 0;
+    out.easing = top ? top.easing : scripted.length ? 'set by a script' : null;
+    out.properties = [...new Set(pool.flatMap(r => r.props))].slice(0, 6);
+    out.moved_px = Math.round(Math.max(0, ...mains.filter(moves).map(range)));
+    // The curves that take the thing from one place or size to another: not fades, not loops. For the
+    // check that the app moves things on 1 or 2 curves, not on a new one each time.
+    out.move_easings = [...new Set(mains.filter(r => moves(r) && range(r) >= 2).map(r => r.easing))].slice(0, 4);
+    // Still running when the watch ended, and the next action cannot be taken yet. Opening: no control
+    // of what opened takes a click (it lets clicks through, or is still out of view). Closing: every
+    // piece of the page behind is still under what is closing, and it still takes the clicks.
+    out.blocks = false;
+    if (end - S.t0 >= cap - 16 && mains.some(r => r.live)) {
+      const mid = el => { const b = el.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2; return b.width >= 1 && b.height >= 1 && x >= 0 && y >= 0 && x < vw && y < vh ? [x, y] : null; };
+      const inAny = (list, h) => !!h && list.some(s => s === h || s.contains(h));
+      if (phase === 'open') {
+        const ctl = S.cores.flatMap(c => [...c.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, [role=button], [role=menuitem], [role=option], [role=tab], [role=switch], [role=checkbox], [role=radio]')]).filter(el => !el.disabled && el.getAttribute('aria-disabled') !== 'true' && el.getClientRects().length).slice(0, 12);
+        out.blocks = ctl.length > 0 && ctl.every(el => { const at = mid(el); return !at || !inAny(S.cores, document.elementFromPoint(at[0], at[1])); });
+      } else {
+        const pts = S.sample.filter(x => x.el.isConnected && !within(x.el)).map(x => mid(x.el)).filter(Boolean).slice(0, 16);
+        out.blocks = pts.length >= 3 && pts.every(at => inAny([...S.scope, ...S.roots], document.elementFromPoint(at[0], at[1])));
+      }
+    }
+    // Linear easing on something that really travels. Not when a box around it moves it, and not when
+    // another animation on the same element eases: then the distance cannot be given to the linear one.
+    const lin = mains.filter(r => r.linear && r.dur >= 120 && moves(r) && range(r) >= 16 && !ui.some(o => o !== r && moves(o) && ((o.el !== r.el && o.el.contains(r.el)) || (o.el === r.el && !o.linear)))).sort((a, b) => range(b) - range(a))[0];
+    out.linear = lin ? { duration_ms: Math.round(lin.dur), moved_px: Math.round(range(lin)), properties: lin.props.filter(p => MOVES.test(p)), easing: lin.easing } : null;
+    // A layout property animates, and content away from it was pushed around step by step with it:
+    // squeezed (its own width or height changed) or shoved sideways, and seen at a place between where
+    // it started and where it ended. A box that resizes as one piece is fine: what is inside it does not
+    // count, and neither does content after it that only moves down or up as the box grows or shrinks
+    // (an accordion, a section that unfolds). Content that a transform carries does not count.
+    const lay = ui.filter(r => r.props.some(p => LAYOUT.test(p)));
+    out.layout = null;
+    if (lay.length) {
+      const near = (a, b) => a === b || a.contains(b) || b.contains(a);
+      const movers = [...[...S.anims.values()].filter(r => /transform|translate|scale|rotate/.test(r.props.join(' '))).map(r => r.el), ...[...S.base].filter(a => a.playState === 'running' && a.effect && a.effect.target).map(a => a.effect.target)];
+      const carried = el => movers.some(x => x === el || x.contains(el));
+      const shoved = (a, b) => Math.abs(a[0] - b[0]) > 4 || Math.abs(a[2] - b[2]) > 4 || Math.abs(a[3] - b[3]) > 4;
+      const apart = el => !S.scope.some(s => near(s, el)) && !S.roots.some(s => near(s, el)) && !lay.some(r => near(r.el, el)) && !(S.control && near(S.control, el)) && !carried(el);
+      const pushed = S.sample.filter(x => x.el.isConnected && apart(x.el)).map(x => ({ x, end: box(x.el) })).filter(({ x, end }) => shoved(x.was, end) && x.mid.some(m => gap(m, x.was) > 2 && gap(m, end) > 2));
+      if (pushed.length) out.layout = { properties: [...new Set(lay.flatMap(r => r.props.filter(p => LAYOUT.test(p))))].slice(0, 4), pushed: pushed.length, by_px: Math.round(Math.max(...pushed.map(p => gap(p.x.was, p.end)))), example: say(pushed[0].x.el) };
+    }
+    // Long tasks that began after the click and ran while the animation was running, for the time a
+    // script of the app ran in them. This script's own work on each frame is taken off.
+    const spans = [...ui.map(r => { const a = r.start === null ? r.seen : Math.min(r.seen, r.start); return [a, a + Math.min(r.end, 4000)]; }), ...scripted.map(([, s]) => [s.first, s.last])];
+    out.long_tasks_ms = [];
+    if (spans.length) {
+      const from = Math.min(...spans.map(s => s[0])), to = Math.min(end, Math.max(...spans.map(s => s[1])));
+      const shared = (a, b, x, y) => Math.max(0, Math.min(b, y) - Math.max(a, x));
+      const ran = (a, b) => S.scripts.reduce((n, [x, d]) => n + shared(a, b, x, x + d), 0) - S.own.reduce((n, [x, y]) => n + shared(a, b, x, y), 0);
+      out.long_tasks_ms = S.tasks.filter(([t, d]) => t >= S.t0 - 2 && t < to && t + d > from).map(([t, d]) => Math.round(Math.min(d, ran(t, t + d)))).filter(ms => ms > 50).sort((a, b) => b - a);
+    }
+    S.resolve(out);
+  };
+  const frame = () => {
+    if (S.over) return;
+    const a = now();
+    grab();
+    if (S.t0 !== null && S.went) {
+      S.frames++;
+      const far = [...S.anims.values()].filter(r => !r.own);
+      const busy = far.some(r => r.live && !r.forever) || (S.pre <= 2 && [...S.styled.values()].some(s => s.n >= 3 && a - s.last < 48));
+      const elapsed = a - S.t0;
+      if (elapsed >= cap || (S.frames >= 2 && !S.muts && !far.length) || (S.frames >= 3 && !busy && (a - S.lastMut > 48 || elapsed > 120))) { S.own.push([a, now()]); return finish(); }
+    }
+    S.own.push([a, now()]);
+    S.raf = requestAnimationFrame(frame);
+  };
+  INPUT.forEach(t => addEventListener(t, onInput, true)); STARTS.forEach(t => document.addEventListener(t, onStart, true));
+  S.raf = requestAnimationFrame(frame);
+  return true;
+};
+const MOTION_READ = () => (window.__srMo ? window.__srMo.done : null);
+const MOTION_STOP = () => { if (window.__srMo && window.__srMo.stop) window.__srMo.stop(); };
+// Wait for the page to say the motion is over. The page has its own limit: this one is the last resort.
+const motionRead = async cap => {
+  let timer;
+  const late = new Promise(r => { timer = setTimeout(r, cap + 2500, null); });
+  const got = await Promise.race([page.evaluate(MOTION_READ).catch(() => null), late]);
+  clearTimeout(timer);
+  if (!got) await page.evaluate(MOTION_STOP).catch(() => {});
+  return got;
+};
+const motionSide = r => ({ animated: r.animated, duration_ms: r.duration_ms, easing: r.easing, properties: r.properties, blocks: !!r.blocks });
+const motionCell = s => s.animated ? `${s.duration_ms}ms ${s.easing || ''}${s.properties.length ? ` (${s.properties.join(', ')})` : ''}`.replace(/\s+/g, ' ').replace(/\|/g, '/') : 'at once';
+const motion = []; // one row per thing that opened at the first width: what it was and how it appeared and went
+const motionSides = []; // one entry per opening and per closing that moved or took time: for the check that motion follows a system
+// Over this long, a transition that answers a click is a wait, whatever it looks like.
+const SLOW_MS = 700;
+// The motion leads for one opened thing. open and shut are what the page saw (shut: null when Escape
+// did not close it, tried: Escape was pressed while the page watched). One lead per kind per control,
+// and each sentence says what a good value is.
+function motionLeads(m, open, shut, tried, url, width, shot) {
+  const c = m.control, tab = m.opened === 'tab';
+  const it = tab ? 'its content' : `the ${m.opened}`;
+  const act = dir => tab ? `Switching to the "${c}" tab` : dir === 'open' ? `Opening "${c}"` : `Closing the ${m.opened} that "${c}" opens`;
+  const sides = [['open', open], ...(shut ? [['close', shut]] : [])];
+  const how = (r, dir) => { const what = dir === 'open' ? it : 'it', way = dir === 'open' ? ' in' : ' out'; return r.moved_px >= 16 ? `slides ${what}${way}` : r.properties.includes('opacity') ? `fades ${what}${way}` : `animates ${what}`; };
+  const extra = (kind, what, detail) => lead(kind, what, url, width, shot, { group: c, detail: { control: c, opened: m.opened, ...detail } });
+  for (const [dir, r] of sides) if (r.main_ms > 0) motionSides.push({ control: c, opened: m.opened, dir, ms: r.main_ms, easings: r.move_easings || [], url, shot });
+  if (open.eligible && !open.animated && (shut ? !shut.animated : tried && !open.declares)) extra('motion-abrupt', shut
+    ? `Opening "${c}" shows ${it} at once and closing it hides it at once: no transition runs either way. A fade or a slide of 150 to 300ms shows where it came from and where it went.`
+    : `Opening "${c}" shows ${it} at once, with no transition. Closing it was not seen: Escape did not close it. A fade or a slide of 150 to 300ms shows where it came from.`,
+    { duration_ms: 0, properties: [], closing: shut ? 'at once' : 'not seen' });
+  // Slow: not for being long. Only over 700ms as the answer to a click or to Escape, or when the next
+  // action has to wait for it (nothing in it takes a click yet, or the page behind is still covered).
+  const long = r => r.main_ms > SLOW_MS;
+  const slow = sides.filter(([, r]) => long(r) || r.blocks).sort((a, b) => long(b[1]) - long(a[1]) || b[1].main_ms - a[1].main_ms);
+  if (slow.length) {
+    const [dir, r] = slow[0], other = slow[1];
+    const held = d => d === 'open' ? 'nothing in it can be clicked' : 'the page behind cannot be clicked';
+    const what = long(r)
+      ? `${act(dir)} ${how(r, dir)} over ${r.main_ms}ms${other && long(other[1]) ? `, and ${other[0] === 'open' ? 'opening' : 'closing'} it takes ${other[1].main_ms}ms` : ''}. Over ${SLOW_MS}ms is a long wait after a click: most UI transitions run 150 to 300ms.${r.blocks ? ` Until it ends, ${held(dir)}.` : ''}`
+      : `${act(dir)} ${how(r, dir)} over ${r.main_ms}ms, and for that time ${held(dir)}: the next action has to wait${other ? `. ${other[0] === 'open' ? 'Opening' : 'Closing'} it does the same` : ''}. Let clicks through from the first frame, or keep the transition to 150 to 300ms.`;
+    extra('motion-slow', what, { direction: dir, duration_ms: r.main_ms, easing: r.easing, properties: r.properties, why: long(r) ? `over ${SLOW_MS}ms` : 'blocks the next action', blocks: !!r.blocks });
+  }
+  const lin = sides.filter(([, r]) => r.linear).sort((a, b) => b[1].linear.moved_px - a[1].linear.moved_px);
+  if (lin.length) {
+    const [dir, r] = lin[0];
+    extra('motion-linear', `${act(dir)} moves ${dir === 'open' ? it : 'it'} ${r.linear.moved_px}px at one constant speed (linear easing) over ${r.linear.duration_ms}ms${lin[1] ? `, and ${lin[1][0] === 'open' ? 'opening' : 'closing'} it does the same` : ''}. Linear suits a loop (a spinner, a shimmer). A move from one place to another looks mechanical at a constant speed: ease-out suits what enters, ease-in what leaves.`,
+      { direction: dir, duration_ms: r.linear.duration_ms, easing: r.linear.easing, properties: r.linear.properties, moved: `${r.linear.moved_px}px` });
+  }
+  const jank = sides.filter(([, r]) => r.long_tasks_ms.length).sort((a, b) => b[1].long_tasks_ms[0] - a[1].long_tasks_ms[0]);
+  if (jank.length) {
+    const [dir, r] = jank[0];
+    extra('motion-jank', `${act(dir)} blocks the page for ${r.long_tasks_ms[0]}ms while ${dir === 'open' ? it : 'it'} is animating. A task over 50ms drops frames, so the animation stutters: do the work before or after the animation, or split it up.`,
+      { direction: dir, long_task_ms: r.long_tasks_ms[0], duration_ms: r.duration_ms, properties: r.properties });
+  }
+  const lay = sides.filter(([, r]) => r.layout).sort((a, b) => b[1].layout.by_px - a[1].layout.by_px);
+  if (lay.length) {
+    const [dir, r] = lay[0], l = r.layout;
+    extra('motion-layout', `${act(dir)} animates ${l.properties.join(' and ')}, and that pushes other content around on every frame: ${l.example}${l.pushed > 1 ? ` and ${l.pushed - 1} more piece(s) of content were` : ' was'} squeezed or shoved sideways, up to ${l.by_px}px. A box that resizes as one piece is fine. Here the rest of the page is laid out again on each frame: open the box over the page, or move things with transform.`,
+      { direction: dir, duration_ms: r.duration_ms, easing: r.easing, properties: l.properties, moved: `${l.pushed} piece(s) of other content, up to ${l.by_px}px` });
+  }
+}
+// One name for one curve: "ease-out" and "cubic-bezier(0, 0, 0.58, 1)" are the same curve.
+const CURVE_NAMES = { 'cubic-bezier(0.25,0.1,0.25,1)': 'ease', 'cubic-bezier(0.42,0,1,1)': 'ease-in', 'cubic-bezier(0,0,0.58,1)': 'ease-out', 'cubic-bezier(0.42,0,0.58,1)': 'ease-in-out', 'cubic-bezier(0,0,1,1)': 'linear' };
+const curveName = e => {
+  const s = String(e || '').replace(/\s+/g, '').toLowerCase();
+  const m = s.match(/^cubic-bezier\(([^)]+)\)$/);
+  const k = m ? `cubic-bezier(${m[1].split(',').map(n => String(Math.round(Number(n) * 100) / 100)).join(',')})` : s;
+  const name = CURVE_NAMES[k] || k;
+  return name.length > 40 ? `${name.slice(0, 28)}...)` : name;
+};
+// Motion with no system, from everything recorded in the run. Curves: more than 2 different easing
+// curves move things. Durations (rounded to 10ms): the same kind of thing opens, or closes, over 3 or
+// more different ones, or 5 or more different ones are in use for opening, or for closing, and one
+// kind of thing uses more than one. One duration per kind of thing (short for a menu, longer for a
+// drawer) is a system, however many kinds there are.
+function motionSystem() {
+  const list = (map, fmt) => [...map].map(([k, v]) => fmt(k, [...v]));
+  const curves = new Map();
+  for (const s of motionSides) for (const e of s.easings) { const k = curveName(e); if (!curves.has(k)) curves.set(k, new Set()); curves.get(k).add(s.control); }
+  const times = dir => { const map = new Map(); for (const s of motionSides.filter(x => x.dir === dir)) { const ms = Math.round(s.ms / 10) * 10; if (!map.has(ms)) map.set(ms, []); map.get(ms).push(s); } return new Map([...map].sort((a, b) => a[0] - b[0])); };
+  const durations = { open: times('open'), close: times('close') };
+  const system = { easings: list(curves, (curve, controls) => ({ curve, controls })), durations: Object.fromEntries(Object.entries(durations).map(([dir, map]) => [dir, list(map, (ms, sides) => ({ ms, controls: [...new Set(sides.map(s => s.control))] }))])) };
+  const parts = [], involved = new Set();
+  if (curves.size > 2) {
+    parts.push(`Things move on ${curves.size} different easing curves: ${system.easings.map(e => `${e.curve} (${e.controls.slice(0, 2).map(n => `"${n}"`).join(', ')}${e.controls.length > 2 ? ` and ${e.controls.length - 2} more` : ''})`).join(', ')}. More than 2 reads as no system: one curve for what moves, and at most one more, makes the app move as one piece.`);
+    for (const e of system.easings) involved.add(e.controls[0]);
+  }
+  const uneven = [];
+  for (const [dir, map] of Object.entries(durations)) {
+    const verb = dir === 'open' ? 'open' : 'close';
+    const kinds = new Map();
+    for (const [ms, sides] of map) for (const s of sides) { if (!kinds.has(s.opened)) kinds.set(s.opened, new Map()); if (!kinds.get(s.opened).has(ms)) kinds.get(s.opened).set(ms, s.control); }
+    const same = [...kinds].filter(([, byMs]) => byMs.size >= 3);
+    for (const [kind, byMs] of same) { uneven.push(`${kind}s ${verb} over ${byMs.size} different durations (${[...byMs].map(([ms, n]) => `${ms}ms for "${n}"`).join(', ')})`); for (const n of byMs.values()) involved.add(n); }
+    if (!same.length && map.size >= 5 && [...kinds.values()].some(byMs => byMs.size >= 2)) { uneven.push(`things ${verb} over ${map.size} different durations (${[...map].map(([ms, sides]) => `${ms}ms for "${sides[0].control}"`).join(', ')})`); for (const sides of map.values()) involved.add(sides[0].control); }
+  }
+  if (uneven.length) parts.push(`The durations follow no system: ${uneven.join(', and ')}. A few set durations, the same for the same kind of thing, are enough.`);
+  if (parts.length) {
+    const first = motionSides.find(s => involved.has(s.control)) || motionSides[0];
+    lead('motion-inconsistent', parts.join(' '), first.url, widths[0], first.shot, { group: 'motion-system', detail: { easings: system.easings, durations: system.durations, why: [...(curves.size > 2 ? ['more than 2 easing curves for movement'] : []), ...(uneven.length ? ['durations with no system'] : [])] } });
+  }
+  return system;
+}
 const markControls = () => page.evaluate(sel => { document.querySelectorAll(sel).forEach((el, i) => { el.dataset.sre = String(i); }); }, CONTROLS).catch(() => {});
 
 try {
@@ -1534,8 +1962,12 @@ try {
         const before = await page.evaluate(STATE);
         errs = []; picker = false;
         await page.evaluate(() => { window.__srShiftFrom = performance.now(); }).catch(() => {});
+        // Motion is recorded at the first width: the page watches itself from just before the click.
+        const watched = firstWidth && await page.evaluate(MOTION_ARM, ['open', sel, OPEN_CAP]).catch(() => false);
         const ok = await page.click(sel, { timeout: 3000 }).then(() => true).catch(() => false);
-        if (!ok) { row.result = 'could not click (covered or moved)'; rows.push(row); continue; }
+        if (!ok) { if (watched) await page.evaluate(MOTION_STOP).catch(() => {}); row.result = 'could not click (covered or moved)'; rows.push(row); continue; }
+        // Read it before anything else runs in the page: this script's own work must not count as a long task.
+        const opening = watched ? await motionRead(OPEN_CAP) : null;
         await settle(page, { timeout: 3000 });
         const after = await page.evaluate(STATE).catch(() => before);
         const newOpen = after.open.filter(o => !before.open.includes(o));
@@ -1580,9 +2012,22 @@ try {
           if (row.errors.length) lead('error-on-click', `Clicking "${c.name}" caused ${row.errors.length} error(s): ${row.errors[0]}`, url, width, row.shot);
         }
         rows.push(row);
+        // Something opened and the page saw it open: a layer, a tab, anything that animated or lies over the page.
+        const m = opening && opening.roots && !picker && after.url === before.url && (newOpen.length || opening.tab || opening.animated || opening.overlay)
+          ? { page: local(url), control: c.name, opened: opening.opened, width, appear: motionSide(opening), disappear: null, long_tasks_ms: opening.long_tasks_ms } : null;
+        const closing = !!m && await page.evaluate(MOTION_ARM, ['close', null, CLOSE_CAP]).catch(() => false);
         // Put the page back.
         await page.keyboard.press('Escape').catch(() => {});
-        await page.waitForTimeout(200);
+        const pressed = Date.now();
+        const read = closing ? await motionRead(CLOSE_CAP) : null;
+        // Escape closed it, or it was still on its way out when the wait ended.
+        const shut = read && read.input && (read.closed || (read.closing && read.animated)) ? read : null;
+        await page.waitForTimeout(Math.max(0, 200 - (Date.now() - pressed)));
+        if (m) {
+          if (shut) { m.disappear = motionSide(shut); m.long_tasks_ms = [...m.long_tasks_ms, ...shut.long_tasks_ms]; }
+          motion.push(m);
+          motionLeads(m, opening, shut, !!(read && read.input), url, width, row.shot);
+        }
         const now = await page.evaluate(STATE).catch(() => before);
         if (now.url !== before.url || now.open.some(o => !before.open.includes(o))) {
           await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => null);
@@ -1710,6 +2155,7 @@ const backs = [...backControls.values()].map(b => ({ ...b, routes: b.routes.map(
 
 // The same lead on several pages or widths is one lead. Hover and dead-control leads are found once, at
 // the first width a control is seen, so they do not say "at 1280 only".
+const motionSystemSeen = motionSystem();
 const merged = mergeLeads(found.map((f, i) => ({ ...f, id: `E${i}` })), widths, local);
 merged.forEach((l, i) => { l.id = `E${String(i + 1).padStart(2, '0')}`; if (!['clipped-text', 'no-name', 'back-goes-elsewhere'].includes(l.kind)) l.what = l.what.replace(/ \(at \d+ wide only\)$/, ''); });
 const heldSwitches = toggles.filter(t => t.held_by);
@@ -1728,7 +2174,7 @@ const wasClicked = r => !/^not clicked|^could not click/.test(r.result || '');
 const openedCount = unique.filter(r => /^(opened|went|changed)/.test(r.result || '')).length;
 const notClicked = unique.filter(r => /^not clicked/.test(r.result || ''));
 const totals = { controls: unique.length, clicked: unique.filter(wasClicked).length, opened_something: openedCount, did_nothing: unique.filter(r => r.result === 'nothing visible happened').length, not_clicked: notClicked.length, caused_errors: unique.filter(r => r.errors.length).length };
-writeFileSync(join(outDir, 'explore.json'), JSON.stringify({ target, widths, signed_in_with: ctx.mode !== 'none' ? ctx.label : null, totals, use, controls: rows, switches: toggles, options: optionRows, settings: settingRows, fields: fieldRows, dialogs_closed: dialogList(local), not_followed: notFollowedList(local), back_controls: backs, tab_groups: tabGroups, leads: merged }, null, 2) + '\n');
+writeFileSync(join(outDir, 'explore.json'), JSON.stringify({ target, widths, signed_in_with: ctx.mode !== 'none' ? ctx.label : null, totals, use, controls: rows, switches: toggles, options: optionRows, settings: settingRows, fields: fieldRows, dialogs_closed: dialogList(local), not_followed: notFollowedList(local), back_controls: backs, tab_groups: tabGroups, motion, motion_system: motionSystemSeen, leads: merged }, null, 2) + '\n');
 const md = ['# Explore: every safe control', '',
   `${totals.controls} control(s) at ${widths.join(' and ')} wide: ${totals.opened_something} opened something, ${totals.did_nothing} did nothing visible, ${totals.not_clicked} not clicked, ${totals.caused_errors} caused errors.`, '',
   `For the pain map header: **Controls opened: ${totals.clicked} of ${totals.controls}**`, '',
@@ -1757,6 +2203,10 @@ const md = ['# Explore: every safe control', '',
   '', '## Sibling tabs', '', ...(tabGroups.length ? ['Each tab of a section was opened. The content should start at the same height on every tab, with the same back control and title.', '', '| Tabs | Width | Tab | Content starts at | Back control | Page title | Top action |', '| --- | --- | --- | --- | --- | --- | --- |',
     ...tabGroups.flatMap(g => g.tabs.map(t => `| ${g.group.replace(/\|/g, '/')} | ${g.width} | ${t.name.replace(/\|/g, '/')} | ${t.content_top === null ? 'no content' : t.content_top + 'px'} | ${t.back ? 'yes' : 'no'} | ${(t.title || 'none').replace(/\|/g, '/')} | ${(t.top_action || 'none').replace(/\|/g, '/')} |`))]
     : ['No group of tabs or linked sub-pages was found.']),
+  '', '## Motion', '', ...(motion.length ? [`How each thing that opened at ${widths[0]} wide appeared, and how it went when Escape closed it ("not seen" when Escape did not close it). Compare it with \`references/motion.md\`: a guide to motion that feels made with care, not the only correct style.`, '', '| Page | Control | Opened | Appears | Disappears | Long tasks |', '| --- | --- | --- | --- | --- | --- |',
+    ...motion.map(m => `| ${m.page} | ${m.control.replace(/\|/g, '/')} | ${m.opened} | ${motionCell(m.appear)} | ${m.disappear ? motionCell(m.disappear) : 'not seen'} | ${m.long_tasks_ms.length ? m.long_tasks_ms.map(n => `${n}ms`).join(', ') : 'none'} |`),
+    '', `Curves that move things: ${motionSystemSeen.easings.length ? motionSystemSeen.easings.map(e => `${e.curve} (${e.controls.length})`).join(', ') : 'none seen'}. Durations when opening: ${motionSystemSeen.durations.open.map(d => `${d.ms}ms (${d.controls.length})`).join(', ') || 'none seen'}. When closing: ${motionSystemSeen.durations.close.map(d => `${d.ms}ms (${d.controls.length})`).join(', ') || 'none seen'}. The number is how many controls use it. A system has 1 or 2 curves and a few durations.`]
+    : ['Nothing that opened was seen opening.']),
   '', '## Controls', '', '| Page | Width | Control | Icon only | Tooltip | What happened | Errors | Screenshot |', '| --- | --- | --- | --- | --- | --- | --- | --- |',
   ...rows.map(r => `| ${r.page} | ${r.width} | ${r.control.replace(/\|/g, '/')} | ${r.icon_only ? 'yes' : ''} | ${r.tooltip || (r.icon_only && r.width > 500 ? 'none' : '')} | ${(r.result || '').replace(/\|/g, '/')} | ${r.errors.join('; ').replace(/\|/g, '/')} | ${r.shot || ''} |`)];
 md.push(...dialogNote(local));

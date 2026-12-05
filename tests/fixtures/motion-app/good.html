@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Trip notes</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: Arial, sans-serif; margin: 0; color: #1c1c1c; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; border-bottom: 1px solid #ddd; }
+main { padding: 24px; max-width: 760px; }
+button { padding: 8px 14px; font: inherit; border: 1px solid #999; border-radius: 8px; background: #fff; }
+.veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); display: grid; place-items: center; visibility: hidden; opacity: 0; transition: opacity 200ms ease-out, visibility 0s linear 200ms; }
+.card { width: min(480px, 92vw); background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 16px 48px rgba(0, 0, 0, .25); opacity: 0; transform: translateY(12px) scale(.98); transition: opacity 200ms ease-out, transform 200ms ease-out; }
+.card h2 { margin-top: 0; }
+.veil.open { visibility: visible; opacity: 1; transition-delay: 0s; }
+.veil.open .card { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .card { transform: none; } }
+</style></head>
+<body>
+<header><strong>Trip notes</strong><button id="open" aria-haspopup="dialog">Shortcuts</button></header>
+<main>
+  <h1>Lisbon in May</h1>
+  <p>Arrive on Thursday afternoon. The flat is a ten minute walk from the station.</p>
+  <p>Friday is for the old town and the tram. Saturday is the day trip to the coast.</p>
+</main>
+<div class="veil" id="veil">
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="title">
+    <h2 id="title">Keyboard shortcuts</h2>
+    <p>Press N for a new note and F to find one. Press the arrow keys to move between notes.</p>
+    <button id="shut">Close</button>
+  </div>
+</div>
+<script>
+  const veil = document.getElementById('veil');
+  document.getElementById('open').onclick = () => veil.classList.add('open');
+  document.getElementById('shut').onclick = () => veil.classList.remove('open');
+  addEventListener('keydown', e => { if (e.key === 'Escape') veil.classList.remove('open'); });
+</script>
+</body>
+</html>

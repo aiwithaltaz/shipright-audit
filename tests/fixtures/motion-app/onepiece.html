@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Parcels</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: Arial, sans-serif; margin: 0; color: #1c1c1c; }
+header { display: flex; gap: 12px; align-items: center; padding: 12px 24px; border-bottom: 1px solid #ddd; }
+header strong { margin-right: auto; }
+main { padding: 24px; max-width: 760px; }
+button { padding: 8px 14px; font: inherit; border: 1px solid #999; border-radius: 8px; background: #fff; }
+li { padding: 10px 0; border-bottom: 1px solid #eee; }
+ul { list-style: none; padding: 0; }
+.fold { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 250ms ease-out, visibility 0s linear 250ms; }
+.fold > div { overflow: hidden; }
+.fold.open { grid-template-rows: 1fr; visibility: visible; transition-delay: 0s; }
+.veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); visibility: hidden; opacity: 0; transition: opacity 250ms ease-out, visibility 0s linear 250ms; }
+.veil.open { visibility: visible; opacity: 1; transition-delay: 0s; }
+.card { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 260px; height: 140px; overflow: hidden; background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 16px 48px rgba(0, 0, 0, .25); visibility: hidden; opacity: 0; transition: width 250ms ease-out, height 250ms ease-out, opacity 250ms ease-out, visibility 0s linear 250ms; }
+.card.open { width: 460px; height: 300px; visibility: visible; opacity: 1; transition-delay: 0s; }
+.card h2 { margin-top: 0; }
+@media (prefers-reduced-motion: reduce) { .fold, .card { transition: none; } }
+</style></head>
+<body>
+<header><strong>Parcels</strong><button data-opens="card" aria-haspopup="dialog">Label</button></header>
+<main>
+  <h1>Parcel for the coast</h1>
+  <p><button id="more" aria-expanded="false" aria-controls="fold">Delivery details</button></p>
+  <div class="fold" id="fold"><div>
+    <p>Leaves the depot on Monday and reaches the coast by Wednesday noon.</p>
+    <p>The driver rings the bell twice and leaves a card when nobody is in.</p>
+  </div></div>
+  <ul>
+    <li>Two jars of honey, wrapped in paper</li>
+    <li>A wool blanket, folded flat</li>
+    <li>A card for the birthday on Friday</li>
+  </ul>
+</main>
+<div class="veil" id="veil"></div>
+<div class="card" id="card" data-layer data-veil="veil" role="dialog" aria-modal="true" aria-labelledby="title">
+  <h2 id="title">Print the label</h2>
+  <p>The label fits a sheet of plain paper. Cut along the line and tape it on the long side.</p>
+  <p>The code on the label is good for seven days from today.</p>
+  <button data-shut>Close</button>
+</div>
+<script>
+  const fold = document.getElementById('fold'), more = document.getElementById('more');
+  const unfold = on => { fold.classList.toggle('open', on); more.setAttribute('aria-expanded', String(on)); };
+  more.onclick = () => unfold(!fold.classList.contains('open'));
+  addEventListener('keydown', e => { if (e.key === 'Escape') unfold(false); });
+</script>
+<script>
+  const layers = [...document.querySelectorAll('[data-layer]')];
+  const show = (el, on) => { el.classList.toggle('open', on); const veil = document.getElementById(el.dataset.veil || ''); if (veil) veil.classList.toggle('open', on); };
+  for (const b of document.querySelectorAll('[data-opens]')) b.onclick = () => show(document.getElementById(b.dataset.opens), true);
+  for (const b of document.querySelectorAll('[data-shut]')) b.onclick = () => layers.forEach(el => show(el, false));
+  addEventListener('keydown', e => { if (e.key === 'Escape') layers.forEach(el => show(el, false)); });
+</script>
+</body>
+</html>

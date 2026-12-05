@@ -21,18 +21,22 @@ Copy this into your working notes and tick each line as you finish it. Do not st
 ```
 Audit progress:
 - [ ] 0. Started: one line and the use-it question to the owner, tools ready, audit folder made, owner's rules read, door checked, signed in with the profile
+- [ ] 0b. Project brief drafted from the landing page, the app's own copy and the folder's docs: what it is, who it's for, its main promise
 - [ ] 1. Every screen reached, signed in and signed out
 - [ ] 1b. Every safe control opened
 - [ ] 1c. Existing results opened (read-only)
-- [ ] 2. Core tasks named
+- [ ] 2. Core tasks named, and the Project brief finished: the 3 to 5 core jobs and the moment each screen serves
 - [ ] 2b. Item lifecycles mapped: every state of each main item type, and the actions in each
 - [ ] 2c. The use-it answer is in (yes, no, or yes with limits), or the session is unattended. No answer yet: do 4b while you wait, then stop and wait
 - [ ] 3. Pass 1: tasks walked
 - [ ] 4. Pass 2: screens checked against the lenses
 - [ ] 4b. Category leaders researched live and compared (how they work, where things live)
 - [ ] 4c. AI choices checked: can the user change what the AI decided
+- [ ] 4d. Every component checked against the standards library: its parts and its states
 - [ ] 5. Pass 3: visual craft checked
 - [ ] 5b. Pass 4: taste checked, First impression filled
+- [ ] 5c. Mode switches and settings in context judged against the Project brief
+- [ ] 5d. Backend and security looked at (look only): what the app already sends to any visitor
 - [ ] 6. Keeps named
 - [ ] 7. Pains written and merged
 - [ ] 8. Missing pages and jobs found
@@ -86,6 +90,21 @@ The owner asked for an audit, so start it. Do not open with a list of questions:
    - **Benchmark fairness.** Design rules and changelogs are allowed. A list of the owner's current complaints is never read before the gate passes, even if it sits in the folder (`*complaints*`, `*notes*`, `*issues*`, `*feedback*` and the like). The script skips such files without opening them. Do not open them either, and name each one as skipped in the header's "Context used" line.
 
 If the owner gives instructions at any point (what to skip, what is allowed), follow them and say which reading you took.
+
+## Step 0b: Project brief (before any judging)
+
+A designer who does not know what the app is for judges it against the wrong job. Write the brief first, at the top of the pain map, under `## Project brief`. It has 5 parts:
+
+1. **What it is**, in one line.
+2. **Who it's for.**
+3. **Its main promise:** what it says the user gets.
+4. **The 3 to 5 core jobs** (the tasks of Step 2, each as a user goal).
+5. **The moment each screen serves**, one row per screen: "Before recording: set up once", "While recording: nothing to read but the script", "After: review and export".
+
+- **Sources, named on a `Sources:` line:** the landing page, the app's own copy (headings, empty states, onboarding), the README or docs in the folder (the ones `owner-rules.mjs` lists), and the owner's answer if they gave one. Never a complaints file, and never a guess: what no source says goes in Decisions for the owner as a question.
+- Draft parts 1 to 3 now, from the landing page and the folder. Finish parts 4 and 5 after Step 2, when every screen is known. No pain, Keep or score is written before the brief is whole.
+- **Later steps quote the brief when they judge.** A setting is early or late for the moment its screen serves (Step 5c). A mode switch matters because of who the app is for. The generic look (T8) is measured against the promise. Write the quoted line into the pain: `Brief: "Before recording: set up once"`.
+- The gate fails a pain map with no Project brief, or one that lacks any of the 5 parts or a row for a screen in Screens.
 
 **Scope deep, not wide.** If the app has more than about 15 screens, audit the 3 to 5 core tasks deeply. Write what was out of scope.
 
@@ -145,7 +164,7 @@ The owner's own data is the best test data. A generated image that never shows, 
 
 ## Step 2: Name the core tasks
 
-From the app's own labels, docs and data, name the 3 to 5 tasks it exists for. Write each as a user goal ("Register a family of 4"), not a feature ("Use the form"). Note the business goal each task serves.
+From the app's own labels, docs and data, name the 3 to 5 tasks it exists for. They are the core jobs of the Project brief (Step 0b): write them there, then add the moment each screen serves. Write each as a user goal ("Register a family of 4"), not a feature ("Use the form"). Note the business goal each task serves.
 
 ## Step 2b: Item lifecycles
 
@@ -206,24 +225,59 @@ AI output is a first draft. A user who cannot correct it has to accept it or sta
 
 Fill the pain map's **AI choices** table: feature, what it decides, can the user change it, at what level, can they add their own. A "No" (or "Partly") is a pain with the lens "AI control", and gets a Category conventions row that says how the leaders let users change it. Check it on the screen, or on an existing result (Step 1c): never generate anything to find out. What you could not see is "Not verified".
 
+## Step 4d: Check every component
+
+No component is skipped. `references/components.md` is the standard: for each of 37 kinds of component, from buttons to file uploads, it gives the anatomy, the states, the behavior, the accessibility needs and the common mistakes, with links to the design systems it rests on.
+
+1. Execute `node <skill>/scripts/components.mjs <index.html or url> --audit <audit>`. On every screen, at 1280 and at 390 wide, it finds each component and measures the parts and states it can: a text or passcode field with no submit control and no Enter hint (`no-submit`), a dialog, drawer or sheet with no Close, Cancel or X (`no-dialog-exit`; it opens only the controls `explore.mjs` saw open something, and closes them again), a toast with no dismiss that stays over 8 seconds (`toast-no-dismiss`), a choice with no label, a table with no headers, tabs where no option looks picked, buttons that do not change on hover, and a disabled control that looks enabled.
+2. **States that need use: only after the owner's yes.** Add `--use`. In each passcode or code field it types one fake value ("shipright-test") once, sends it once, waits 3 seconds and writes down what the app showed. Nothing visible is a `silent-submit` lead. It never types into an account password, a sign-in or verification code, a card field, or an API key, token or secret field, never into a field that sets a new code or already holds a value, and never into more than 5 fields an audit. Each field typed into is one action for the header and one row in Left behind.
+3. Copy the table from `components/components.md` into the pain map's **Components checked**: one row per kind of component found. Then judge by eye what the script cannot measure, against `references/components.md`, and give each row a verdict: `Pass`, the pain ID, or `Not verified:` and why. A pain uses the lens "Component: <name>" and names the part or state the standard asks for ("Dialog and modal: a way out").
+4. Decide every U## lead in Script leads.
+
 ## Step 5: Pass 3, visual craft
 
 Usability lenses miss what a design lead sees in a second: a sentence stuffed into a pill, a count that promises work that is not there, cards whose dates do not line up, a menu with the wrong corners hiding behind a sticky bar. Check these on purpose.
 
-1. Execute `node <skill>/scripts/visual.mjs <index.html or url> --audit <audit>` (if you ran it in Step 2b, read that output). It checks every screen at 1280 and at 390 wide (`--widths 1280,390` is the default). It measures alignment and spacing in repeated cards, sentence and crowded pills, too many labels on a card, a main action buried at the bottom of a tall card, corner drift, menus covered by other layers or off screen, counts with nothing behind them, and **clipped text**: words cut off by their box, shortened with "...", or running past the edge of the screen. It also runs 5 checks that owners spot at once (V9 to V13 in `references/visual-craft.md`): **template text** left in view (`[topic]`, `{name}`, "undefined", "lorem ipsum"), **faint icons** (under 3:1 against their background), a chip or button **overflowing its box**, **duplicates on one screen** (the same text block twice, or the same control in two navigations), and **stacked control rows** (2 rows of search, sort, filters or tabs above one list that could be one row). Since 0.9 it runs 3 more (V14 to V16): **faint borders** (an input, dropdown, checkbox or outline button whose border is the only thing that shows where it is, under 3:1 against the surface and too close to it to see, reported with the colors: `#3A3C39 on #2A2C29, 1.3:1`), **tight padding** (one card, notice or row with under 60% of the padding the others like it use, or under 8px while they use 12px or more), and **see-through layers** (it scrolls the content under every sticky and fixed layer, the top bar, chips, the message box and bottom bars, and reports one with no solid background, with a screenshot taken while the content shows through or prints over it). Since 0.10 it runs 4 more (V17 to V20): **lists with statuses** (`status-order`: items that need action or are active sit below paused or archived ones, and `no-status-filter`: 6 or more items in 2 or more statuses with no status filter or tabs, skipped when the list has a visible sort control), **set-once settings on work screens** (`setting-on-work-screen`, IA3: a switch for an ongoing behavior, or a card of facts that never change, on a dashboard or list: "Set once? Consider Settings, or a slim banner when it's on."), **label placement** (`label-placement`: step numbers or labels centered in a tall box whose content starts at the top), and **risky checkboxes** (`risky-default`: a ticked "Turn on right away" or "Publish" checkbox on a create or edit form with no preview). It opens menus but never clicks risky words. The same problem on several pages or widths is one lead. A lead that says "at 390 wide only" is a phone pain.
-2. **Design-system drift.** Execute `node <skill>/scripts/consistency.mjs <index.html or url> --audit <audit>`. On every screen, signed in, it measures search inputs, text inputs, dropdowns, primary buttons, cards, list rows and side panels, and compares corner radius, background, border, height and font size across screens. When most screens share one look and one screen differs, that is a **component drift** lead (C##) with a crop of the usual look and of the odd one out. Its inventory table is a signal for the taste pass.
-3. **Motion.** `visual.mjs` reports a page that **jumps after it has loaded** (layout shift over 0.1: a banner that arrives late, an image with no size). `explore.mjs` reports a menu or dialog that makes the page behind it jump when it opens, and, with the browser set to **reduce motion**, anything that still slides, zooms or spins without need.
-4. Open `visual.md`, `explore.md`, `samples.md`, `consistency.md` and each crop. **Decide every lead** (V##, E##, R## and C##) in the pain map's **Script leads** table: the pain ID it became, or `Rejected: <what you saw on the crop>`. A lead you saw and dropped without a reason is the most common way an audit misses what the owner sees in a second, so the gate refuses a ledger with gaps. Merge leads that are one problem into one pain.
-5. Read `references/visual-craft.md`. Look at each main screen at full desktop width with its checks (pills, counts, density, where the main action sits, alignment, spacing, shape, layering, template text, faint icons, things outside their box, duplicates, stacked control rows, component borders, padding, sticky and fixed layers). Scripts cannot judge density or meaning; you must. Look for what the scripts cannot measure: an icon over a picture, a duplicate with different wording, a slot filled with the wrong thing.
+1. Execute `node <skill>/scripts/visual.mjs <index.html or url> --audit <audit>` (if you ran it in Step 2b, read that output). It checks every screen at 1280 and at 390 wide (`--widths 1280,390` is the default). It measures alignment and spacing in repeated cards, sentence and crowded pills, too many labels on a card, a main action buried at the bottom of a tall card, corner drift, menus covered by other layers or off screen, counts with nothing behind them, and **clipped text**: words cut off by their box, shortened with "...", or running past the edge of the screen. It also runs 5 checks that owners spot at once (V9 to V13 in `references/visual-craft.md`): **template text** left in view (`[topic]`, `{name}`, "undefined", "lorem ipsum"), **faint icons** (under 3:1 against their background), a chip or button **overflowing its box**, **duplicates on one screen** (the same text block twice, or the same control in two navigations), and **stacked control rows** (2 rows of search, sort, filters or tabs above one list that could be one row). Since 0.9 it runs 3 more (V14 to V16): **faint borders** (an input, dropdown, checkbox or outline button whose border is the only thing that shows where it is, under 3:1 against the surface and too close to it to see, reported with the colors: `#3A3C39 on #2A2C29, 1.3:1`), **tight padding** (one card, notice or row with under 60% of the padding the others like it use, or under 8px while they use 12px or more), and **see-through layers** (it scrolls the content under every sticky and fixed layer, the top bar, chips, the message box and bottom bars, and reports one with no solid background, with a screenshot taken while the content shows through or prints over it). Since 0.10 it runs 4 more (V17 to V20): **lists with statuses** (`status-order`: items that need action or are active sit below paused or archived ones, and `no-status-filter`: 6 or more items in 2 or more statuses with no status filter or tabs, skipped when the list has a visible sort control), **set-once settings on work screens** (`setting-on-work-screen`, IA3: a switch for an ongoing behavior, or a card of facts that never change, on a dashboard or list: "Set once? Consider Settings, or a slim banner when it's on."), **label placement** (`label-placement`: step numbers or labels centered in a tall box whose content starts at the top), and **risky checkboxes** (`risky-default`: a ticked "Turn on right away" or "Publish" checkbox on a create or edit form with no preview). It opens menus but never clicks risky words. The same problem on several pages or widths is one lead. A lead that says "at 390 wide only" is a phone pain. Since 0.11 it runs 4 pixel-level checks (V21 to V24): **off-grid** (a block 1 to 6px off the edge the blocks around it share), **icon-size-mix** (icons of different sizes in one row or rail), **content-width** (a working screen in one column under 60% of a desktop screen with nothing beside it, or text lines over 95 characters) and **uneven-gaps** (one gap 5 to 12px off the others between items of one kind).
+2. **Design-system drift.** Execute `node <skill>/scripts/consistency.mjs <index.html or url> --audit <audit>`. On every screen, signed in, it measures search inputs, text inputs, dropdowns, primary buttons, cards, list rows and side panels, and compares corner radius, background, border, height and font size across screens. When most screens share one look and one screen differs, that is a **component drift** lead (C##) with a crop of the usual look and of the odd one out. It also builds one **design-system inventory** across every screen: every color, spacing value, corner radius, font size, font weight and shadow with how often it is used, how many styles each component has, and which controls are native on one screen and custom on another. Three more leads come from it, each with crops: **off-system value** (14px padding once where the rest is 12 or 16), **component versions** (3 or more card, button, input, dropdown, pill or dialog styles that do the same job) and **native and custom mixed** (a native dropdown, date input or checkbox on one screen and a custom one on another). Copy the summary line at the top of `consistency.md` into the pain map's **Design system** section, like "4 card styles, 3 button styles, 11 spacing values (4 off-system), 2 dropdown kinds (native and custom)", and say what it means. The inventory is a signal for the taste pass.
+3. **Motion.** `visual.mjs` reports a page that **jumps after it has loaded** (layout shift over 0.1: a banner that arrives late, an image with no size). `explore.mjs` reports a menu or dialog that makes the page behind it jump when it opens, and, with the browser set to **reduce motion**, anything that still slides, zooms or spins without need. It also records **how each dialog, drawer, panel, menu and tab appears and goes away** (the `## Motion` table in `explore.md`: duration, easing, properties, long tasks), with no extra click. Six leads come from it: **motion-abrupt** (a dialog, drawer or panel shows and hides with no transition; menus and tabs may pop in), **motion-slow** (over 700ms as the answer to a click, or it blocks the next action: never for length alone), **motion-linear** (a move from A to B at one constant speed; loops like a shimmer or a spinner are fine), **motion-jank** (the app's script blocks the page for over 50ms while it animates), **motion-layout** (a size or position animation pushes other content around; a box that resizes as one piece is fine) and **motion-inconsistent** (no system: more than 2 easing curves move things, or the durations follow no system). Read `references/motion.md` and compare the app with it: what premium motion looks like, as a guide, not the only correct style.
+4. Open `visual.md`, `explore.md`, `samples.md`, `consistency.md` and each crop. **Decide every lead** (V##, E##, R##, C##, and U## and B## from Steps 4d and 5d) in the pain map's **Script leads** table: the pain ID it became, or `Rejected: <what you saw on the crop>`. A lead you saw and dropped without a reason is the most common way an audit misses what the owner sees in a second, so the gate refuses a ledger with gaps. Merge leads that are one problem into one pain.
+5. Read `references/visual-craft.md`. Look at each main screen at full desktop width with its checks (pills, counts, density, where the main action sits, alignment, spacing, shape, layering, template text, faint icons, things outside their box, duplicates, stacked control rows, component borders, padding, sticky and fixed layers, blocks on one edge, icon sizes, content width, even gaps). Scripts cannot judge density or meaning; you must. Look for what the scripts cannot measure: an icon over a picture, a duplicate with different wording, a slot filled with the wrong thing.
 6. Cite the crop or the full screenshot as evidence.
 
 ## Step 5b: Pass 4, taste
 
 Owners often say "it works, but I'm not a fan of the UI", and checklists never catch it. Read `references/taste.md` and judge each main screen at full desktop width, then phone width: the 5-second first impression, one focal point, type, color, space, surfaces, icons and imagery, the generic look, and polish. Use the **Style inventory** in `visual.md` as signals.
 
+**T8 counts the slop signs.** Read `references/ai-slop.md` (10 signs of a generic, AI-built look). `visual.md` measures 9 of them under "Generic look (for T8)". Quote its line in the T8 row with the signs named, like "5 of 10 slop signs: a purple-to-blue gradient on the hero, 6 emoji used as icons, ...", add the signs your own eye sees, and judge it against the main promise in the Project brief. Slop alone is not a pain: it goes to the improve step.
+
 Fill the **First impression** section of the pain map: a score of 1 to 5 for T1 to T9, one line each, and a 2 or 3 sentence verdict a designer would sign. Turn what you can point to on a screenshot into pains with the lens "Taste: T#". Say in the reply that taste is judgment and the owner decides.
 
 **A basic look is a redesign job, not a list of pains.** When 3 or more taste scores are 3 or lower, do not write pains for taste alone. The reply says: "The look is basic in places (T5, T8, T9). That's a redesign job: ShipRight's improve step will handle it." (with the T areas that scored 3 or lower). The gate does not ask for a pain per low score.
+
+## Step 5c: Mode switches and settings in context
+
+Both are judged against the Project brief, never alone. Read L11 and L12 in `references/heuristics.md`.
+
+1. **Mode switches.** A mode changes what the whole app does: Free or Pro, Live or Test, Personal or Team, Draft or Live. `visual.md` lists the ones the script saw under **Mode switches seen**. Add any it missed. For each, fill a row in the pain map's **Mode switches** table with 4 answers: is the current mode always visible where the user works, does switching say what changes before it happens, is there a confirm when the switch costs money, hides data or changes what goes live, and is there an obvious way back. A "No" is a pain with the lens "Mode switch". The lead `mode-in-settings` means the control that switches it sits only inside Settings. A control the script took for a mode and that is none gets the verdict `Not a mode:` and why.
+2. **Settings in context.** For each screen that holds settings, quote its moment from the brief and judge every setting against it: needed now, set once, or only later? Set-once and later-only settings shown before the main action are a pain with the lens "Settings in context". When the user sets the same group again each session, suggest presets in the fix. The lead `many-settings-before-action` means more than 8 choice controls sit above the screen's main action.
+
+## Step 5d: Backend and security (look only)
+
+Owners ship apps with a key in a script or an API that answers anyone. This step reads what the app already sends to every visitor. **This is not a penetration test. Nothing was attacked.** Say that line in the pain map and in the reply.
+
+1. Execute `node <skill>/scripts/surface.mjs <index.html or url> --audit <audit>`. It loads the same screens once more, records the requests the pages make by themselves, and writes `surface/surface.md` and `surface.json`. Its leads are B##:
+   - **secret-in-page:** a key in a script, an inline script or a source map (a live payment secret key, a secret API key, a cloud access key, a private key, a token with service or admin rights). The value is masked: only the last 4 characters show.
+   - **public-source-map:** a source map anyone can load.
+   - **missing-security-headers:** no Content-Security-Policy, Strict-Transport-Security (https only), X-Content-Type-Options, framing rule or Referrer-Policy.
+   - **weak-cookie:** a session cookie without HttpOnly, Secure or SameSite.
+   - **leaky-error:** a stack trace, a server file path, SQL or a debug page shown to a visitor.
+   - **api-no-auth:** a GET the signed-in app made that gives the same user data with no sign-in. Only addresses the app itself called, unchanged, once each.
+   - **open-cors:** any site may call the app with the visitor's sign-in.
+   - **Backend health:** `failed-call`, `slow-call` (over 2 seconds), `repeated-call` and `dead-endpoint`.
+2. The script sends only GET, only to addresses the app called or its scripts named, once each, to the app's own site. It never sends POST, PUT, PATCH or DELETE, never changes an ID or a parameter, never tries a sign-in and never scans ports or other hosts. `surface.md` lists every request it sent. Do not add probes of your own.
+3. Fill the pain map's **Backend and security (look only)**: the line above, then one row per check with what was seen, the lead it raised and a verdict (`Fine`, the pain ID with the lens "Backend: look only", or `Not verified:` and why). A lead is for you to confirm: data that is meant to be public is not a pain. Decide every B## lead in Script leads.
+4. **Never write a key or token in full**, in the pain map, the reply or a note: only its last 4 characters, as the script prints it (`****6HcY`). Tell the owner to replace a key that was in the page, because moving it is not enough.
 
 ## Step 6: Name the Keeps
 
@@ -296,6 +350,7 @@ Mark each pain Now, Next or Later. Now is what fits one release. Group the Now p
 2. Fix every failed box, then check again. Repeat up to 3 times. If a box still fails, stop and report which one and why.
 
 - [ ] Scope, out of scope and reviewer count are stated.
+- [ ] Project brief stands at the top with its 5 parts: what the app is, who it's for, its main promise, the 3 to 5 core jobs, and the moment each screen serves (a row for every screen in Screens), plus a Sources line.
 - [ ] The header says how many controls were opened.
 - [ ] The header states "Phone coverage: X of Y in-scope screens", and every screen in Screens has a 390 screenshot or is named in Not verified.
 - [ ] The header says "Used as a user: yes (N actions)", "yes with limits: "<owner's words>" (N actions)", "no" or "not answered (unattended)". On yes, Left behind lists every action. On no or not answered, Not verified says "How features behave when used (switches, sending, results)". "not answered" without "unattended" fails: in a live session you wait for the answer.
@@ -307,9 +362,13 @@ Mark each pain Now, Next or Later. Now is what fits one release. Group the Now p
 - [ ] Screens has an AI features column, and every AI feature named there has a row in AI choices (feature, what it decides, can the user change it, at what level, can they add their own). A "No" names its pain.
 - [ ] When any item type shows 3 or more states: Item lifecycles has a row for every state (ID, item, state, actions shown, verdict).
 - [ ] Every pain has a screen, a screenshot that exists, a heuristic or lens, a severity, one cause and a source.
-- [ ] Every script lead (visual V##, explore E##, existing results R##, design-system drift C##, walk results W-...) is decided in Script leads: a pain ID, or Rejected with a reason.
+- [ ] Every script lead (visual V##, explore E##, existing results R##, design-system drift C##, components U##, backend and security B##, walk results W-...) is decided in Script leads: a pain ID, or Rejected with a reason.
+- [ ] When `consistency.mjs` ran: Design system quotes its summary line.
+- [ ] When `components.mjs` ran: Components checked has a row for every kind of component it found, each with a verdict (Pass, the pain ID, or Not verified and why).
+- [ ] When `surface.mjs` ran: Backend and security (look only) has the line "This is not a penetration test. Nothing was attacked.", a row with a verdict for each check, and names every B## lead. No key or token stands in full anywhere: only its last 4 characters.
+- [ ] When the scripts saw a mode (Free or Pro, Live or Test, Personal or Team, Draft or Live): Mode switches has a row for each, with the 4 questions answered. A "No" names its pain.
 - [ ] Category conventions has at least 10 rows, each with a Kind, a Source and a verdict. At least 3 rows are "How it works". With a web tool, at least half the rows have a linked Source with the date checked.
-- [ ] First impression has a score and a reason for T1 to T9, and a verdict. Low taste scores need no pains of their own.
+- [ ] First impression has a score and a reason for T1 to T9, and a verdict. Low taste scores need no pains of their own. When `visual.mjs` counted slop signs, the T8 row quotes the count with the signs named ("5 of 10 slop signs: ...").
 - [ ] When the crawl saw features that depend on the device: Not verified has the part "Test on a real phone" and names each one, with the quality setting the app offers.
 - [ ] Every sign-in page on another site that a script did not follow is named in Not verified by its host.
 - [ ] In a re-check: the header says "Re-check of:", the Re-check table has a row for every earlier pain, each has a verdict (Fixed, Partly fixed or Still there) and its before and after image.
@@ -329,7 +388,7 @@ Mark each pain Now, Next or Later. Now is what fits one release. Group the Now p
 When the owner asks to check what got fixed ("re-check my app", "did my fixes work", or `/shipright-audit:audit <url> --recheck <earlier audit folder>`), run a re-check, not a new audit from zero.
 
 1. **A new folder.** Step 0 as usual: `setup.mjs --site` makes this re-check's own `<audit>`. The earlier audit's folder is never changed, moved or renamed.
-2. **The same screens and widths.** Run the normal scripts in the new folder (crawl, explore, samples, visual, consistency, and the same walks), so every earlier screenshot has its match.
+2. **The same screens and widths.** Run the normal scripts in the new folder (crawl, explore, samples, visual, consistency, components, surface, and the same walks), so every earlier screenshot has its match.
 3. **Compare.** Execute `node <skill>/scripts/recheck.mjs <index.html or url> --audit <audit> --recheck <earlier audit folder>`. Leave `--recheck` out (or write `latest`) and it takes the latest earlier audit of the same site, from `~/shipright-audits` or the current folder. It gives every earlier pain a verdict, **Fixed**, **Partly fixed** or **Still there**, with a before and after pair, and writes `<audit>/recheck.md` (pain, verdict, before, after), `recheck.json` and `<audit>/before-after/`: one side-by-side image per pain, before on the left, after on the right, the pain's one-line summary above, at 1280 and at 390.
 4. **Decide what the script could not.** A row that says **Decide** has no measured lead behind it. Open its before and after pair, judge it yourself, then run the command again with `--verdicts "P04=Fixed,P07=Still there"`. Never call a pain Fixed because nothing looked.
 5. **Anything new gets the normal audit.** Leads the earlier audit did not have are listed under **New** in `recheck.md`. Run Steps 2 to 10 on them as usual: pains, evidence, the gate. The header gets the line `Re-check of: <earlier audit folder> · <N> of <M> fixed, <K> new`, and the pain map gets the **Re-check** table copied from `recheck.md`.
@@ -344,9 +403,9 @@ Copy `templates/pain-map.md` to `<audit>/pain-map.md` and fill every section.
 Keep it short. In this order:
 
 1. **Verdict in one line:** how ready the app is, and the one theme to fix first. Then one line: "Gate: passed" or "Gate: failed on <box>". In a re-check the first line is "<N> of <M> fixed, <K> new".
-2. **First impression:** the 2 or 3 sentence taste verdict and the lowest-scoring T areas. When 3 or more taste scores are 3 or lower, add this line with those T areas: "The look is basic in places (T5, T8, T9). That's a redesign job: ShipRight's improve step will handle it."
+2. **First impression:** the 2 or 3 sentence taste verdict and the lowest-scoring T areas. When 3 or more taste scores are 3 or lower, add this line with those T areas: "The look is basic in places (T5, T8, T9). That's a redesign job: ShipRight's improve step will handle it." When the scripts made them, add the design-system line ("4 card styles, 3 button styles, ...") and the slop count with its signs.
 3. **Keeps:** the top 3, one line each.
-4. **Top pains:** up to 5 Blockers and Majors, each with its screenshot.
+4. **Top pains:** up to 5 Blockers and Majors, each with its screenshot. When Step 5d ran, add one line on the backend that starts "This is not a penetration test. Nothing was attacked." and names what it saw, with any key masked to its last 4 characters.
 5. **Themes:** 3 to 5, with the pain IDs in each.
 6. **Decisions for the owner:** up to 4. Each has 2 to 3 options, your pick first with the reason, and "You decide". Things that may be on purpose (a name, a tone, a style) are asked here, never listed as pains.
 7. **Confidence:** reviewers used, how much real data the screens held, and "These are expert findings. Test the top 3 with 3 to 5 real users." Offer a short user-test script. A feature with no convention whose screen does not say how to use it goes first on that user-test list.
@@ -376,6 +435,7 @@ Keep it short. In this order:
 - Claim a check, a width or a state you did not see.
 - Write a review with no Keeps.
 - Praise or fault an item's buttons before its states are mapped (Step 2b).
+- Judge anything before the Project brief is written, or fill it with a guess no source backs.
 - Close a dialog that covers a page with OK or Got it when Escape or its close button works.
 - Report a floating label as a missing label, or a rail that opens on hover as missing tooltips.
 - Call a requirement hidden before you checked that it is required.
@@ -383,4 +443,6 @@ Keep it short. In this order:
 - Write an audit folder inside ShipRight's own source, or change an earlier audit's folder in a re-check.
 - Call a new kind of control a Keep when the screen does not say how to use it.
 - Write pains for a low taste score alone.
+- Send POST, PUT, PATCH or DELETE, change an ID or a parameter, try a sign-in, or scan ports or other hosts, to test the backend. Look only.
+- Write a key, token or secret in full anywhere: only its last 4 characters.
 - Pad the list to look thorough.

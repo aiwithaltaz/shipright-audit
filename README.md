@@ -31,21 +31,20 @@ or just ask: *"Review my app and tell me what to fix first."*
 
 **App behind a login?** A browser window opens on your screen and you sign in there (`login.mjs`). The audit reuses that window's own browser profile, so it stays signed in even when your app swaps its sign-in token on every refresh, and it never sees your password. After sign-in it remembers where your app landed, so an app that your public page never links into is still audited. If the app signs it out anyway, it stops and says so: it never goes on signed out. Never type a password into a chat with any AI: chats are kept. Use an account with realistic data: empty screens hide the problems you care about.
 
-## What's new in 0.10
+## What's new in 0.11
 
-0.9 was run on 3 real apps. Over 90% of its findings were right, but it found only 50 to 60% of the owners' own problems. Every miss fell into a pattern a script or a written rule can catch, so 0.10 checks them:
+0.10 found what was broken. 0.11 also judges how well each part is made, against written standards with links, so "it works, but it looks unfinished" becomes a list you can act on.
 
-- **Settings that stick:** with your yes, it changes each setting (sliders, switches, dropdowns), reloads, reads it again and puts it back. "6 of 8 settings reset after a reload" is one finding.
-- **Keeps are guesses too:** a new kind of control or an AI feature only counts as working when the screen says how to use it and what you get. Otherwise it is a finding, and first on the list to test with real users.
-- **You can change what the AI decided:** for every AI feature it asks whether you can change each choice, at the level you work at (a word, not only a line), and add your own.
-- **Lists with statuses:** paused items above active ones, and a long list with no All, Active and Paused filter.
-- **Set-once settings on work screens:** a switch for an ongoing behavior or a card of connection facts on a dashboard belongs in Settings.
-- **Labels in the right place:** step numbers that float in the middle of tall boxes.
-- **Risky checkboxes:** "Turn on right away" ticked by default on a form with no preview.
-- **A third pass as a phone:** every screen is also loaded as an emulated iPhone, and what no emulator can prove (camera at 1080p 60 fps, microphone, downloads, payments) is listed under "Test on a real phone".
-- **Safer clicks:** before your yes it clicks only links, tabs and openers. Buttons named Continue, Next, Save, Confirm, Create or Apply are held. It never follows a link or redirect to a sign-in or permission page on another site.
-- **Re-check mode:** after you fix things, it checks the same screens again and tells you what is fixed (see below).
-- **A basic look is handed on:** when the look scores low it says so in one line and leaves the redesign to ShipRight's improve step.
+| The audit now checks | What you get |
+|---|---|
+| **A project brief first** | What the app is, who it's for, its promise and its 3 to 5 core jobs, written before any judging and quoted by later steps |
+| **Every component** | 37 kinds (buttons, fields, dropdowns, tabs, tables, dialogs, toasts and more) checked for their required parts and states, with a link to the standard for each: a code field with no submit button, a dialog with no way out, a toast that never leaves |
+| **The design system as a whole** | One line such as "4 card styles, 3 button styles, 11 spacing values (4 off-system), 2 dropdown kinds (native and custom)", with a crop of each odd one |
+| **Pixel-level craft** | A block 4px off the edge the others share, one icon a different size, a column that wastes a wide screen, one gap that differs from its neighbors |
+| **Motion** | A dialog that pops in with no transition, a transition that makes the user wait (over 700ms, or it blocks the next action), constant-speed moves, stutter, animations that push other content around, and motion with no system (too many curves or durations). Compared with `references/motion.md`, a guide to premium motion |
+| **Mode switches and settings in context** | Whether you can always see which mode you are in (Free or Pro, Live or Test), and whether a screen puts 12 settings in front of its Start button |
+| **The generic look** | A count against 10 signs of an AI-built page: "5 of 10 slop signs: a purple-to-blue gradient on the hero, 6 emoji used as icons, ..." |
+| **Backend and security (look only)** | A key left in a script (shown masked), public source maps, missing security headers, weak cookies, errors that leak, APIs that answer with no sign-in. It only sends GET to addresses your app already called. This is not a penetration test. Nothing is attacked. |
 
 Full list: [CHANGELOG.md](CHANGELOG.md).
 
@@ -85,6 +84,7 @@ Then the reply, in this order:
 It follows the method expert designers use, one rung at a time:
 
 0. **Start, and ask one question:** installs its browser tools outside your app, reads your design rules if the folder is about your app (`owner-rules.mjs`), crawls, and only opens a sign-in window or asks about data when it has to. Its first message asks one question: may it use the app like a real user? It waits for your answer before any step that needs it
+0b. **Write the project brief** before any judging: what the app is, who it's for, its main promise, and later its 3 to 5 core jobs and the moment each screen serves
 1. **Reach every screen** at phone and desktop width, signed in and signed out, and once more as an emulated iPhone (`crawl.mjs`), flag a login wall or empty screens, and list what only a real phone can prove
 1b. **Open every safe control** (`explore.mjs`), at both widths: every menu, dialog and pop-over, tooltips on icon buttons, and buttons that do nothing or throw errors. It stops before anything that saves, sends or spends, presses Create or Add only when they clearly just open something, and flips switches only after your yes. With your yes it also tests every setting on a settings page, pressing Save where the page has one, puts each back and confirms it after a reload. It never touches account, billing, key, password, email, integration, sharing, role or data settings. It also presses each in-app back arrow (it must go back), opens every tab of a section (the content must not jump), finds two controls that open the same list, and, with your yes, checks that the options of a theme switcher or view toggle are all still there after use. It also checks that anything you can star, pin or bookmark can be filtered
 1c. **Open existing results, read-only** (`samples.mjs`): past chats, library items, projects and files, by their link or through the View button on their card, checked for media that never loaded, clipped text and unnamed buttons
@@ -94,8 +94,11 @@ It follows the method expert designers use, one rung at a time:
 4. **Pass 2: check each screen** against the 10 usability heuristics, layout and hierarchy, work-screen rules and WCAG 2.2 AA basics, with independent reviewers when your tool supports subagents
 4b. **Compare with the category leaders:** what the 3 to 5 apps your users already know do, researched live with a source link per row: how each feature works (set once or every time, how it is called up, what happens before anything is sent), and whether each thing lives where users expect it
 4c. **Check AI choices:** for every feature where AI decides for the user, whether they can change each choice, at the level they work at, and add their own
-5. **Pass 3: visual craft:** pills, counts, too many labels, a buried main action, alignment, spacing, corner shape, layering, clipped text, a page that jumps after loading, template text left in view, faint icons, things that stick out of their box, duplicates on one screen, stacked rows of controls, input and button outlines too faint to see, one card with tighter padding than the rest, and content that shows through a sticky top bar or message box, status lists in the wrong order or with no filter, set-once settings on work screens, labels floating mid-box and risky checkboxes ticked by default (`visual.mjs` measures them at both widths after each page finishes loading), plus the same component looking different from screen to screen (`consistency.mjs`). Every lead the scripts measure must end up as a pain or be rejected with a reason
-5b. **Pass 4: taste:** first impression, focal point, type, color, space, surfaces, icons, the generic template look and polish, scored 1 to 5 with reasons, because "it works but I'm not a fan of the UI" is a finding too
+4d. **Check every component** against the standards library (`components.mjs`, `references/components.md`): its parts and its states, at both widths
+5. **Pass 3: visual craft:** pills, counts, too many labels, a buried main action, alignment, spacing, corner shape, layering, clipped text, a page that jumps after loading, template text left in view, faint icons, things that stick out of their box, duplicates on one screen, stacked rows of controls, input and button outlines too faint to see, one card with tighter padding than the rest, and content that shows through a sticky top bar or message box, status lists in the wrong order or with no filter, set-once settings on work screens, labels floating mid-box and risky checkboxes ticked by default (`visual.mjs` measures them at both widths after each page finishes loading), blocks a few pixels off the shared edge, mixed icon sizes, wasted width and uneven gaps, plus the same component looking different from screen to screen and a design-system inventory of every token and component style (`consistency.mjs`), and how dialogs, drawers and panels appear and go away (`explore.mjs`). Every lead the scripts measure must end up as a pain or be rejected with a reason
+5b. **Pass 4: taste:** first impression, focal point, type, color, space, surfaces, icons, the generic template look and polish, scored 1 to 5 with reasons, because "it works but I'm not a fan of the UI" is a finding too. The generic look is counted against 10 written signs (`references/ai-slop.md`)
+5c. **Mode switches and settings in context:** is the current mode always visible, does switching say what changes, and are settings shown at the moment they matter
+5d. **Backend and security, look only** (`surface.mjs`): what the app already sends to any visitor. Only GET, only addresses the app itself called, nothing changed
 6. **Name what works** (at least 3 Keeps). A new kind of control only counts when the screen says how to use it
 7. **Write each pain** with evidence, the heuristic it breaks (or your own rule, quoted), severity and cause. What you chose on purpose is listed as respected, not as a pain
 8. **Find what is missing** (empty states, errors, 404, recovery paths)
@@ -109,6 +112,8 @@ It follows the method expert designers use, one rung at a time:
 - Go on signed out without telling you, or read a file that lists your current complaints before it has finished
 - Take your silence as a no, or as a yes: it waits for your answer before it uses anything
 - Follow a link or redirect to a sign-in or permission page on another site, or press Continue, Save or Confirm before your yes
+- Attack your backend: it never sends POST, PUT, PATCH or DELETE, never changes an ID or a parameter, never tries a sign-in and never scans ports or other hosts. A key it finds is shown masked, never in full
+- Type into an account password, card number or API key field, even with your yes
 - Invent user quotes, complaints or numbers
 - Replace real users: expert findings are predictions, so it tells you which 3 to test
 - Replace a full accessibility audit: it runs the quick checks and says what it could not verify

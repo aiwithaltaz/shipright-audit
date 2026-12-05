@@ -59,6 +59,8 @@ These are not wrong on their own, but together they say "default settings, not d
 - Gradient blobs, glass panels and glows used as decoration rather than meaning.
 - Everything centered, a generic headline ("Supercharge your workflow"), the same three-card feature grid.
 - Name which signs you see and what one brand decision (a typeface, a color, a shape, a real image) would make it its own.
+- Count them with `references/ai-slop.md`: 10 signs (purple-to-blue gradients, emoji as icons, glass blur everywhere, every section centered, grids of identical cards, blobs, hype copy, placeholder text, a default library look, the same pill buttons). `visual.md` measures 9 of them under "Generic look (for T8)". Quote the count and the signs in the T8 row, like "5 of 10 slop signs: ...", and add what your own eye sees.
+- Slop alone is not a pain. A high count is handed to the improve step.
 
 ## T9. Detail and polish
 

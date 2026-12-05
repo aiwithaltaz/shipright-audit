@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Folders</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: Arial, sans-serif; margin: 0; color: #1c1c1c; }
+header { display: flex; gap: 12px; align-items: center; padding: 12px 24px; border-bottom: 1px solid #ddd; }
+header strong { margin-right: auto; }
+main { padding: 24px; max-width: 760px; }
+button { padding: 8px 14px; font: inherit; border: 1px solid #999; border-radius: 8px; background: #fff; }
+li { padding: 10px 0; border-bottom: 1px solid #eee; }
+ul { list-style: none; padding: 0; }
+.veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); display: grid; place-items: center; visibility: hidden; opacity: 0; transition: opacity 200ms ease-out, visibility 0s linear 200ms; }
+.card { width: min(480px, 92vw); background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 16px 48px rgba(0, 0, 0, .25); opacity: 0; transform: translateY(12px); transition: opacity 200ms ease-out, transform 200ms ease-out; }
+.card h2 { margin-top: 0; }
+.veil.open { visibility: visible; opacity: 1; transition-delay: 0s; }
+.veil.open .card { opacity: 1; transform: none; }
+#v0.open, #v0.open .card { transition-duration: 180ms; }
+#v1.open, #v1.open .card { transition-duration: 260ms; }
+#v2.open, #v2.open .card { transition-duration: 340ms; }
+@media (prefers-reduced-motion: reduce) { .card { transform: none; } }
+</style></head>
+<body>
+<header><strong>Folders</strong><button data-opens="c0" aria-haspopup="dialog">Legend</button><button data-opens="c1" aria-haspopup="dialog">Sizes</button><button data-opens="c2" aria-haspopup="dialog">Credits</button></header>
+<main>
+  <h1>Plans for the allotment</h1>
+  <ul>
+    <li>Seed list for the spring, two pages</li>
+    <li>Sketch of the new beds by the fence</li>
+    <li>Water rota for July and August</li>
+  </ul>
+</main>
+<div class="veil" id="v0">
+  <div class="card" id="c0" data-layer data-veil="v0" role="dialog" aria-modal="true" aria-label="Legend">
+    <h2>What the marks mean</h2>
+    <p>A dot marks a file that changed this week.</p>
+    <button data-shut>Close</button>
+  </div>
+</div>
+<div class="veil" id="v1">
+  <div class="card" id="c1" data-layer data-veil="v1" role="dialog" aria-modal="true" aria-label="Sizes">
+    <h2>How big each file is</h2>
+    <p>The seed list is the largest, at two pages.</p>
+    <button data-shut>Close</button>
+  </div>
+</div>
+<div class="veil" id="v2">
+  <div class="card" id="c2" data-layer data-veil="v2" role="dialog" aria-modal="true" aria-label="Credits">
+    <h2>Who drew the plans</h2>
+    <p>The sketch of the beds is by the neighbour at plot nine.</p>
+    <button data-shut>Close</button>
+  </div>
+</div>
+<script>
+  const layers = [...document.querySelectorAll('[data-layer]')];
+  const show = (el, on) => { el.classList.toggle('open', on); const veil = document.getElementById(el.dataset.veil || ''); if (veil) veil.classList.toggle('open', on); };
+  for (const b of document.querySelectorAll('[data-opens]')) b.onclick = () => show(document.getElementById(b.dataset.opens), true);
+  for (const b of document.querySelectorAll('[data-shut]')) b.onclick = () => layers.forEach(el => show(el, false));
+  addEventListener('keydown', e => { if (e.key === 'Escape') layers.forEach(el => show(el, false)); });
+</script>
+</body>
+</html>

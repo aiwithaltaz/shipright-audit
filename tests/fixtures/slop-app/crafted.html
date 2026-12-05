@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sample Minutes: meeting notes that end in tasks</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Georgia, 'Times New Roman', serif; color: #1d1b16; background: #faf7f0; }
+  main { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  section { padding: 56px 0; border-bottom: 1px solid #e4dccb; }
+  h1 { font-size: 46px; line-height: 1.1; margin: 0 0 16px; max-width: 16ch; }
+  h2 { font-size: 26px; margin: 0 0 12px; }
+  p { margin: 0 0 16px; max-width: 58ch; line-height: 1.55; font-family: system-ui, sans-serif; font-size: 16px; color: #3b372d; }
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: center; }
+  .shot { border: 1px solid #cfc5ae; border-radius: 6px; background: #fff; padding: 16px; font-family: system-ui, sans-serif; font-size: 14px; }
+  .shot h3 { margin: 0 0 10px; font-size: 15px; }
+  .shot ul { margin: 0; padding-left: 18px; line-height: 1.7; }
+  .shot .who { color: #8a5a00; font-weight: 600; }
+  .main { display: inline-block; padding: 12px 20px; border: 0; border-radius: 6px; background: #b4541a; color: #fff; font: 600 16px system-ui, sans-serif; text-decoration: none; }
+  .main:hover { background: #96440f; }
+  .quiet { display: inline-block; margin-left: 16px; padding: 12px 4px; color: #1d1b16; font: 500 16px system-ui, sans-serif; }
+  .quiet:hover { color: #b4541a; }
+  .split { display: grid; grid-template-columns: 2fr 1fr; gap: 40px; }
+  .num { font-size: 40px; line-height: 1; margin: 0 0 6px; color: #b4541a; }
+  .note { font-family: system-ui, sans-serif; font-size: 14px; color: #5a5445; margin: 0; }
+  @media (max-width: 760px) { .hero, .split { grid-template-columns: minmax(0, 1fr); } h1 { font-size: 34px; } }
+</style>
+</head>
+<body>
+<main>
+  <section class="hero">
+    <div>
+      <h1>Meeting notes that end in a task list</h1>
+      <p>Type as people talk. Sample Minutes marks every line that starts with a name as a task for that person, and sends each person their list when the meeting ends.</p>
+      <a class="main" href="#try">Try it with your next meeting</a>
+      <a class="quiet" href="#how">See how it works</a>
+    </div>
+    <div class="shot">
+      <h3>Tuesday planning, 14 lines, 3 tasks</h3>
+      <ul>
+        <li>Budget is fixed until March.</li>
+        <li><span class="who">Priya:</span> send the venue list by Friday.</li>
+        <li><span class="who">Tom:</span> book the room for the 12th.</li>
+        <li>Next meeting moves to Thursday.</li>
+      </ul>
+    </div>
+  </section>
+  <section id="how" class="split">
+    <div>
+      <h2>How it works</h2>
+      <p>Start a line with a name and a colon. That line becomes a task. Everything else stays a note. Nothing to tag, nothing to drag.</p>
+      <p>When you close the meeting, each person gets an email with only their lines.</p>
+    </div>
+    <div>
+      <p class="num">41 seconds</p>
+      <p class="note">Median time from the end of a meeting to the task email, across 1,200 meetings in October.</p>
+    </div>
+  </section>
+  <section id="try">
+    <h2>Free for teams of 5 or fewer</h2>
+    <p>Larger teams pay $4 a person each month. Cancel from the Billing page at any time.</p>
+  </section>
+</main>
+</body>
+</html>

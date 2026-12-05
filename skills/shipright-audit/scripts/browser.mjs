@@ -859,3 +859,6 @@ export function linkPattern(u) {
   const idKey = [...x.searchParams.keys()].find(k => /^(id|c|chat|conversation|thread|item|file|doc|document|project|p|q)$/i.test(k));
   return idKey ? `${x.pathname}?${idKey}=*` : null;
 }
+
+// For surface.mjs: one site, as the guard above sees it (app.example.com and api.example.com are one).
+export { siteOf };

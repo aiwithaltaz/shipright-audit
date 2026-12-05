@@ -315,16 +315,22 @@ if (hasPw) {
   ok('reduced motion: a menu that still slides in is a lead', motionLead.length === 1 && /After opening "Menu"/.test(motionLead[0].what) && /transform/.test(motionLead[0].what), motionLead.map(l => l.what.slice(0, 90)).join(' | ') || 'no lead');
   // No false alarms from the new checks on the fixtures that were not built for them, or on a busy app.
   const loud = [];
-  // The kinds added in 0.9 and 0.10 are in this list too: none of them may fire on a fixture that was not built for it.
+  // The kinds added in 0.9, 0.10 and 0.11 are in this list too: none of them may fire on a fixture that was not built for it.
   const NEW = ['layout-shift', 'reduced-motion', 'component-drift', 'media-not-loaded', 'marker-no-filter',
     'back-goes-elsewhere', 'tab-shift', 'tab-chrome-differs', 'option-vanished', 'option-not-restored', 'unlabeled-field', 'toggle-back-after-reload', 'faint-border', 'tight-padding', 'see-through-layer',
-    'status-order', 'no-status-filter', 'setting-on-work-screen', 'label-placement', 'risky-default', 'setting-not-kept', 'setting-not-restored'];
+    'status-order', 'no-status-filter', 'setting-on-work-screen', 'label-placement', 'risky-default', 'setting-not-kept', 'setting-not-restored',
+    'off-grid', 'icon-size-mix', 'content-width', 'uneven-gaps', 'many-settings-before-action', 'mode-in-settings', 'off-system-value', 'component-versions', 'native-custom-mix',
+    'motion-abrupt', 'motion-slow', 'motion-linear', 'motion-jank', 'motion-layout', 'motion-inconsistent'];
+  // One 0.11 lead on an older fixture was checked by hand and is real: the Settings dialog of explore-app is a
+  // plain <dialog> with no transition, so it pops in and out (motion-abrupt).
+  const REAL = { 'explore-app': ['motion-abrupt'] };
   for (const f of ['mini-app', 'visual-app', 'explore-app', 'gated-app', 'phone-app', 'owner-rules-app', 'drift-app']) {
     const o1 = mkdtempSync(join(tmpdir(), 'fa-v-')), o2 = mkdtempSync(join(tmpdir(), 'fa-e-')), o3 = mkdtempSync(join(tmpdir(), 'fa-k-'));
     run([S7 + 'visual.mjs', `tests/fixtures/${f}/index.html`, '--no-click', '--out', o1]);
     run([S7 + 'explore.mjs', `tests/fixtures/${f}/index.html`, '--out', o2]);
     if (f !== 'drift-app') run([S7 + 'consistency.mjs', `tests/fixtures/${f}/index.html`, '--out', o3]);
     const got = [...leadsOf(o1, 'visual.json'), ...leadsOf(o2, 'explore.json'), ...(f !== 'drift-app' ? leadsOf(o3, 'consistency.json') : [])].filter(l => NEW.includes(l.kind));
+    for (const kind of REAL[f] || []) { const i = got.findIndex(l => l.kind === kind); if (i >= 0) got.splice(i, 1); }
     if (got.length) loud.push(`${f}: ${got.map(l => l.kind).join(', ')}`);
   }
   const bk = mkdtempSync(join(tmpdir(), 'fa-busy-'));
@@ -333,7 +339,7 @@ if (hasPw) {
   if (busyDrift.length) loud.push(`busy app: ${busyDrift.map(l => l.component).join(', ')}`);
   const busyNew = busy.leads.filter(l => NEW.includes(l.kind));
   if (busyNew.length) loud.push(`busy app (visual): ${busyNew.map(l => l.kind).join(', ')}`);
-  ok('drift, layout shift, reduced motion and the 0.9 checks: no false alarms on the other fixtures or a busy app', loud.length === 0, loud.join(' | ') || '7 fixtures and 7 busy screens');
+  ok('drift, layout shift, reduced motion and the 0.9, 0.10 and 0.11 checks: no false alarms on the other fixtures or a busy app', loud.length === 0, loud.join(' | ') || '7 fixtures and 7 busy screens');
 }
 
 // 20. Everything added in 0.8 (tests/v08.mjs): the use-it answer and its limits, signin.json, items opened
@@ -365,6 +371,36 @@ if (hasPw) {
   await phoneTests(ok, { hasPw });
   const { recheckTests } = await import('./v10-recheck.mjs');
   await recheckTests(ok, { hasPw });
+}
+
+// 23. Everything added in 0.11: the Project brief, the component standards library and the component
+// checks, pixel-level craft, mode switches and settings in context, the AI slop checklist and the gate
+// (tests/v11.mjs).
+{
+  const { run11 } = await import('./v11.mjs');
+  await run11(ok, { hasPw });
+}
+
+// 24. The design-system inventory added in 0.11: tokens with counts, off-system values, component
+// versions, native vs custom (tests/v11-inventory.mjs).
+{
+  const { inventoryTests } = await import('./v11-inventory.mjs');
+  await inventoryTests(ok, { hasPw });
+}
+
+// 25. Motion quality added in 0.11: abrupt, slow, linear, janky and layout-pushing motion
+// (tests/v11-motion.mjs).
+{
+  const { motionTests } = await import('./v11-motion.mjs');
+  await motionTests(ok, { hasPw });
+}
+
+// 26. Backend and security, look only, added in 0.11: secrets in the page (masked), public source maps,
+// security headers, cookies, leaky errors, APIs with no sign-in, and proof that only GET was sent
+// (tests/v11-surface.mjs).
+{
+  const { surfaceTests } = await import('./v11-surface.mjs');
+  await surfaceTests(ok, { hasPw });
 }
 
 // 12. The gate runs from the command line with a relative path (the Windows bug in 0.3 skipped it silently)
