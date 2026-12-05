@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Read aloud</title>
+<style>
+body { margin: 0; font: 18px/1.5 system-ui, sans-serif; color: #1d1d1f; background: #fafafa; }
+main { max-width: 760px; margin: 0 auto; padding: 48px 24px; }
+button { font: inherit; padding: 10px 20px; border-radius: 10px; border: 1px solid #c7c7cc; background: #fff; }
+.script { font-size: 11px; color: #b0b0b5; }
+</style></head>
+<body>
+<main id="app"></main>
+<script>
+const app = document.getElementById('app');
+function home() {
+  app.innerHTML = '<h1>Read aloud</h1><p>Paste a script and read it at your own pace.</p><p><button id="draft">Save draft</button> <button id="start">Start</button></p>';
+  document.getElementById('start').addEventListener('click', prompter);
+  document.getElementById('draft').addEventListener('click', () => { app.querySelector('p').textContent = 'Draft kept on this device.'; });
+}
+function prompter() {
+  app.innerHTML = '<h1>Prompter</h1><p class="script">Good evening. Tonight we look at the harbor plan, the new ferry times and the vote next week.</p><p><button id="stop">Stop</button></p>';
+  document.getElementById('stop').addEventListener('click', home);
+}
+home();
+</script>
+</body>
+</html>
