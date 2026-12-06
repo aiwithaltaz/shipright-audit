@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { samplePainMap, check } from '../skills/shipright-audit/scripts/check-stage.mjs';
 
@@ -210,11 +211,54 @@ export async function holdTests(ok) {
     n === 2 && errs.length === 0 && limited.some(e => e.includes("are the audit's own")), errs.join(' / ').slice(0, 200) || `${n} actions, yes with limits: ${limited.length} error(s)`);
 }
 
+// ---- 5. Reveal fields, never type secrets ----------------------------------------------------------
+// The Pro passcode field shows only after picking "Pro". With the owner's yes, components.mjs picks Pro,
+// checks the field (no-submit), records the Free / Pro mode, and puts Free back. Typed: nothing when the
+// owner's limit holds the passcode, one fake value when the limit only says "not more than once".
+async function serveReveal() {
+  const hits = [];
+  const server = createServer((req, res) => {
+    if (req.url.startsWith('/api/')) { hits.push(decodeURIComponent(req.url.slice(5))); res.writeHead(204); return res.end(); }
+    if (req.url.split('?')[0] !== '/') { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'content-type': 'text/html' }); res.end(readFileSync(join(root, 'tests/fixtures/reveal-app/index.html')));
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  return { url: `http://127.0.0.1:${server.address().port}/`, hits, stop: () => server.close() };
+}
+export async function revealTests(ok) {
+  const run = async (extra, limits) => {
+    const app = await serveReveal(), o = tmp('v111-reveal');
+    if (limits) writeFileSync(join(o, 'limits.json'), JSON.stringify(limits));
+    const r = await runNode([S + 'components.mjs', app.url, '--widths', '1280', ...extra, ...(limits ? ['--limits', join(o, 'limits.json')] : []), '--out', join(o, 'components')]);
+    app.stop();
+    const json = readJson(join(o, 'components', 'components.json'), { leads: [], modes: [], use: { reveals: [], not_typed: [] } });
+    return { r, hits: app.hits, json, md: readText(join(o, 'components', 'components.md')) };
+  };
+  const held = await run(['--use'], { answer: 'yes with limits', owner_words: "Yes, but don't type the passcode.", held: [{ action: 'type the passcode', match: ['passcode'] }] });
+  const pro = (held.json.use.reveals || []).find(x => x.option === 'Pro') || {};
+  const lead = (held.json.leads || []).find(l => l.kind === 'no-submit' && /Pro passcode/.test(l.what));
+  const mode = (held.json.modes || []).find(m => m.mode === 'Free / Pro');
+  const typedHits = held.hits.filter(h => /^typed=|^enter/.test(h));
+  ok('reveal: with the owner\'s yes, picking "Pro" shows the passcode field, gives its no-submit lead and a Free / Pro mode, and puts "Free" back',
+    pro.revealed?.includes('Pro passcode') && pro.put_back === true && !!lead && pro.leads?.includes(lead.id) && !!mode && held.hits.join(',') === 'voice=pro,voice=free' && held.json.use.options_picked === 1 && /## Options that reveal more/.test(held.md),
+    held.r.code ? `exit ${held.r.code}: ${held.r.err.trim().split('\n').pop()}` : `${JSON.stringify(pro).slice(0, 160)} · lead ${lead ? lead.id : 'none'} · mode ${mode ? mode.mode : 'none'} · hits ${held.hits.join(',')}`);
+  const nt = (held.json.use.not_typed || []).find(x => x.field === 'Pro passcode') || {};
+  ok('reveal: when the owner\'s limit says not to type the passcode, nothing is typed into it, and the hold is the owner\'s',
+    typedHits.length === 0 && held.json.use.fields_typed === 0 && nt.held_by === 'owner' && /held by the owner's limit/.test(nt.why || ''), `typed hits ${typedHits.length}, ${nt.why || 'not listed'}`);
+  const once = await run(['--use'], { answer: 'yes with limits', owner_words: "Yes, but don't enter the Pro passcode more than once.", held: [] });
+  ok('reveal: "don\'t enter the passcode more than once" allows revealing the field and one fake try',
+    once.json.use.fields_typed === 1 && (once.json.use.typed || [])[0]?.field === 'Pro passcode' && once.hits.filter(h => h === 'voice=pro').length === 1 && once.hits.at(-1) === 'voice=free',
+    `typed ${once.json.use.fields_typed}, hits ${once.hits.join(',')}`);
+  const off = await run([], null);
+  ok('reveal: without --use no option is picked', off.hits.length === 0 && (off.json.use.reveals || []).length === 0 && !(off.json.leads || []).some(l => /Pro passcode/.test(l.what)), `hits ${off.hits.join(',') || 'none'}`);
+}
+
 export async function run111(ok, { hasPw } = {}) {
   dollarTests(ok);
   if (hasPw) await crawlTests(ok);
   if (hasPw) await recheckTests(ok);
   if (hasPw) await holdTests(ok);
+  if (hasPw) await revealTests(ok);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

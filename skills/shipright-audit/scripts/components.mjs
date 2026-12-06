@@ -31,6 +31,14 @@
 //     once, submits it with the field's own button (or Enter when it has none), and waits 3 seconds.
 //     If nothing visible changes (no message, no color, no new page), the user cannot tell whether it
 //     worked. What the app showed is recorded either way, and the field is emptied again.
+//   - Options that reveal more of the page (new in 0.11.1), with --use, at the first width: a radio
+//     group, a segmented control or a dropdown whose other option shows fields or controls that were
+//     hidden (a "Pro" voice that shows a passcode field). Picking it is not typing and not spending.
+//     Each other option is picked once, every check above runs on what appeared (no-submit included,
+//     and a passcode it shows follows the typing rules below), and the first option is put back. Each
+//     option that revealed something is listed under "Options that reveal more" and as a mode switch
+//     ("modes"), so the pain map judges it. An option with a risky, spending or never-touch name, or
+//     one the owner's limits hold, is not picked.
 //   - Never typed into, with or without --use: an account password, a sign-in or verification code,
 //     a card or bank field, an API key, token or secret, any field on a sign-in or payment page or
 //     under a billing heading, and anything the owner's limits hold (use-limits.json). At most 5
@@ -339,6 +347,33 @@ const DIALOGS = first => {
 const DIALOG_OPEN = m => { const el = document.querySelector(`[data-srv="${m}"]`); if (!el) return false; const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 40 && r.height > 40 && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05; };
 
 // What a person would see change around a field after it is submitted.
+// Option groups that may reveal more of the page: radios by name, radio groups, segmented controls
+// (buttons with aria-pressed or aria-checked in one box) and dropdowns. Each option is marked.
+const REVEALERS = () => {
+  const W = window;
+  W.__srU = W.__srU || 0;
+  const mark = el => el.dataset.srv || (el.dataset.srv = 'u' + (++W.__srU));
+  const shown = el => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const text = el => (el ? (el.innerText || el.textContent || '') : '').replace(/\s+/g, ' ').trim();
+  const labelOf = el => { const lab = el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null; return (el.getAttribute('aria-label') || text(lab) || text(el.closest('label')) || text(el) || el.value || '').slice(0, 60); };
+  const groupName = el => { const box = el.closest('fieldset, [role=radiogroup], [role=group]'); const leg = box && box.querySelector('legend'); const by = box && box.getAttribute('aria-labelledby') ? text(document.getElementById(box.getAttribute('aria-labelledby'))) : ''; return ((box && (box.getAttribute('aria-label') || by || text(leg))) || (el.tagName === 'SELECT' ? labelOf(el) : '')).slice(0, 60); };
+  const groups = [];
+  const radios = new Map();
+  for (const r of document.querySelectorAll('input[type=radio]')) { if (!shown(r.closest('label') || r) || r.disabled) continue; const k = r.name || groupName(r) || 'radio'; (radios.get(k) || radios.set(k, []).get(k)).push(r); }
+  for (const [k, list] of radios) if (list.length >= 2) groups.push({ kind: 'radio', name: groupName(list[0]) || k, options: list.map(r => ({ mark: mark(r), name: labelOf(r), on: r.checked })) });
+  for (const g of document.querySelectorAll('[role=radiogroup]')) { const list = [...g.querySelectorAll('[role=radio]')].filter(shown); if (list.length >= 2) groups.push({ kind: 'aria', name: groupName(list[0]), options: list.map(o => ({ mark: mark(o), name: labelOf(o), on: o.getAttribute('aria-checked') === 'true' })) }); }
+  const seen = new Set();
+  for (const b of document.querySelectorAll('button[aria-pressed], [role=button][aria-pressed]')) {
+    const box = b.parentElement; if (!box || seen.has(box)) continue; seen.add(box);
+    const list = [...box.querySelectorAll(':scope > [aria-pressed]')].filter(shown);
+    if (list.length >= 2 && list.filter(o => o.getAttribute('aria-pressed') === 'true').length === 1) groups.push({ kind: 'pressed', name: (box.getAttribute('aria-label') || groupName(list[0])).slice(0, 60), options: list.map(o => ({ mark: mark(o), name: labelOf(o), on: o.getAttribute('aria-pressed') === 'true' })) });
+  }
+  for (const sel of document.querySelectorAll('select')) { if (!shown(sel) || sel.disabled || sel.options.length < 2 || sel.options.length > 8 || sel.multiple) continue; groups.push({ kind: 'select', name: labelOf(sel) || groupName(sel), mark: mark(sel), options: [...sel.options].map(o => ({ value: o.value, name: text(o), on: o.selected })) }); }
+  // What is on screen now: fields and buttons, by mark and name.
+  const here = [...document.querySelectorAll('input:not([type=hidden]), textarea, select, button, [role=button], [contenteditable=true]')].filter(shown).map(el => ({ mark: mark(el), name: (labelOf(el) || el.getAttribute('placeholder') || el.name || el.tagName.toLowerCase()).slice(0, 60), field: /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable }));
+  return { groups: groups.filter(g => g.options.filter(o => o.on).length === 1), here };
+};
+
 const AROUND = m => {
   const el = document.querySelector(`[data-srv="${m}"]`);
   const shown = x => { const r = x.getBoundingClientRect(); const s = getComputedStyle(x); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05; };
@@ -358,7 +393,7 @@ const scanOpt = hover => ({ hover, remote: site.remote, danger: DANGER.source, c
 
 const findings = [];
 const checked = new Map(); // component id -> { component, group, pages:Set, instances }
-const typed = [], notTyped = [];
+const typed = [], notTyped = [], reveals = [], revealModes = [];
 const testedFields = new Set();
 let n = 0, openedCount = 0;
 const sleep = ms => page.waitForTimeout(ms);
@@ -430,6 +465,53 @@ try {
       for (const c of scan.found) note(c.id, c.name, c.group, c.count);
       for (const f of scan.findings) await keep(f);
       await useTest(scan.codeFields);
+
+      // Options that reveal more of the page (new in 0.11.1): only with the owner's yes, at the first width.
+      if (USE && firstWidth) {
+        const start = await page.evaluate(REVEALERS).catch(() => null);
+        for (const g of (start ? start.groups : []).slice(0, 6)) {
+          const first = g.options.find(o => o.on);
+          for (const o of g.options.filter(x => !x.on).slice(0, 4)) {
+            const held = heldBy(limits, o.name);
+            const off = DANGER.test(o.name) || SPENDS.test(o.name) || costsIn(o.name).length ? 'a risky or spending word' : neverTouch(o.name) ? `never touched: ${neverTouch(o.name)}` : null;
+            const row = { page: local(url), control: g.name || '(no name)', kind: g.kind, was: first.name, option: o.name, revealed: [], leads: [], put_back: null };
+            if (held || off) { reveals.push({ ...row, skipped: held ? holdText(held) : off, ...(held ? holdFields(held) : { held_by: 'audit', held_rule: off }) }); continue; }
+            const before = await page.evaluate(REVEALERS).catch(() => null);
+            const pick = async opt => g.kind === 'select' ? page.selectOption(`[data-srv="${g.mark}"]`, opt.value, { timeout: 3000 }).then(() => true).catch(() => false)
+              : g.kind === 'radio' ? page.check(`[data-srv="${opt.mark}"]`, { timeout: 3000, force: true }).then(() => true).catch(() => page.click(`[data-srv="${opt.mark}"]`, { timeout: 3000 }).then(() => true).catch(() => false))
+              : page.click(`[data-srv="${opt.mark}"]`, { timeout: 3000 }).then(() => true).catch(() => false);
+            if (!before || !await pick(o)) { reveals.push({ ...row, skipped: 'could not pick it (covered or moved)' }); continue; }
+            await settle(page, { timeout: 2500 });
+            if (local(page.url()) !== local(url)) { row.put_back = false; row.skipped = `went to ${local(page.url())}`; reveals.push(row); await load(); break; }
+            const after = await page.evaluate(REVEALERS).catch(() => ({ here: [] }));
+            const had = new Set(before.here.map(x => x.mark));
+            row.revealed = [...new Set(after.here.filter(x => !had.has(x.mark)).map(x => x.name))].slice(0, 8);
+            if (row.revealed.length) {
+              const ids = findings.length;
+              const again = await page.evaluate(SCAN, [lib, scanOpt(false)]).catch(() => null);
+              if (again) {
+                for (const c of again.found) note(c.id, c.name, c.group, c.count);
+                for (const f of again.findings) await keep(f);
+                await useTest(again.codeFields);
+              }
+              row.leads = findings.slice(ids).filter(f => f.page === url).map(f => f.id);
+              const mode = (() => { const names = g.options.map(x => x.name); const pair = /^(free|basic|lite|standard)\b/i.test(first.name) && /^(pro|premium|plus|paid)\b/i.test(o.name) ? 'Free / Pro' : null; return pair || `${g.name || 'Mode'}: ${names.join(' / ')}`; })();
+              const m = revealModes.find(x => x.mode === mode) || (revealModes.push({ mode, options: g.options.map(x => x.name), current: first.name, pages: [], reveals: [] }), revealModes[revealModes.length - 1]);
+              if (!m.pages.includes(local(url))) m.pages.push(local(url));
+              m.reveals.push({ option: o.name, shows: row.revealed });
+            }
+            // Put the first option back, and check that it is back.
+            const back = await pick(first);
+            await settle(page, { timeout: 2500 });
+            const now = await page.evaluate(REVEALERS).catch(() => null);
+            const same = now && now.groups.find(x => x.name === g.name && x.kind === g.kind);
+            row.put_back = back && !!same && (same.options.find(x => x.on) || {}).name === first.name;
+            reveals.push(row);
+            if (!row.put_back) { await load(); break; }
+            await uncover(page, 'components');
+          }
+        }
+      }
 
       // Hover: no change at all on any button of a kind is a lead. A hand cursor alone is not a hover state.
       if (firstWidth && scan.hover.length) {
@@ -527,8 +609,9 @@ const table = [...checked.values()].map(c => {
   const mine = leads.filter(l => l.component === c.id || ((l.detail || {}).kinds || []).includes(c.id));
   return { component: c.component, group: c.group, pages: [...c.pages], instances: c.instances, parts_missing: [...new Set(mine.map(l => PART[l.kind]).filter(Boolean))], states_missing: [...new Set(mine.map(l => STATE[l.kind]).filter(Boolean))], leads: mine.map(l => l.id) };
 }).sort((a, b) => (b.leads.length - a.leads.length) || lib.components.findIndex(c => c.name === a.component) - lib.components.findIndex(c => c.name === b.component));
-const use = { enabled: USE, value: FAKE, fields_typed: typed.length, typed, not_typed: notTyped };
-writeFileSync(join(outDir, 'components.json'), JSON.stringify({ target, widths, signed_in_with: opened.mode !== 'none' ? opened.label : null, library: `components.json ${lib.version}, ${lib.components.length} components`, controls_opened: openedCount, opened_from: explored ? 'the controls explore.mjs saw open something' : 'the controls that show they open something', use, checked: table, dialogs_closed: dialogList(local), not_followed: notFollowedList(local), leads, findings: findings.map(({ group, ...f }) => ({ ...f, page: local(f.page) })) }, null, 2) + '\n');
+const picked = reveals.filter(r => !r.skipped);
+const use = { enabled: USE, value: FAKE, fields_typed: typed.length, typed, not_typed: notTyped, options_picked: picked.length, reveals, options_not_put_back: picked.filter(r => r.put_back === false).map(r => `${r.control}: ${r.option}`) };
+writeFileSync(join(outDir, 'components.json'), JSON.stringify({ target, widths, modes: revealModes, signed_in_with: opened.mode !== 'none' ? opened.label : null, library: `components.json ${lib.version}, ${lib.components.length} components`, controls_opened: openedCount, opened_from: explored ? 'the controls explore.mjs saw open something' : 'the controls that show they open something', use, checked: table, dialogs_closed: dialogList(local), not_followed: notFollowedList(local), leads, findings: findings.map(({ group, ...f }) => ({ ...f, page: local(f.page) })) }, null, 2) + '\n');
 
 const KIND = { 'no-submit': 'Field with no submit control', 'silent-submit': 'Submit shows no result', 'no-dialog-exit': 'Dialog with no way out', 'toast-no-dismiss': 'Toast that cannot be dismissed', 'unlabeled-control': 'Control with no label', 'table-no-headers': 'Table with no headers', 'no-hover-state': 'No hover state', 'disabled-looks-enabled': 'Disabled looks enabled', 'no-selected-state': 'No option looks picked' };
 const cellOf = t => String(t).replace(/\|/g, '/');
@@ -545,8 +628,12 @@ const md = ['# Components checked', '', `${urls.length} screen(s) at ${widths.jo
 if (!USE) md.push('None: this run had no `--use`. After the owner\'s yes, run it again with `--use`: it types one fake value ("shipright-test") into each passcode or code field, once, and records what the app shows.');
 else if (!typed.length) md.push('None: no passcode or code field that may be typed into was found.');
 else md.push('Each of these is one action for the header\'s "Used as a user" count, and goes in Left behind.', '', '| Page | Field | Typed | Sent with | What the app showed | Emptied again |', '| --- | --- | --- | --- | --- | --- |', ...typed.map(t => `| ${t.page} | ${cellOf(t.field)} | ${t.value} | ${t.submitted_with} | ${cellOf(t.result)} | ${t.emptied ? 'yes' : 'no'} |`));
+md.push('', '## Options that reveal more', '');
+if (!USE) md.push('None picked: this run had no `--use`. After the owner\'s yes, run it again with `--use`: it picks each other option of a radio group, segmented control or dropdown once, checks what appears, and puts the first option back. Picking an option is not typing and not spending.');
+else if (!reveals.length) md.push('No radio group, segmented control or short dropdown was found.');
+else md.push('Each option picked is one action for the header\'s "Used as a user" count, and goes in Left behind with whether the first option is back. An option that showed something is a mode switch: give it a row in the pain map\'s **Mode switches** table.', '', '| Page | Control | Was | Picked | What appeared | Leads | Back |', '| --- | --- | --- | --- | --- | --- | --- |', ...reveals.map(r => `| ${r.page} | ${cellOf(r.control)} | ${cellOf(r.was)} | ${cellOf(r.option)} | ${r.skipped ? `not picked: ${cellOf(r.skipped)}` : cellOf(r.revealed.join(', ') || 'nothing new')} | ${r.leads.join(', ')} | ${r.skipped ? '' : r.put_back ? 'yes' : '**NOT BACK**'} |`));
 if (notTyped.length) md.push('', '### Fields not typed into', '', '| Page | Field | Why |', '| --- | --- | --- |', ...notTyped.map(t => `| ${t.page} | ${cellOf(t.field)} | ${cellOf(t.why)} |`));
 md.push(...dialogNote(local));
 md.push(...notFollowedNote(local));
 writeFileSync(join(outDir, 'components.md'), md.join('\n') + '\n');
-console.log(`components: ${urls.length} screen(s) at ${widths.join(' and ')} wide, ${table.length} kind(s) of component, ${leads.length} lead(s)${USE ? `, ${typed.length} field(s) typed into` : ''} · ${outDir}`);
+console.log(`components: ${urls.length} screen(s) at ${widths.join(' and ')} wide, ${table.length} kind(s) of component, ${leads.length} lead(s)${USE ? `, ${typed.length} field(s) typed into, ${picked.length} option(s) picked` : ''} · ${outDir}`);

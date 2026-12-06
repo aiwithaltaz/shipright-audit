@@ -393,7 +393,7 @@ export function check(md, dir = null) {
     try { const ex = find(dir, 'explore.json'); if (ex) { const use = JSON.parse(readFileSync(ex, 'utf8')).use || {}; scriptActions += (use.switches_flipped || 0) + (use.option_picks || 0) + (use.settings_changed || 0); heldCost.push(...(use.ask_owner || []).map(x => String(x.name || ''))); } } catch {}
     // Each field components.mjs typed its one fake value into is an action too (new in 0.11).
     let comp = null;
-    try { const cf = find(dir, 'components.json'); if (cf) { comp = JSON.parse(readFileSync(cf, 'utf8')); scriptActions += (comp.use || {}).fields_typed || 0; } } catch {}
+    try { const cf = find(dir, 'components.json'); if (cf) { comp = JSON.parse(readFileSync(cf, 'utf8')); scriptActions += ((comp.use || {}).fields_typed || 0) + ((comp.use || {}).options_picked || 0); } } catch {}
     const plainly = t => String(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     for (const name of [...new Set(heldCost.filter(Boolean))]) {
       if (!plainly(notVerifiedText).includes(plainly(name))) errors.push(`Held for its cost: "${name}" was held because its cost was over the owner's limit or unclear. Ask the owner in the chat before you skip it. On yes, run it ("cost_ok") and it leaves this list. On no, or with nobody to ask, name "${name}" in Not verified with the answer.`);
@@ -562,6 +562,8 @@ export function check(md, dir = null) {
     // Team, Draft or Live) needs a row with the 4 questions answered. A "No" names its pain.
     let modesSeen = [];
     try { const vj = find(dir, 'visual.json'); if (vj) modesSeen = JSON.parse(readFileSync(vj, 'utf8')).modes || []; } catch {}
+    // A mode components.mjs found by picking an option that revealed more of the page (new in 0.11.1).
+    try { const cj = find(dir, 'components.json'); if (cj) for (const m of (JSON.parse(readFileSync(cj, 'utf8')).modes || [])) if (m && m.mode && !modesSeen.some(x => String(x.mode).toLowerCase() === String(m.mode).toLowerCase())) modesSeen.push(m); } catch {}
     if (modesSeen.length) {
       const ms = sections['Mode switches'] ? table(sections['Mode switches']) : null;
       const said = modesSeen.map(m => `${m.mode} on ${(m.pages || []).join(', ') || 'a screen'}`).join('; ');
@@ -815,6 +817,7 @@ function selfTest() {
   writeFileSync(join(d5a, 'use-limits.json'), JSON.stringify({ answer: 'yes', owner_words: 'Yes, go ahead.', held: [{ action: 'type the Pro passcode', match: ['passcode'], held_by: 'audit', rule: 'a passcode is typed at most once' }] }));
   cov.push(
     ['used: a plain yes passes when the only hold is the audit\'s own (new in 0.11.1)', check(listed, d5a).length === 0],
+    ['mode switches: a mode components.mjs revealed needs its row, and its option picks count as actions (new in 0.11.1)', (() => { const dm = mkdtempSync(join(tmpdir(), 'gate-reveal-')); for (const sub of ['screens', 'components']) mkdirSync(join(dm, sub)); for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(dm, f), ''); writeFileSync(join(dm, 'components/components.json'), JSON.stringify({ leads: [], checked: [], modes: [{ mode: 'Free / Pro', options: ['Free', 'Pro'], pages: ['/'] }], use: { fields_typed: 0, options_picked: 4 } })); const errs = check(listed, dm); return errs.some(e => e.includes('"Free / Pro"') || e.includes('Mode switches')) && errs.some(e => e.includes('the scripts recorded 4')); })()],
     ['used: "yes with limits" fails when the owner set no limit and the holds are the audit\'s (new in 0.11.1)', check(listed.replace('yes (3 actions)', 'yes with limits: "Yes, go ahead." (3 actions)'), d5a).some(e => e.includes("are the audit's own"))],
   );
   // Item lifecycles: an item seen in 3 or more states needs the table, with a row per state. A Keep about
