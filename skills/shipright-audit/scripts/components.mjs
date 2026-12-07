@@ -472,8 +472,11 @@ try {
         for (const g of (start ? start.groups : []).slice(0, 6)) {
           const first = g.options.find(o => o.on);
           for (const o of g.options.filter(x => !x.on).slice(0, 4)) {
-            const held = heldBy(limits, o.name);
-            const off = DANGER.test(o.name) || SPENDS.test(o.name) || costsIn(o.name).length ? 'a risky or spending word' : neverTouch(o.name) ? `never touched: ${neverTouch(o.name)}` : null;
+            // The option's own name and its group's name both count: "Monthly" under "Billing plan" is
+            // about billing, so it is never picked.
+            const said = `${g.name} ${o.name}`;
+            const held = heldBy(limits, o.name) || (g.name ? heldBy(limits, said) : null);
+            const off = DANGER.test(said) || SPENDS.test(said) || costsIn(said).length ? 'a risky or spending word' : neverTouch(said) ? `never touched: ${neverTouch(said)}` : null;
             const row = { page: local(url), control: g.name || '(no name)', kind: g.kind, was: first.name, option: o.name, revealed: [], leads: [], put_back: null };
             if (held || off) { reveals.push({ ...row, skipped: held ? holdText(held) : off, ...(held ? holdFields(held) : { held_by: 'audit', held_rule: off }) }); continue; }
             const before = await page.evaluate(REVEALERS).catch(() => null);

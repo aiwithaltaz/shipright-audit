@@ -30,6 +30,13 @@ button:hover { background: #123f9f; }
   </div>
   </section>
   <section>
+  <fieldset>
+    <legend>Billing plan</legend>
+    <label class="opt"><input type="radio" name="billing" value="monthly" checked> Monthly</label>
+    <label class="opt"><input type="radio" name="billing" value="yearly"> Yearly</label>
+  </fieldset>
+  </section>
+  <section>
   <p>Your script is ready.</p>
   <button type="button">Start</button>
   </section>
@@ -37,6 +44,7 @@ button:hover { background: #123f9f; }
 <script>
   const tell = what => fetch('/api/' + what, { method: 'POST' }).catch(() => {});
   document.querySelectorAll('input[name=voice]').forEach(r => r.addEventListener('change', () => { document.getElementById('pro').hidden = r.value !== 'pro' || !r.checked; tell('voice=' + r.value); }));
+  document.querySelectorAll('input[name=billing]').forEach(r => r.addEventListener('change', () => tell('billing=' + r.value)));
   document.getElementById('code').addEventListener('input', e => tell('typed=passcode:' + e.target.value.length));
   document.getElementById('code').addEventListener('keydown', e => { if (e.key === 'Enter') tell('enter'); });
 </script>
