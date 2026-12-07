@@ -403,6 +403,14 @@ if (hasPw) {
   await surfaceTests(ok, { hasPw });
 }
 
+// 27. The 0.11.1 fix release (tests/v11-1.mjs): the crawl presses nothing on a live site, no "$" plus a
+// digit in skill text, re-check pairs for screens reached by a walk, who set each hold, and options that
+// reveal a field.
+{
+  const { run111 } = await import('./v11-1.mjs');
+  await run111(ok, { hasPw });
+}
+
 // 12. The gate runs from the command line with a relative path (the Windows bug in 0.3 skipped it silently)
 r = run(['skills/shipright-audit/scripts/check-stage.mjs', 'skills/shipright-audit/templates/pain-map.md']);
 ok('gate runs from the command line and fails an unfilled template', r.status === 1 && /^FAIL/.test(r.stdout), `exit ${r.status}`);

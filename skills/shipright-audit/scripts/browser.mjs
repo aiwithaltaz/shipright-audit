@@ -171,6 +171,17 @@ export const CLICK_KIND = el => {
   return { name: (c.innerText || c.value || c.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 60), link, opener, button, posts };
 };
 
+// A page on this machine: a local file, or a server on localhost, 127.0.0.1 or [::1] (new in 0.11.1).
+// Only there may the crawl press a demo sign-in button. A live site's sign-in goes through login.mjs.
+export function localUrl(u) {
+  try {
+    const x = new URL(u);
+    if (x.protocol === 'file:') return true;
+    const host = x.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    return host === 'localhost' || host.endsWith('.localhost') || host === '127.0.0.1' || host === '::1';
+  } catch { return false; }
+}
+
 // ---- What no audit touches, with or without the owner's yes (new in 0.10) ------------------------
 // A yes to "use the app like a real user" covers flipping switches and changing settings, then putting
 // each one back. It never covers these. A setting is left alone when its own name, one of its options,
@@ -273,9 +284,15 @@ export function costCheck(seen, name, limit = DEFAULT_SPEND, spent = {}) {
 //     "held": [{ "action": "generate a video", "match": ["generate", "render"] }],
 //     "allow_controls": ["New project"],
 //     "spend": { "usd": 1, "credits": 20 } }
-// held: what the owner ruled out. A switch or an owner-approved step is held when its name matches one:
+// held: what is held back. A switch or an owner-approved step is held when its name matches one:
 //   with "match", when the name holds any of those words; without it, when the name holds every
 //   meaningful word of the action ("generate a video" holds "Generate video", not "Video settings").
+//   Who set it (new in 0.11.1): "held_by": "owner" (the owner's answer; the default) or "audit" (a hold
+//   the audit adds itself, under one of its own rules: a safety rule, a cost rule, the never-touch
+//   list), with "rule": the rule's words. { "action": "type the Pro passcode", "match": ["passcode"],
+//   "held_by": "audit", "rule": "a passcode is typed at most once, and never when the owner said not to" }.
+//   Reports say "held by the owner's limit" or "held by the audit's safety rules: <rule>", and only the
+//   owner's holds make the header "yes with limits".
 // allow_controls: buttons named create, add or new that the owner said may be clicked on a live app.
 // spend: the most this audit may spend, by unit (usd, eur, gbp, credits, tokens, coins, points). Without
 //   it the limit is under $1 or 10 credits. A cost in a unit with no limit is unclear. An action that is
@@ -304,11 +321,22 @@ export function useLimits(args, outDir = null, name = 'audit') {
   let raw;
   try { raw = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { console.error(`${name}: ${file} is not valid JSON: ${e.message}. Fix it before using the app: it holds the owner's limits.`); process.exit(2); }
   const held = (Array.isArray(raw.held) ? raw.held : []).map(h => typeof h === 'string' ? { action: h } : h).filter(h => h && h.action)
-    .map(h => ({ action: String(h.action), any: Array.isArray(h.match) && h.match.length > 0, words: (Array.isArray(h.match) && h.match.length ? h.match.flatMap(tokens) : tokens(h.action).filter(w => !LIMIT_STOP.has(w))).map(stem) }))
+    .map(h => ({ action: String(h.action), by: h.held_by === 'audit' ? 'audit' : 'owner', rule: h.rule ? String(h.rule) : null, any: Array.isArray(h.match) && h.match.length > 0, words: (Array.isArray(h.match) && h.match.length ? h.match.flatMap(tokens) : tokens(h.action).filter(w => !LIMIT_STOP.has(w))).map(stem) }))
     .filter(h => h.words.length);
   return { file, answer: String(raw.answer || ''), owner_words: String(raw.owner_words || ''), allowed: (raw.allowed || []).map(String), held, allow_controls: (raw.allow_controls || []).map(s => String(s).trim().toLowerCase()).filter(Boolean),
     spend: raw.spend && typeof raw.spend === 'object' ? Object.fromEntries(Object.entries(raw.spend).filter(([, v]) => typeof v === 'number' && v >= 0).map(([k, v]) => [k.toLowerCase().replace(/^\$$|^dollars?$/, 'usd').replace(/^credit$/, 'credits'), v])) : null,
     cost_ok: (Array.isArray(raw.cost_ok) ? raw.cost_ok : []).map(x => (typeof x === 'string' ? x : x && x.name)).filter(Boolean).map(x => String(x).trim().toLowerCase()) };
+}
+// What a report says about a hold, by who set it.
+export const holdText = h => (h.by === 'audit' ? `held by the audit's safety rules: ${h.rule || h.action}` : `held by the owner's limit ("${h.action}")`);
+// The fields every held row records: held_by "owner" or "audit", the held action, and the audit's rule.
+export const holdFields = h => ({ held_by: h.by === 'audit' ? 'audit' : 'owner', held_action: h.action, ...(h.by === 'audit' ? { held_rule: h.rule || h.action } : {}) });
+// A row a script skipped under one of the audit's own rules (a risky word, the never-touch list, a cost,
+// "needs its own yes", "could change data"): held by the audit, with that reason as its rule.
+export const AUDIT_SKIP = /risky|never touched|needs (its own|the owner's) yes|could change data|shows a cost|spends|over the owner's limit|unclear|may autosave/i;
+export function markAuditHolds(rows) {
+  for (const r of rows) if (r && r.skipped && !r.held_by && AUDIT_SKIP.test(r.skipped)) { r.held_by = 'audit'; r.held_rule = r.skipped; }
+  return rows;
 }
 // The held action a name matches, or null.
 export function heldBy(limits, name) {

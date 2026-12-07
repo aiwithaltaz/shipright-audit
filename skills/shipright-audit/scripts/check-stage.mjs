@@ -393,7 +393,7 @@ export function check(md, dir = null) {
     try { const ex = find(dir, 'explore.json'); if (ex) { const use = JSON.parse(readFileSync(ex, 'utf8')).use || {}; scriptActions += (use.switches_flipped || 0) + (use.option_picks || 0) + (use.settings_changed || 0); heldCost.push(...(use.ask_owner || []).map(x => String(x.name || ''))); } } catch {}
     // Each field components.mjs typed its one fake value into is an action too (new in 0.11).
     let comp = null;
-    try { const cf = find(dir, 'components.json'); if (cf) { comp = JSON.parse(readFileSync(cf, 'utf8')); scriptActions += (comp.use || {}).fields_typed || 0; } } catch {}
+    try { const cf = find(dir, 'components.json'); if (cf) { comp = JSON.parse(readFileSync(cf, 'utf8')); scriptActions += ((comp.use || {}).fields_typed || 0) + ((comp.use || {}).options_picked || 0); } } catch {}
     const plainly = t => String(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     for (const name of [...new Set(heldCost.filter(Boolean))]) {
       if (!plainly(notVerifiedText).includes(plainly(name))) errors.push(`Held for its cost: "${name}" was held because its cost was over the owner's limit or unclear. Ask the owner in the chat before you skip it. On yes, run it ("cost_ok") and it leaves this list. On no, or with nobody to ask, name "${name}" in Not verified with the answer.`);
@@ -404,7 +404,12 @@ export function check(md, dir = null) {
       let lim = null;
       try { lim = JSON.parse(readFileSync(limitsFile, 'utf8')); } catch { errors.push('use-limits.json is not valid JSON. It holds the owner\'s limits: fix it.'); }
       const loose = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-      if (lim && (lim.held || []).length && usedYes && !usedLimits) errors.push(`use-limits.json holds back ${lim.held.length} action(s) the owner ruled out, but the header says "Used as a user: yes". Write: yes with limits: "<owner's words>" (N actions).`);
+      // Only the owner's holds make it "yes with limits". A hold the audit added under its own rules
+      // ("held_by": "audit") is not a limit the owner set (new in 0.11.1).
+      const ownerHeld = lim ? (lim.held || []).filter(h => !(h && typeof h === 'object' && h.held_by === 'audit')) : [];
+      const auditHeld = lim ? (lim.held || []).filter(h => h && typeof h === 'object' && h.held_by === 'audit') : [];
+      if (ownerHeld.length && usedYes && !usedLimits) errors.push(`use-limits.json holds back ${ownerHeld.length} action(s) the owner ruled out, but the header says "Used as a user: yes". Write: yes with limits: "<owner's words>" (N actions).`);
+      if (lim && usedLimits && !ownerHeld.length && auditHeld.length && /^yes\b/i.test(String(lim.answer || '')) && !/limit/i.test(String(lim.answer || ''))) errors.push(`The owner said a plain yes: the ${auditHeld.length} hold(s) in use-limits.json are the audit's own ("held_by": "audit"), not limits the owner set. Write "Used as a user: yes (N actions)", and name each in Not verified as held by the audit's safety rules, with the rule.`);
       if (lim && usedLimits && usedQuote && lim.owner_words && !loose(lim.owner_words).includes(loose(usedQuote)) && !loose(usedQuote).includes(loose(lim.owner_words))) errors.push('Header "Used as a user: yes with limits" must quote the owner\'s words exactly as they stand in use-limits.json ("owner_words").');
     }
     // A dialog a script closed on load (a "What's new" notice) changed something for the owner: it may
@@ -557,6 +562,8 @@ export function check(md, dir = null) {
     // Team, Draft or Live) needs a row with the 4 questions answered. A "No" names its pain.
     let modesSeen = [];
     try { const vj = find(dir, 'visual.json'); if (vj) modesSeen = JSON.parse(readFileSync(vj, 'utf8')).modes || []; } catch {}
+    // A mode components.mjs found by picking an option that revealed more of the page (new in 0.11.1).
+    try { const cj = find(dir, 'components.json'); if (cj) for (const m of (JSON.parse(readFileSync(cj, 'utf8')).modes || [])) if (m && m.mode && !modesSeen.some(x => String(x.mode).toLowerCase() === String(m.mode).toLowerCase())) modesSeen.push(m); } catch {}
     if (modesSeen.length) {
       const ms = sections['Mode switches'] ? table(sections['Mode switches']) : null;
       const said = modesSeen.map(m => `${m.mode} on ${(m.pages || []).join(', ') || 'a screen'}`).join('; ');
@@ -801,6 +808,17 @@ function selfTest() {
     ['used: yes with limits without the owner\'s words fails', check(listed.replace('yes (3 actions)', 'yes with limits (3 actions)')).some(e => e.includes('must quote the owner'))],
     ['used: a plain yes fails when use-limits.json holds actions back', check(listed, d5).some(e => e.includes('holds back 1 action(s)'))],
     ['used: yes with limits must quote the words in use-limits.json', check(limited.replace('leave the image tools off', 'do whatever you like'), d5).some(e => e.includes('exactly as they stand in use-limits.json'))],
+  );
+  // A hold the audit added itself is not the owner's limit (new in 0.11.1): a plain yes passes with it,
+  // and "yes with limits" is refused when the owner set none.
+  const d5a = mkdtempSync(join(tmpdir(), 'gate-audit-hold-'));
+  mkdirSync(join(d5a, 'screens'));
+  for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(d5a, f), '');
+  writeFileSync(join(d5a, 'use-limits.json'), JSON.stringify({ answer: 'yes', owner_words: 'Yes, go ahead.', held: [{ action: 'type the Pro passcode', match: ['passcode'], held_by: 'audit', rule: 'a passcode is typed at most once' }] }));
+  cov.push(
+    ['used: a plain yes passes when the only hold is the audit\'s own (new in 0.11.1)', check(listed, d5a).length === 0],
+    ['mode switches: a mode components.mjs revealed needs its row, and its option picks count as actions (new in 0.11.1)', (() => { const dm = mkdtempSync(join(tmpdir(), 'gate-reveal-')); for (const sub of ['screens', 'components']) mkdirSync(join(dm, sub)); for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(dm, f), ''); writeFileSync(join(dm, 'components/components.json'), JSON.stringify({ leads: [], checked: [], modes: [{ mode: 'Free / Pro', options: ['Free', 'Pro'], pages: ['/'] }], use: { fields_typed: 0, options_picked: 4 } })); const errs = check(listed, dm); return errs.some(e => e.includes('"Free / Pro"') || e.includes('Mode switches')) && errs.some(e => e.includes('the scripts recorded 4')); })()],
+    ['used: "yes with limits" fails when the owner set no limit and the holds are the audit\'s (new in 0.11.1)', check(listed.replace('yes (3 actions)', 'yes with limits: "Yes, go ahead." (3 actions)'), d5a).some(e => e.includes("are the audit's own"))],
   );
   // Item lifecycles: an item seen in 3 or more states needs the table, with a row per state. A Keep about
   // the actions on an item must point to a lifecycle row that passed all 4 questions.

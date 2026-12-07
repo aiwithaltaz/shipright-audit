@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Voice presets</title></head>
+<body>
+<main id="app"><h1>Voice presets</h1><form><label>Preset name <input name="name" value="Calm"></label> <button type="submit">Save</button></form></main>
+<script>
+document.querySelector('form').addEventListener('submit', e => { e.preventDefault(); document.querySelector('h1').textContent = 'Saved'; });
+</script>
+</body>
+</html>

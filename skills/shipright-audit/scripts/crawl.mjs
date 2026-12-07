@@ -22,11 +22,16 @@
 // saves sNN-iphone.png. It stays in the same page, so the sign-in is not put at risk. --no-emulate skips it.
 // Also lists what only a real phone can prove (camera, microphone, speech recognition, downloads,
 // notifications, payments): crawl.json "device_features" and "## Test on a real phone" in crawl.md.
-// Signs in with a demo account when a login form is offered. Skips accounts that say unapproved or denied.
+// Signs in with a demo account when a login form is offered, on a local app only (a file, localhost or
+// 127.0.0.1). Skips accounts that say unapproved or denied, and never presses a button whose name is a
+// risky word (DANGER) or something no audit touches (NEVER_TOUCH), or one that is disabled.
+// On a live site the crawl presses nothing: a sign-in form there goes through login.mjs (new in 0.11.1).
+// --host-alias <name>: for tests. The browser reaches <name> on this machine (127.0.0.1), so a local
+//            server can stand in for a live site with a host name that is not local.
 // Needs Node 18+ and Playwright with Chromium.
 // If Playwright is missing: prints one install command and exits 2.
 import { createRequire } from 'node:module';
-import { openContext, loadPlaywright, signInFlags, settle, normUrl, linkPattern, landedOn, auditFolder, uncover, dialogList, dialogNote, dialogsClosed, guardOutside, guardReady, notFollowed, notFollowedList, notFollowedNote } from './browser.mjs';
+import { openContext, loadPlaywright, signInFlags, settle, normUrl, linkPattern, landedOn, auditFolder, uncover, dialogList, dialogNote, dialogsClosed, guardOutside, guardReady, notFollowed, notFollowedList, notFollowedNote, localUrl, DANGER, neverTouch } from './browser.mjs';
 import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve, join, dirname, extname, sep, basename } from 'node:path';
@@ -34,14 +39,15 @@ import { resolve, join, dirname, extname, sep, basename } from 'node:path';
 const require = createRequire(import.meta.url);
 
 const args = process.argv.slice(2);
-const target = args.find((a, i) => !a.startsWith('--') && !['--out', '--session', '--profile', '--audit'].includes(args[i - 1]));
+const target = args.find((a, i) => !a.startsWith('--') && !['--out', '--session', '--profile', '--audit', '--host-alias'].includes(args[i - 1]));
 if (!target) {
-  console.error('usage: node <skill>/scripts/crawl.mjs <index.html|url> --audit <audit folder> [--signed-out] [--no-emulate] [--out dir] [--profile dir] [--session session.json] [--json]');
+  console.error('usage: node <skill>/scripts/crawl.mjs <index.html|url> --audit <audit folder> [--signed-out] [--no-emulate] [--out dir] [--profile dir] [--session session.json] [--json] [--host-alias name]');
   process.exit(2);
 }
 const flag = name => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
 const wantJson = args.includes('--json');
 const noEmulate = args.includes('--no-emulate');
+const hostAlias = flag('--host-alias');
 const { session, profile, landed } = signInFlags(args, 'crawl');
 const audit = auditFolder(args);
 const remote = /^https?:/.test(target);
@@ -464,20 +470,30 @@ async function phonePass(page, screens, { reload = true } = {}) {
   if (phoneOnly.length) phone.console_errors = phoneOnly.slice(0, 10);
 }
 
+// The demo sign-in: { pressed, button, why }. It presses only on a local app, and never a button that is
+// disabled, has a risky word (DANGER) or touches what no audit may (NEVER_TOUCH). A live site gets
+// nothing pressed, whatever the button says: there a sign-in goes through login.mjs.
+const DEMO_BUTTON = 'form[data-form="login"] button, form button[type="submit"]';
 async function signIn(page) {
   const has = await page.locator('form[data-form="login"], form').count();
-  if (!has) return false;
+  if (!has) return { pressed: false, button: null, why: 'no form' };
+  const button = page.locator(DEMO_BUTTON).first();
+  if (!(await button.count())) return { pressed: false, button: null, why: 'no button in the form' };
+  const name = (await button.evaluate(b => (b.innerText || b.value || b.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim()).catch(() => '')).slice(0, 60);
+  if (!localUrl(page.url())) return { pressed: false, button: name, why: 'a live site: the crawl presses nothing there. Sign in with login.mjs' };
+  if (DANGER.test(name)) return { pressed: false, button: name, why: 'a risky word' };
+  const never = neverTouch(name);
+  if (never) return { pressed: false, button: name, why: `never touched: ${never}` };
+  if (await button.isDisabled().catch(() => true)) return { pressed: false, button: name, why: 'disabled' };
   const select = page.locator('select[name="account"]');
   if (await select.count()) {
     const options = await select.locator('option').evaluateAll(nodes => nodes.map(n => ({ value: n.value, text: n.textContent || '' })));
     const pick = options.find(o => !/unapproved|denied|not approved/i.test(o.text)) || options[0];
     if (pick) await select.selectOption(pick.value);
   }
-  const button = page.locator('form[data-form="login"] button, form button[type="submit"]').first();
-  if (!(await button.count())) return false;
-  await button.click();
+  await button.click({ timeout: 5000 });
   await page.waitForTimeout(400);
-  return true;
+  return { pressed: true, button: name, why: 'a demo sign-in on a local app' };
 }
 
 function sameApp(href, base) {
@@ -503,7 +519,7 @@ if (!remote) {
 // signed in or out, so it cannot tell us whether the app still knows us.
 const landedUrl = landedOn(landed, startUrl);
 const opened = await openContext({ session, profile, name: 'crawl', url: landedUrl || startUrl,
-  launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] } });
+  launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', ...(hostAlias ? [`--host-resolver-rules=MAP ${hostAlias} 127.0.0.1`] : [])] } });
 const usingSignIn = opened.mode !== 'none';
 const page = opened.page;
 page.on('console', msg => { if (msg.type() === 'error') noteError(msg.text()); });
@@ -512,6 +528,7 @@ page.on('pageerror', err => noteError(err.message));
 await opened.context.addInitScript(watchDeviceCalls).catch(() => {});
 
 const screens = [];
+let demo = { pressed: false, button: null, why: 'not tried' };
 const seen = new Set();
 const itemLists = new Map();
 const PER_LIST = 6;
@@ -520,10 +537,12 @@ try {
   let settled = await settle(page);
   await uncover(page, 'crawl'); // a "What's new" dialog over the page: Escape first, then X, then OK
   screens.push({ ...(await snapshot(page, 's01', false)), settled });
-  // The demo sign-in is for local sample apps. Never press a form's button when we came in signed in.
-  const demoForm = !usingSignIn && await page.locator('form[data-form="login"], form').count() > 0 && await page.locator('form[data-form="login"] button, form button[type="submit"]').count() > 0;
+  // The demo sign-in is for local sample apps. Never press a form's button when we came in signed in,
+  // and never on a live site (signIn says why it did not press).
+  const demoForm = !usingSignIn && localUrl(page.url()) && await page.locator('form[data-form="login"], form').count() > 0 && await page.locator(DEMO_BUTTON).count() > 0;
   if (demoForm && !noEmulate) await phoneBeforeSignIn(page, screens[0]).catch(() => {});
-  const did = usingSignIn ? false : await signIn(page);
+  demo = usingSignIn ? { pressed: false, button: null, why: 'came in signed in' } : await signIn(page).catch(e => ({ pressed: false, button: null, why: `could not press: ${String(e.message || e).split('\n')[0].slice(0, 120)}` }));
+  const did = demo.pressed;
   if (did) { settled = await settle(page); screens.push({ ...(await snapshot(page, 's02', true)), settled }); }
   const queue = [];
   // Pages inside the app come first: where the app landed after sign-in, and every link found from there.
@@ -600,12 +619,14 @@ const lists = [...itemLists.values()].map(l => ({ pattern: l.pattern, links: l.l
 const features = deviceFeatures(screens);
 // Where a link that was not followed sits: a path inside the app.
 const fromApp = u => { try { const x = new URL(u); return x.origin === new URL(startUrl).origin ? x.pathname + x.search + x.hash : u; } catch { return u; } };
-const report = { target, signed_in_session: usingSignIn, signed_in_with: usingSignIn ? opened.label : null, landed_url: landedUrl, login_wall: loginWall, empty_screens: emptyScreens, unsettled, item_lists: lists, dialogs_closed: dialogList(u => u.replace(/^https?:\/\/127\.0\.0\.1:\d+/, '')), not_followed: notFollowedList(fromApp), phone_emulation: phone, device_features: features.map(({ withFirst, ...f }) => f), screens: screens.map(({ links, link_labels, device, had_h1, ...rest }) => rest), label_drift: labelDrift };
+const report = { target, signed_in_session: usingSignIn, demo_sign_in: demo, signed_in_with: usingSignIn ? opened.label : null, landed_url: landedUrl, login_wall: loginWall, empty_screens: emptyScreens, unsettled, item_lists: lists, dialogs_closed: dialogList(u => u.replace(/^https?:\/\/127\.0\.0\.1:\d+/, '')), not_followed: notFollowedList(fromApp), phone_emulation: phone, device_features: features.map(({ withFirst, ...f }) => f), screens: screens.map(({ links, link_labels, device, had_h1, ...rest }) => rest), label_drift: labelDrift };
 writeFileSync(join(outDir, 'crawl.json'), JSON.stringify(report, null, 2));
 const md = ['# Crawl', '', `| Screen | Route | Signed in | H1 | Actions | Fields | Errors |`, `| --- | --- | --- | --- | --- | --- | --- |`];
 for (const s of report.screens) {
   md.push(`| ${s.id}${s.settled === false ? ' (may be mid-load)' : ''} | ${s.route} | ${s.signed_in ? 'yes' : 'no'} | ${s.h1.replace(/\|/g, '/')} | ${s.actions.length} | ${s.fields.length} | ${s.console_errors.length} |`);
 }
+const heldDemo = !demo.pressed && demo.button ? demo : null;
+if (heldDemo) md.splice(1, 0, '', `> **Not pressed:** the first page has a form with "${heldDemo.button}". The crawl did not press it (${heldDemo.why}).${/live site/.test(heldDemo.why) ? ' If it is a sign-in, run login.mjs and crawl again with --audit.' : ''}`);
 if (loginWall) md.splice(1, 0, '', '> **Login wall:** every screen reached asks for a password. Stop and ask the owner for a way in (login.mjs), or audit only the sign-in screens and say so.');
 if (emptyScreens && emptyScreens * 2 >= screens.length) md.splice(1, 0, '', `> **Mostly empty:** ${emptyScreens} of ${screens.length} screens show little or no data. Density, pill and alignment problems hide on empty screens. Ask for an account with realistic data.`);
 if (askedLater.length) md.splice(1, 0, '', `> **Check the sign-in:** ${askedLater.join(', ')} ask for a password although the crawl started signed in. If that is the sign-in page, the app signed us out mid-crawl: run login.mjs again and crawl again.`);
@@ -628,4 +649,4 @@ md.push(...dialogNote(u => u.replace(/^https?:\/\/127\.0\.0\.1:\d+/, '')));
 md.push(...notFollowedNote(fromApp));
 writeFileSync(join(outDir, 'crawl.md'), md.join('\n') + '\n');
 if (wantJson) console.log(JSON.stringify(report));
-else console.log(`crawl: ${report.screens.length} screens in ${outDir}${usingSignIn ? ` (signed in with ${opened.label})` : ''}${loginWall ? ' · LOGIN WALL: every screen asks for a password' : ''}${emptyScreens ? ` · ${emptyScreens} empty screen(s)` : ''}${labelDrift.length ? ` · label drift on ${labelDrift.length} destination(s), see crawl.md` : ''}${noEmulate ? '' : ` · ${phone.screens} ${PHONE} shot(s)`}${features.length ? ` · test on a real phone: ${features.map(f => f.feature).join(', ')}, see crawl.md` : ''}`);
+else console.log(`crawl: ${report.screens.length} screens in ${outDir}${usingSignIn ? ` (signed in with ${opened.label})` : ''}${loginWall ? ' · LOGIN WALL: every screen asks for a password' : ''}${emptyScreens ? ` · ${emptyScreens} empty screen(s)` : ''}${labelDrift.length ? ` · label drift on ${labelDrift.length} destination(s), see crawl.md` : ''}${noEmulate ? '' : ` · ${phone.screens} ${PHONE} shot(s)`}${features.length ? ` · test on a real phone: ${features.map(f => f.feature).join(', ')}, see crawl.md` : ''}${heldDemo ? ` · did not press "${heldDemo.button}" (${heldDemo.why.split(':')[0]})` : ''}`);

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.1-beta.1 (2026-12-05)
+
+A fix release. The first real run of 0.11 re-checked an app its owner had fixed: 13 of 17 earlier pains fixed, 3 new, gate passed. The run itself found 4 bugs in ShipRight and one miss.
+
+- **The crawl presses no button on a live site.** `crawl.mjs` pressed the first button in any form as a "demo sign-in". On one app that was a disabled "Save", and the crawl crashed; on another it could have saved, sent or created something. It now presses a demo sign-in only on a local file, `localhost` or `127.0.0.1`, and never a disabled button, a risky word or anything on the never-touch list. On a live site `crawl.md` says "Not pressed" and sends a sign-in form to `login.mjs`. `--host-alias` lets the tests reach a local server under a host name that is not local.
+- **"$1" reads as "$1" again.** Claude Code fills `$1`, `$2` and `$ARGUMENTS` in a skill with the command's arguments, so the first message read "under --recheck or 10 credits". `SKILL.md` now writes money as `\$1`, the escape Claude Code supports. A test fails on any bare `$` plus a digit or ARGUMENTS in `SKILL.md` or `commands/*.md` outside the command's argument line, and renders the skill with arguments to check the first message.
+- **Re-check pairs for screens reached by using the app.** A screen that a walk reached (the prompter after "Start", a review screen) had a blank "after" side. `recheck.mjs` now takes it from this audit's walk with the same name or screen title, else walks the earlier walk's read-only steps again. When even that cannot reach it, the pair says "after: not reached" and why. `walk.json` now keeps its plan.
+- **Every hold says who set it.** A hold the audit added itself was written up as the owner's, and the gate then asked for "yes with limits". Each held action now records `held_by`: `owner` or `audit`, reports say "held by the owner's limit" or "held by the audit's safety rules: <rule>", and the gate asks for "yes with limits" only for the owner's holds.
+- **Options that reveal more are checked.** A passcode field that shows only after picking "Pro" was never seen, because "don't enter the passcode more than once" was read as "don't pick Pro". With `--use`, `components.mjs` picks each other option of a radio group, segmented control or short dropdown once, runs its checks on what appears (`no-submit` included), records the mode for the **Mode switches** table, and puts the first option back. Typing into a passcode keeps the 0.11 rules, and the owner's limits are read literally.
+- **Tests:** `tests/v11-1.mjs` with a test for every "Done when", 3 new fixtures (`press-app`, `walk-recheck-app`, `reveal-app`) and 3 new gate self-test cases. Four older assertions now read `held_by` and the new hold wording.
+
 ## 0.11.0-beta.1 (2026-12-04)
 
 0.10 finds what is broken. Owners still said "it works, but it looks unfinished", and no check could say why. 0.11 judges every component, the design system as a whole, motion, the generic look and the backend surface against written standards, with links. The goal stays the same: 80% or more of findings right, and no new false alarm on the older fixtures or the 4 benchmark apps.

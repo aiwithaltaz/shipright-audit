@@ -52,10 +52,11 @@
 //     question to ask. Stop and ask the owner in the chat before you skip the step. Their yes goes
 //     on that one step as "cost_ok": "<the owner's words>", or as a higher "spend" in the limits file.
 //     walk.json lists what was spent and what was held under "spend".
-// Writes <out>/<width>-NN.png per step, walk.json (full log) and walk.md (summary table).
+// Writes <out>/<width>-NN.png per step, walk.json (full log, and since 0.11.1 the plan's steps, so a
+// re-check can walk to the same screen again) and walk.md (summary table).
 // Needs Node 18+ and Playwright with Chromium. Exit 0 walk finished at both widths, 1 a width broke, 2 usage.
 import { createRequire } from 'node:module';
-import { openContext, signInFlags, settle, normUrl, analyzeScript, mergeLeads, useLimits, heldBy, auditFolder, landedOn, DANGER, CHANGES, CLICK_KIND, COST_TEXT, COST_TEXT_AT_CURSOR, costCheck, spendLimit, askCost, SPENDS, outsideSource, guardOutside, guardReady, notFollowedList, notFollowedNote } from './browser.mjs';
+import { openContext, signInFlags, settle, normUrl, analyzeScript, mergeLeads, useLimits, heldBy, holdText, holdFields, auditFolder, landedOn, DANGER, CHANGES, CLICK_KIND, COST_TEXT, COST_TEXT_AT_CURSOR, costCheck, spendLimit, askCost, SPENDS, outsideSource, guardOutside, guardReady, notFollowedList, notFollowedNote } from './browser.mjs';
 import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, statSync, readdirSync } from 'node:fs';
 import { resolve, join, dirname, extname, sep, basename } from 'node:path';
@@ -81,7 +82,8 @@ const oi = args.indexOf('--out');
 const slug = String(plan.task || basename(planPath, '.json')).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'task';
 const outDir = oi >= 0 ? resolve(args[oi + 1]) : join(auditFolder(args) || outsideSource(join('docs', 'shipright', 'audits', 'current')), 'walks', slug);
 mkdirSync(outDir, { recursive: true });
-// What the owner ruled out when they said yes with limits (null when there is no limits file).
+// What use-limits.json holds back: the owner's limits, and any hold the audit added under its own rules
+// (null when there is no limits file). Every held step records held_by "owner" or "audit" (new in 0.11.1).
 const limits = useLimits(args, outDir, 'walk');
 // The most this audit may spend, and what its earlier walks already spent (the walks next to this one).
 const spendCap = spendLimit(limits);
@@ -200,12 +202,12 @@ async function walkAt(opened, startUrl, width) {
     // The owner's limits win over a step's own yes: "yes, but don't ..." holds every step that matches.
     const ruledOut = s.owner_said_yes ? heldBy(limits, [s.text, s.field, s.value, s.option].filter(Boolean).join(' ')) : null;
     if (ruledOut) {
-      entry.ok = false; entry.held = true; entry.held_by = ruledOut.action;
-      entry.error = `held back: the owner ruled this out ("${ruledOut.action}").`;
+      entry.ok = false; entry.held = true; Object.assign(entry, holdFields(ruledOut));
+      entry.error = `held back: ${holdText(ruledOut)}.`;
       log.push(entry); heldAt = n; break;
     }
     if (held) {
-      entry.ok = false; entry.held = true;
+      entry.ok = false; entry.held = true; entry.held_by = 'audit'; entry.held_rule = s.do === 'click' ? 'a risky word on a live app needs the owner\'s yes' : 'typing outside a search box on a live app needs the owner\'s yes';
       entry.error = s.do === 'click' ? `held back: "${s.text}" could change the live app. Needs the owner's yes.` : `held back: typing into "${s.field}" in a live app may autosave. Needs the owner's yes.`;
       log.push(entry); heldAt = n; break;
     }
@@ -221,7 +223,7 @@ async function walkAt(opened, startUrl, width) {
       if (!c.spends) return;
       entry.cost = c.shown || 'not shown';
       if (!c.ok && !s.cost_ok) {
-        entry.held = true; entry.held_cost = true;
+        entry.held = true; entry.held_cost = true; entry.held_by = 'audit'; entry.held_rule = `the cost rule: ${c.why}`;
         spendHeld.push({ step: n, target: entry.target, shown: c.shown || null, why: c.why, ask: askCost(entry.target, c.why) });
         throw new Error(`held back: "${entry.target}" spends, and ${c.why}. Stop and ask the owner in the chat before you skip it.`);
       }
@@ -238,7 +240,7 @@ async function walkAt(opened, startUrl, width) {
         // forward is not.
         const kind = remote && !s.owner_said_yes ? await el.evaluate(CLICK_KIND).catch(() => null) : null;
         if (kind && kind.button && !kind.link && !kind.opener && (CHANGES.test(kind.name) || CHANGES.test(s.text || '') || kind.posts)) {
-          entry.held = true;
+          entry.held = true; entry.held_by = 'audit'; entry.held_rule = 'a button that could change data needs the owner\'s yes';
           throw new Error(`held back: "${s.text}" could change data${kind.posts ? ' (it submits a form that posts)' : ''}. Needs the owner's yes.`);
         }
         if (s.owner_said_yes) await priced(await el.evaluate(COST_TEXT, SPENDS.source).catch(() => null));
@@ -299,10 +301,11 @@ finally { await opened.close(); if (server) server.close(); }
 
 const leads = mergeLeads(resultFindings, WIDTHS, local);
 leads.forEach((l, i) => { l.id = `W-${slug.slice(0, 20)}-${i + 1}`; });
-const report = { task: plan.task || slug, target, signed_in_with: opened.mode !== 'none' ? opened.label : null, used_actions: usedActions, limits: limits ? { file: limits.file, owner_words: limits.owner_words, held_actions: limits.held.map(h => h.action) } : null, spend: { limit: spendCap, spent, held: spendHeld }, leads, not_followed: notFollowedList(local), widths: Object.fromEntries(runs.map(r => [r.width, r])) };
+const report = { task: plan.task || slug, target, plan: plan.steps, signed_in_with: opened.mode !== 'none' ? opened.label : null, used_actions: usedActions, limits: limits ? { file: limits.file, owner_words: limits.owner_words, held_actions: limits.held.map(h => h.action) } : null, spend: { limit: spendCap, spent, held: spendHeld }, leads, not_followed: notFollowedList(local), widths: Object.fromEntries(runs.map(r => [r.width, r])) };
 writeFileSync(join(outDir, 'walk.json'), JSON.stringify(report, null, 2) + '\n');
 const [d, p] = runs;
-const state = r => r.broke_at ? `broke at step ${r.broke_at}` : r.held_at ? `held back at step ${r.held_at} (${r.steps.find(x => x.n === r.held_at)?.held_by ? 'the owner ruled it out' : r.steps.find(x => x.n === r.held_at)?.held_cost ? 'its cost needs the owner\'s answer' : "needs the owner's yes"})` : r.once_at ? `stopped at step ${r.once_at} (owner-approved actions run once, at ${WIDTHS[0]})` : 'finished';
+const heldWhy = e => !e ? "needs the owner's yes" : e.held_by === 'owner' ? 'held by the owner\'s limit' : e.held_cost ? 'its cost needs the owner\'s answer' : e.held_action ? `held by the audit's safety rules: ${e.held_rule}` : "needs the owner's yes";
+const state = r => r.broke_at ? `broke at step ${r.broke_at}` : r.held_at ? `held back at step ${r.held_at} (${heldWhy(r.steps.find(x => x.n === r.held_at))})` : r.once_at ? `stopped at step ${r.once_at} (owner-approved actions run once, at ${WIDTHS[0]})` : 'finished';
 const cell = (r, n) => { const e = r.steps.find(x => x.n === n); if (!e) return 'not reached'; if (e.once) return 'not repeated (done once at 1280)'; return `${e.ok ? 'ok' : (e.held ? 'HELD: ' : 'FAIL: ') + e.error}${e.shot ? ` (${e.shot})` : ''}`; };
 const md = [`# Walk: ${report.task}`, '', `Desktop: ${state(d)}, ${d.actions} actions · Phone: ${state(p)}, ${p.actions} actions`, '',
   '| Step | Action | 1280 | 390 |', '| --- | --- | --- | --- |',

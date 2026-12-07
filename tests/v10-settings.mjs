@@ -103,12 +103,12 @@ export async function settingsTests(ok, { hasPw } = {}) {
   // the switch is still tried. Each changed setting counts as one action, because this ran on --use.
   const heldSize = held.row('Font size');
   ok('--use with a limits file holds the setting that matches a held action, and changes the rest',
-    /^held: the owner ruled this out \("change the font size"\)/.test(heldSize.skipped || '') && heldSize.changed === false && heldSize.held_by === 'change the font size' && !held.hits.some(h => h.startsWith('size='))
+    /^held by the owner's limit \("change the font size"\)/.test(heldSize.skipped || '') && heldSize.changed === false && heldSize.held_by === 'owner' && heldSize.held_action === 'change the font size' && !held.hits.some(h => h.startsWith('size='))
     && held.row('Dark theme').changed === true && held.row('Dark theme').restored === true && held.json.use.settings_changed === 1 && held.json.use.limits?.held_settings?.[0]?.setting === 'Font size' && held.leads.length === 0 && held.endsAsStarted,
     `Font size: ${heldSize.skipped || 'changed'}; ${held.json.use.settings_changed} counted; size calls: ${held.hits.filter(h => h.startsWith('size=')).length}`);
   // The other way round: only the slider is tried, it resets, so none is kept and the lead ends with the hint.
   ok('setting-not-kept: when none of the settings tried is kept, the lead ends with the hint about presets or saved profiles',
-    none.leads.length === 1 && none.leads[0].what === `1 of 1 setting reset after a reload: Font size. ${HINT}` && none.leads[0].detail?.none_kept === true && /^held:/.test(none.row('Dark theme').skipped || '') && !none.hits.some(h => h.startsWith('dark=')) && none.endsAsStarted,
+    none.leads.length === 1 && none.leads[0].what === `1 of 1 setting reset after a reload: Font size. ${HINT}` && none.leads[0].detail?.none_kept === true && /^held by the owner's limit/.test(none.row('Dark theme').skipped || '') && !none.hits.some(h => h.startsWith('dark=')) && none.endsAsStarted,
     say(none.leads));
 
   // 4. A panel with its own Save button: a change that is not saved is meant to reset. Nothing is

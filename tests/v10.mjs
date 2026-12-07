@@ -249,7 +249,8 @@ export async function run10(ok, { hasPw, only = [] } = {}) {
     ok('spend: a step that does not spend (Send, no cost shown) runs as before', note.posts.join() === 'POST /api/note' && note.spent.length === 0 && note.held.length === 0 && note.s1.cost === undefined, `posts: ${note.posts.join(', ') || 'none'}`);
     // The written rules say the same as the scripts: the cost rule, the limit, and the never-touch list.
     {
-      const skill = readFileSync(join(root, 'skills/shipright-audit/SKILL.md'), 'utf8'), agents = readFileSync(join(root, 'AGENTS.md'), 'utf8');
+      // SKILL.md writes money as \$1 (0.11.1): read it as Claude Code shows it, with the escape gone.
+      const skill = readFileSync(join(root, 'skills/shipright-audit/SKILL.md'), 'utf8').replace(/\\\$/g, '$'), agents = readFileSync(join(root, 'AGENTS.md'), 'utf8');
       const both = re => re.test(skill) && re.test(agents);
       const said = [
         [both(/Before any action that spends, read the cost the app shows \(credits or \$\)/), 'the cost rule'],

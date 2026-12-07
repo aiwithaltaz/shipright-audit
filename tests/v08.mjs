@@ -48,7 +48,7 @@ export async function run08(ok, { hasPw, only = [] } = {}) {
     const images = ex.switches.find(t => t.switch === 'Images') || {};
     const flipped = ex.switches.filter(t => t.flipped).map(t => t.switch).sort().join(',');
     ok('--use with a limits file holds the switch that matches a held action, and flips the rest',
-      /^held: the owner ruled this out \("turn on the image tools"\)/.test(images.skipped || '') && images.flipped === false && !app.hits.includes('use?switch=Images')
+      /^held by the owner's limit \("turn on the image tools"\)/.test(images.skipped || '') && images.held_by === 'owner' && images.flipped === false && !app.hits.includes('use?switch=Images')
       && flipped === 'Compact view,Notes,Web search' && ex.use.limits?.held_switches?.[0]?.switch === 'Images' && ex.use.turned_back === 3,
       `Images: ${images.skipped || 'flipped'}; flipped: ${flipped}`);
     app.hits.length = 0;
@@ -59,7 +59,7 @@ export async function run08(ok, { hasPw, only = [] } = {}) {
     const wj = readJson(join(audit, 'walks', 'send', 'walk.json'), { widths: { 1280: { steps: [] } } });
     const step = wj.widths['1280'].steps.find(x => x.n === 2) || {};
     ok('a walk holds an owner-approved step that the owner\'s limits rule out',
-      w.code === 0 && wj.widths['1280'].held_at === 2 && step.held_by === 'send a message' && /the owner ruled this out/.test(step.error || '') && !app.hits.some(h => h.startsWith('use?message')),
+      w.code === 0 && wj.widths['1280'].held_at === 2 && step.held_by === 'owner' && step.held_action === 'send a message' && /held by the owner's limit/.test(step.error || '') && !app.hits.some(h => h.startsWith('use?message')),
       `exit ${w.code}, held at ${wj.widths['1280'].held_at}, ${app.hits.length} call(s) reached the app`);
   }
 
