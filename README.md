@@ -4,7 +4,25 @@
 
 Built for apps people already shipped with Cursor, Lovable, Claude Code, Replit and friends: they work, but they feel clunky, and nobody can say exactly why.
 
-> **Status: v0.9 beta.** Measured results are not in yet. The benchmark is built and its pass bars were fixed in advance ([PREREGISTRATION.md](benchmarks/PREREGISTRATION.md)). We publish numbers when the runs are graded, including where it loses.
+> **Status: v0.11.1 beta.** Benchmark results are not in yet. The benchmark is built and its pass bars were fixed in advance ([PREREGISTRATION.md](benchmarks/PREREGISTRATION.md)). We publish numbers when the runs are graded, including where it loses.
+
+## Real example: one audit, then a re-check
+
+We audited our own app, an AI teleprompter, fixed what it found, then ran the re-check. **13 of 17 pains fixed.** The re-check took every picture below by itself, at the same screen size, before and after.
+
+**On a phone, words ran off the edge and the camera box covered the script.**
+
+![Before: words cut off and covered by the camera box. After: the script fits the screen.](examples/teleprompter/phone-text-fits.png)
+
+**On a phone, the bottom buttons ran into each other.**
+
+![Before: Record overlaps the microphone button. After: the buttons are spaced out.](examples/teleprompter/phone-buttons-spaced.png)
+
+**On desktop, the camera box covered the end of each line.**
+
+![Before: the camera box sits on top of the script. After: the script stops above it.](examples/teleprompter/camera-box-clear.png)
+
+The audit found the problems and the owner fixed them. The audit changes nothing in your app. The pictures show a test script, not real user data.
 
 ## Install
 
@@ -17,7 +35,7 @@ Built for apps people already shipped with Cursor, Lovable, Claude Code, Replit 
 /plugin install shipright-audit@shipright-audit
 ```
 
-**Stay up to date.** Claude Code does not auto-update marketplaces outside Anthropic's own. From 0.9 on the plugin checks by itself each time Claude Code starts, in the terminal and in the desktop app: when a newer version is out it fetches it and says "ShipRight audit <new version> is ready: open Plugins and click Update." Then you only click Update. Turn the check off with `SHIPRIGHT_NO_UPDATE_CHECK=1`. Details: [INSTALL.md](INSTALL.md#updating).
+**Stay up to date.** Claude Code does not auto-update marketplaces outside Anthropic's own. From 0.9 on the plugin checks by itself each time Claude Code starts, in the terminal and in the desktop app: when a newer version is out it fetches it and says "ShipRight audit <new version> is ready: open Plugins and click Update." Then you only click Update. Turn the check off with `SHIPRIGHT_NO_UPDATE_CHECK=1`. Details: [INSTALL.md](INSTALL.md#updating). If Update does not show up, run `git -C ~/.claude/plugins/marketplaces/shipright-audit pull`, restart Claude Code, then click Update.
 
 Then audit an app:
 
