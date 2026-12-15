@@ -411,6 +411,12 @@ if (hasPw) {
   await run111(ok, { hasPw });
 }
 
+// 28. 0.11.2 (tests/v11-2.mjs): launch stage, intent signals, the Launch checklist and signature elements.
+{
+  const { run112 } = await import('./v11-2.mjs');
+  run112(ok);
+}
+
 // 12. The gate runs from the command line with a relative path (the Windows bug in 0.3 skipped it silently)
 r = run(['skills/shipright-audit/scripts/check-stage.mjs', 'skills/shipright-audit/templates/pain-map.md']);
 ok('gate runs from the command line and fails an unfilled template', r.status === 1 && /^FAIL/.test(r.stdout), `exit ${r.status}`);

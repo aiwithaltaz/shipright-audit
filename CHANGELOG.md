@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased: launch stage and intent (draft, 2026-12-15)
+
+From an audit of a waitlist page in preview. The first draft listed 4 of the owner's own choices as pains: signups switched off ("Preview only · signups disabled"), a `noindex` tag, a scroll story kept on phones on purpose, and a price held back until launch. "Owner decisions respected" said None, because the skill only finds decisions in project files, and a live URL has none. The skill now learns the stage and the intent before it judges.
+
+- **Launch stage in the brief.** The first message asks, without blocking the start, whether the app is live, in beta or a preview that hasn't launched, and what is switched off or kept on purpose. The Project brief gets a `Launch stage:` line (live, beta, preview or not sure, and where that came from). Without an answer, words on the page ("Preview only", "Coming soon", "Beta", "Invite only", "signups disabled") or a `noindex` tag set it, marked "(from the page, not confirmed)".
+- **Intent signals are decisions, not pains.** Something off or unfinished that the page says is on purpose goes in a new **Launch checklist** section at preview or beta (what it is now, the words that show it, what it must be at launch), and in Decisions for the owner when the app is live or the audit cannot tell. Something broken with no such words is still a pain.
+- **Signature elements stay.** The brief names them on a `Signature elements:` line (a story, an illustration style, a voice, a signature interaction). No pain or fix may remove or replace one: a problem inside it is fixed inside it ("keep the story, remove the 2 second wait"), and removing it is only ever a Decision for the owner.
+- **The owner's words in the chat count.** A decision the owner gives during the audit goes into `owner-rules.md` word for word, under "From the owner (chat, <date>)", and the matching pains move to Owner decisions respected or the Launch checklist.
+- **Gate:** the brief needs `Launch stage:` and `Signature elements:` lines, and a preview or beta needs a `## Launch checklist` (items, or "None" and why). 5 new gate self-test cases.
+- **Tests:** `tests/v11-2.mjs` checks the first message, the written rules in SKILL.md, AGENTS.md and the template, and the gate. The version number is left for the owner to set.
+
 ## 0.11.1-beta.1 (2026-12-05)
 
 A fix release. The first real run of 0.11 re-checked an app its owner had fixed: 13 of 17 earlier pains fixed, 3 new, gate passed. The run itself found 4 bugs in ShipRight and one miss.

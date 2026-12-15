@@ -14,6 +14,8 @@ Written before any judging (Step 0b). Later steps quote it: settings in context,
 - What it is: <the app in one line>
 - Who it's for: <the people it is built for>
 - Main promise: <what it says the user gets>
+- Launch stage: <live, beta, preview or not sure, and where that came from: the owner's answer, or words on the page such as "Preview only">
+- Signature elements: <the creative choices that make it distinct (a story, an illustration style, a voice), or "none found">
 - Core jobs: <job 1; job 2; job 3>
 - Sources: <where each part comes from>
 
@@ -126,6 +128,12 @@ Fill this when `owner-rules.md` exists. These differ from the leaders or from go
 
 | What the app does | Owner's words (quoted) | File and line | What it differs from |
 |---|---|---|---|
+
+## Launch checklist
+
+Only when the launch stage is preview or beta. What is off or unfinished on purpose now and must change before launch: each item says what it is now, the words that show it is on purpose, and what it must be at launch. These are not pains. Write "None" and why when nothing is held back.
+
+- <Signups: disabled now ("Preview only · signups disabled"), on and tested at launch>
 
 ## Category conventions
 

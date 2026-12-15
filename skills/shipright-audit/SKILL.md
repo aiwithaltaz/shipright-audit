@@ -61,11 +61,12 @@ Audit progress:
 
 The owner asked for an audit, so start it. Do not open with a list of questions: crawl first. The first message carries one question (below) that does not block the start. Every other question is asked only when its trigger happens, in one short message.
 
-1. **Say one line, ask one question, give one tip, and start.** Your first message is these three paragraphs, word for word, with nothing after them. Then go on at once:
+1. **Say one line, ask one question, give one tip, and start.** Your first message is these four paragraphs, word for word, with nothing after them. Then go on at once:
    "Auditing <url>. Read-only: I won't publish, send, delete, generate or save anything.
    One question while I start: may I use the app like a real user? I'd flip switches and change settings (pressing Save where a page has one), then put each one back, send up to 3 short test messages and make 1 test item, spending under \$1 or 10 credits, and list everything I create. Reply yes, no, or yes with limits (for example: yes, but don't generate a video, or: yes, up to \$5 or 50 credits).
+   And if you know it: is this live, in beta, or a preview that hasn't launched yet? Tell me anything you've switched off or kept on purpose for now, so I don't flag it.
    Tip: drop a file with your design decisions (a changelog, a style guide) into this folder, so I don't flag your choices."
-   What happens with the answer is in 6. The tip does not wait for an answer: what happens with a file the owner drops in is in 7.
+   What happens with the answer is in 6. The launch stage answer goes into the Project brief (Step 0b), and anything they kept on purpose into `owner-rules.md` (Step 7). The tip does not wait for an answer: what happens with a file the owner drops in is in 7.
 2. **Version.** Execute `node <skill>/scripts/version.mjs`. Never stop for it. If it says a newer version is out or ready, end the reply with the update note (below). In Claude Code the plugin also checks by itself on every start (a `SessionStart` hook, in the terminal and in the desktop app): when a newer version is out it fetches it and says "ShipRight audit <new version> is ready: open Plugins and click Update." The owner turns that off with `SHIPRIGHT_NO_UPDATE_CHECK=1`.
 3. **Tools and the audit folder.** Execute `node <skill>/scripts/setup.mjs --site <url or index.html>`. It installs Playwright in a ShipRight tools folder in the user's home, never in the app, and does nothing if Playwright is already there. Do not ask first. If it fails, audit by hand and say what that cost. Its last line is `setup: audit folder: <path>`: that folder is `<audit>` in every command below. When the current folder is ShipRight's own repo (or any folder that holds `skills/shipright-audit/`), the folder is under `~/shipright-audits/`: tell the owner where in one line. A folder of the same name that already holds a pain map is an earlier audit: it is never reused, the new one gets `-2`.
 4. **Check the door.** Run the crawl (Step 1). Then:
@@ -104,6 +105,8 @@ A designer who does not know what the app is for judges it against the wrong job
 5. **The moment each screen serves**, one row per screen: "Before recording: set up once", "While recording: nothing to read but the script", "After: review and export".
 
 - **Sources, named on a `Sources:` line:** the landing page, the app's own copy (headings, empty states, onboarding), the README or docs in the folder (the ones `owner-rules.mjs` lists), and the owner's answer if they gave one. Never a complaints file, and never a guess: what no source says goes in Decisions for the owner as a question.
+- **Launch stage, on a `Launch stage:` line:** live, beta, preview or not sure, and where that came from. The owner's answer comes first. Without one, read the page: words such as "Preview only", "Coming soon", "Beta", "Early access", "Invite only" or "signups disabled", or a `noindex` tag, mean preview or beta: write "(from the page, not confirmed)". It decides what counts as a pain (Step 7).
+- **Signature elements, on a `Signature elements:` line:** the creative choices that make the product distinct (a story the page tells, an illustration style, a voice, a signature interaction), from the owner's words and the look itself, or "none found". Step 7 protects them.
 - Draft parts 1 to 3 now, from the landing page and the folder. Finish parts 4 and 5 after Step 2, when every screen is known. No pain, Keep or score is written before the brief is whole.
 - **Later steps quote the brief when they judge.** A setting is early or late for the moment its screen serves (Step 5c). A mode switch matters because of who the app is for. The generic look (T8) is measured against the promise. Write the quoted line into the pain: `Brief: "Before recording: set up once"`.
 - The gate fails a pain map with no Project brief, or one that lacks any of the 5 parts or a row for a screen in Screens.
@@ -319,6 +322,13 @@ Visual craft pains are usually Minor or Polish, but they rise to Major when they
 - A pain that breaks one of the owner's own rules gets the lens `Owner rule: "<quote>"`, quoted word for word. That is the strongest evidence there is: the owner already agreed it matters.
 - Something that differs from the leaders or from good practice but matches an owner decision is **not a pain**. It goes in **Owner decisions respected**, with the quote. A blunt greeting the owner chose is a voice, not "scolding".
 - When you are unsure whether something is on purpose (a brand or vendor name, a tone, a style), it goes in **Decisions for the owner** as a question, not in the pains.
+- **The owner's words in the chat count.** When the owner says during the audit that something is on purpose, add their words, word for word, to `owner-rules.md` under "From the owner (chat, <date>)", then move the matching pains to Owner decisions respected or the Launch checklist.
+
+**Launch stage, intent and signature elements** (new in 0.11.2). Read the brief's `Launch stage:` and `Signature elements:` lines before you write a single pain.
+
+- **Intent signals are decisions, not pains.** Something off, hidden or unfinished that the page itself says is on purpose ("Preview only", "Coming soon", "Beta", "Invite only", "signups disabled") is not a pain. At preview or beta it goes in **Launch checklist**: what it is now, the words that show it is on purpose, and what it must be at launch. When the app is live, or you cannot tell, ask it in Decisions for the owner. A `noindex` tag on a page in preview is the same.
+- **Judge against the stage.** At preview or beta, what is off on purpose is a checklist item. What is broken with no such words is still a pain.
+- **Signature elements stay.** Never write a pain or a fix that removes or replaces one. A pain inside it is fixed inside it ("keep the story, remove the 2 second wait"). Removing it is only ever a Decision for the owner, with what would be lost.
 
 **Names rule.** Before you flag a brand, vendor or library name in the UI, classify it:
 
@@ -376,6 +386,7 @@ Mark each pain Now, Next or Later. Now is what fits one release. Group the Now p
 - [ ] When the crawl saw features that depend on the device: Not verified has the part "Test on a real phone" and names each one, with the quality setting the app offers.
 - [ ] Every sign-in page on another site that a script did not follow is named in Not verified by its host.
 - [ ] In a re-check: the header says "Re-check of:", the Re-check table has a row for every earlier pain, each has a verdict (Fixed, Partly fixed or Still there) and its before and after image.
+- [ ] The Project brief says the Launch stage and the Signature elements. At preview or beta, the Launch checklist lists its items or says "None" and why.
 - [ ] When `owner-rules.md` exists: the pain map has Owner decisions respected (rows, or "None" and why), every owner quote stands word for word in `owner-rules.md`, and files skipped for fairness are named in "Context used".
 - [ ] No pain rests on a screenshot the crawl saved mid-load, unless loading is the pain.
 - [ ] No duplicate pains, and one problem per row.
@@ -411,7 +422,7 @@ Keep it short. In this order:
 2. **First impression:** the 2 or 3 sentence taste verdict and the lowest-scoring T areas. When 3 or more taste scores are 3 or lower, add this line with those T areas: "The look is basic in places (T5, T8, T9). That's a redesign job: ShipRight's improve step will handle it." When the scripts made them, add the design-system line ("4 card styles, 3 button styles, ...") and the slop count with its signs.
 3. **Keeps:** the top 3, one line each.
 4. **Top pains:** up to 5 Blockers and Majors, each with its screenshot. When Step 5d ran, add one line on the backend that starts "This is not a penetration test. Nothing was attacked." and names what it saw, with any key masked to its last 4 characters.
-5. **Themes:** 3 to 5, with the pain IDs in each.
+5. **Themes:** 3 to 5, with the pain IDs in each. At preview or beta, add one line with the Launch checklist items.
 6. **Decisions for the owner:** up to 4. Each has 2 to 3 options, your pick first with the reason, and "You decide". Things that may be on purpose (a name, a tone, a style) are asked here, never listed as pains.
 7. **Confidence:** reviewers used, how much real data the screens held, and "These are expert findings. Test the top 3 with 3 to 5 real users." Offer a short user-test script. A feature with no convention whose screen does not say how to use it goes first on that user-test list.
 8. **Not verified:** what you could not check: screens or widths not seen, features not used (when the owner said no or the session was unattended: "How features behave when used (switches, sending, results)"; on yes with limits: each thing the owner's limits held), hardware features, **Test on a real phone** (each feature that depends on the device, with its quality setting), each sign-in page on another site that was not followed, and anything a script could not reach.

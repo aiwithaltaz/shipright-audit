@@ -43,6 +43,12 @@
 //     needed or Not verified). A "No" names its pain. A control that is no mode says "Not a mode:" and why.
 //   - When visual/visual.json counts slop signs ("slop", references/ai-slop.md), the T8 row of the First
 //     impression quotes the count with the signs named ("5 of 10 slop signs: ...").
+// New in 0.11.2:
+//   - The Project brief also says the launch stage ("Launch stage:" live, beta, preview or not sure, and
+//     where that came from) and the signature elements ("Signature elements:" the creative choices that
+//     make the product distinct, or "none found").
+//   - When the launch stage is preview or beta, "## Launch checklist" lists what is off or unfinished on
+//     purpose now and must change before launch (or says "None" and why).
 //        node <skill>/scripts/check-stage.mjs --self-test
 // Exit 0 pass, 1 fail (fix and rerun), 2 usage. No dependencies.
 import { readFileSync, existsSync, readdirSync, statSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -170,11 +176,21 @@ export function check(md, dir = null) {
       ["Who it's for", /^\s*[-*]?\s*\**\s*who (?:it['’]?s|it is|the app is) for\**\s*:\s*(.*)$/i, 'the people it is built for', 2],
       ['Main promise', /^\s*[-*]?\s*\**\s*(?:its |the )?main promise\**\s*:\s*(.*)$/i, 'what it promises them', 3],
       ['Sources', /^\s*[-*]?\s*\**\s*sources?\**\s*:\s*(.*)$/i, 'where the brief comes from (the landing page, the app\'s own copy, a README, the owner\'s answer)', 2],
+      ['Launch stage', /^\s*[-*]?\s*\**\s*launch stage\**\s*:\s*(.*)$/i, 'live, beta, preview or not sure, and where that came from', 1],
+      ['Signature elements', /^\s*[-*]?\s*\**\s*signature elements?\**\s*:\s*(.*)$/i, 'the creative choices that make the product distinct, or "none found"', 2],
     ];
     for (const [name, re, what, min] of LINES) {
       const v = said(re);
       if (v === null) errors.push(`Project brief: add the line "${name}:" (${what}).`);
       else if (words(v) < min) errors.push(`Project brief, "${name}:": say ${what}.`);
+    }
+    // Launch stage (new in 0.11.2): judging a preview as if it were live flags the owner's own choices.
+    const stage = said(/^\s*[-*]?\s*\**\s*launch stage\**\s*:\s*(.*)$/i);
+    if (stage !== null && words(stage) && !/\b(live|beta|preview|not sure)\b/i.test(stage)) errors.push('Project brief, "Launch stage:": say live, beta, preview or not sure.');
+    if (stage && /\b(preview|beta)\b/i.test(stage) && !/\bnot sure\b/i.test(stage)) {
+      const lc = sections['Launch checklist'];
+      if (!lc) errors.push('Missing section "## Launch checklist". The launch stage is preview or beta: list what is off or unfinished on purpose now and must change before launch, or write "None" and why.');
+      else if (!lc.some(l => /^\s*(?:[-*]|\d+[.)])\s+\S/.test(l) || /^\s*\|/.test(l)) && !/\bnone\b/i.test(lc.join('\n'))) errors.push('Launch checklist: list each item (what it is now, what it must be at launch), or write "None" and why.');
     }
     // Core jobs: 3 to 5, on the line (split by ";") or as a list under it.
     const at = pb.findIndex(l => /^\s*[-*]?\s*\**\s*(?:the )?core jobs\**\s*:/i.test(l));
@@ -633,6 +649,8 @@ Context used: none given
 - What it is: A booking page for a small hair salon
 - Who it's for: Local clients who book on their phone, and the owner who runs the calendar
 - Main promise: Book a visit in under a minute, without calling
+- Launch stage: live (the owner said so in the chat)
+- Signature elements: none found
 - Core jobs: Book a visit; Find prices; Cancel or move a booking
 - Sources: the landing page and the app's own copy
 
@@ -922,6 +940,11 @@ function selfTest() {
     ['brief: no moment table fails', check(swapBrief(t => t.replace(/\| Screen \| The moment[\s\S]*$/, '\n'))).some(e => e.includes('add the table "| Screen | The moment it serves |"'))],
     ['brief: a screen with no moment fails', check(swapBrief(t => t.replace('| Home | Before booking: see what is offered and start |', '| Prices | While choosing: compare services |'))).some(e => e.includes('No row (or an empty one) for: Home'))],
     ['brief: no Sources line fails', check(swapBrief(t => t.replace(/- Sources:.*\n/, ''))).some(e => e.includes('add the line "Sources:"'))],
+    ['brief: no "Launch stage" line fails (new in 0.11.2)', check(swapBrief(t => t.replace(/- Launch stage:.*\n/, ''))).some(e => e.includes('add the line "Launch stage:"'))],
+    ['brief: a launch stage that is not live, beta, preview or not sure fails', check(swapBrief(t => t.replace(/- Launch stage:.*\n/, '- Launch stage: soon\n'))).some(e => e.includes('say live, beta, preview or not sure'))],
+    ['brief: no "Signature elements" line fails', check(swapBrief(t => t.replace(/- Signature elements:.*\n/, ''))).some(e => e.includes('add the line "Signature elements:"'))],
+    ['launch checklist: a preview with no Launch checklist fails', check(swapBrief(t => t.replace(/- Launch stage:.*\n/, '- Launch stage: preview (the button says "Preview only")\n'))).some(e => e.includes('Missing section "## Launch checklist"'))],
+    ['launch checklist: a preview with its checklist passes', check(swapBrief(t => t.replace(/- Launch stage:.*\n/, '- Launch stage: preview (the button says "Preview only")\n')) + '\n## Launch checklist\n- Signups: off on purpose now ("Preview only"), on at launch\n').length === 0],
   );
   // 0.11: components, mode switches, the slop count, the design system, backend and security, full keys.
   const dir11 = files => { const d = mkdtempSync(join(tmpdir(), 'gate-11-')); mkdirSync(join(d, 'screens')); for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(d, f), ''); for (const [f, v] of Object.entries(files)) { mkdirSync(dirname(join(d, f)), { recursive: true }); writeFileSync(join(d, f), JSON.stringify(v)); } return d; };
