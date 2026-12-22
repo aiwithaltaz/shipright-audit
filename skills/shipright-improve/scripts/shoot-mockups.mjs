@@ -2,6 +2,7 @@
 // Shoot the mockups and run the audit's own page checks on them. Writes self-check.md.
 // Usage: node <skill>/scripts/shoot-mockups.mjs <improve folder> [--explain "V02: why it stays"]...
 //        node <skill>/scripts/shoot-mockups.mjs <improve folder> --tiles
+//        node <skill>/scripts/shoot-mockups.mjs <improve folder> --layouts
 // Reads improve.json (the 3 chosen screens), mockups/<screen>.html (one file per screen), mockups/notes.md
 // (which pains each mockup fixes) and the audit's results.
 //   Tokens: a mockup with <style id="tokens"></style> gets tokens.css written into it, so every file stands
@@ -16,6 +17,8 @@
 // --explain  a lead that stays, and why. Kept for later runs, for as long as the lead is the same. When no
 //            mockup changed since the last run, nothing is shot or checked again.
 // --tiles    only shoot directions/*.html (the style tiles) at 1280, next to each file
+// --layouts  only shoot layouts/*.html (the grey box layouts) at 1280 and 390, the whole page, next to each
+//            file: layouts/<screen>-1-1280.png. It names a layout of a chosen screen that is not there yet.
 // It changes nothing in the app or the audit. Exit 0 ran, 2 usage, a missing mockup or no Playwright.
 import { openContext, openTarget, settle, viewportFor } from '../../shipright-audit/scripts/browser.mjs';
 import { readAudit, readImprove, readNotes, readJson, readText, isFile, isDir, stampOf, WIDTHS } from './read-audit.mjs';
@@ -27,7 +30,7 @@ import { join, dirname } from 'node:path';
 const args = process.argv.slice(2);
 const stop = msg => { console.error(`shoot-mockups: ${msg}`); process.exit(2); };
 const folder = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--explain');
-if (!folder) stop('usage: node <skill>/scripts/shoot-mockups.mjs <improve folder> [--explain "V02: why it stays"] | --tiles');
+if (!folder) stop('usage: node <skill>/scripts/shoot-mockups.mjs <improve folder> [--explain "V02: why it stays"] | --tiles | --layouts');
 const { dir, info } = readImprove(folder, 'shoot-mockups');
 const TOKENS = /(<style[^>]*\bid=["']?tokens["']?[^>]*>)[\s\S]*?(<\/style>)/i;
 const tokens = readText(join(dir, 'tokens.css')).trim();
@@ -42,18 +45,26 @@ const open = async url => openContext({ name: 'shoot-mockups', url, viewport: vi
 // Everything a page loads from another host: a mockup must stand on its own.
 const outside = (page, seen) => page.on('request', r => { const u = r.url(); if (/^https?:/.test(u) && !/^https?:\/\/127\.0\.0\.1[:/]/.test(u)) seen.add(new URL(u).host); });
 
-if (args.includes('--tiles')) {
-  const from = join(dir, 'directions'), files = (isDir(from) ? readdirSync(from) : []).filter(n => /\.html?$/i.test(n)).sort();
-  if (!files.length) stop(`${from} holds no .html style tile.`);
+// Two sets of single pages that are only shot, never checked: the style tiles and the grey box layouts.
+const set = args.includes('--layouts') ? { folder: 'layouts', what: 'layout', widths: WIDTHS } : args.includes('--tiles') ? { folder: 'directions', what: 'style tile', widths: [1280] } : null;
+if (set) {
+  const from = join(dir, set.folder), files = (isDir(from) ? readdirSync(from) : []).filter(n => /\.html?$/i.test(n)).sort();
+  if (!files.length) stop(`${from} holds no .html ${set.what}.`);
   const site = await openTarget(join(from, files[0]), 'shoot-mockups'), opened = await open(site.startUrl);
   try {
-    for (const n of files) {
-      await opened.page.goto(new URL(encodeURIComponent(n), site.startUrl).href, { waitUntil: 'load' });
-      await settle(opened.page);
-      await opened.page.screenshot({ path: join(from, n.replace(/\.html?$/i, '.png')) });
+    for (const w of set.widths) {
+      await opened.page.setViewportSize(viewportFor(w));
+      for (const n of files) {
+        await opened.page.goto(new URL(encodeURIComponent(n), site.startUrl).href, { waitUntil: 'load' });
+        await settle(opened.page);
+        const layout = set.folder === 'layouts';
+        await opened.page.screenshot({ path: join(from, n.replace(/\.html?$/i, layout ? `-${w}.png` : '.png')), fullPage: layout });
+      }
     }
   } finally { await opened.close(); site.stop(); }
-  console.log(`shoot-mockups: ${files.length} style tile(s) at 1280 · ${from}`);
+  console.log(`shoot-mockups: ${files.length} ${set.what}(s) at ${set.widths.join(' and ')}, ${files.length * set.widths.length} screenshots · ${from}`);
+  const absent = set.folder === 'layouts' ? (info.screens || []).flatMap(s => [1, 2].map(n => `${s.slug}-${n}.html`)).filter(n => !files.includes(n)) : [];
+  if (absent.length) console.log(`shoot-mockups: not there yet: ${absent.map(n => `layouts/${n}`).join(', ')}. Each chosen screen needs 2 layouts.`);
   process.exit(0);
 }
 

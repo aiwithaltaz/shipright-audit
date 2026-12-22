@@ -33,7 +33,7 @@ Each direction comes from a reason, not from a mood: "People use this standing a
 ## What every direction holds
 
 - A name and one sentence that a non-designer can picture.
-- What it takes from which reference, as a pattern: "the main action stays in view at the bottom, as in Leader B". Never "looks like Leader B".
+- What it takes from which reference, as a pattern: "one strong color, kept for the next step only, as in Leader B". Never "looks like Leader B".
 - **Type:** the font pair, with sizes for title, heading, body and small. Free fonts, or the ones the app has.
 - **Color roles** with values: background, surface, text, muted, border, accent.
 - **Spacing scale, corner sizes, shadows, icon style:** one of each.
@@ -80,7 +80,7 @@ A made-up app: **Tideline**, a booking tool for a small surf school. Staff use i
 | Color | Black on white, teal only on the next action | Cream and ink, one color per instructor | Teal as the one accent, two greys that pass contrast |
 | Surfaces | Flat, thick lines | Flat, thin ruled lines | One white card on light grey |
 | Shape | Square, 4px | Square, 2px | Round, 12px |
-| Emphasis | Loud: the next lesson in letters 3 times the size | Quiet: the next lesson in bold, with one thick line under it | Medium: the next lesson on the only teal card |
+| Emphasis | Loud: the next lesson in letters 3 times the size | Quiet: the next lesson in bold, with one thick line under it | Medium: the next lesson on that card, with a teal edge |
 | Voice | 2 words per button | Full sentences in the margin | Short labels |
 
 **A: Lifeguard board.** "One look from two meters away tells you who goes in the water next."
