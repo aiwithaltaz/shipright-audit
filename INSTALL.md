@@ -44,6 +44,14 @@ Use it:
 
 Or ask in plain words: "Review my app and tell me what to fix first." The skill also runs on its own when your request matches.
 
+After an audit, the second skill plans and mocks up a better version:
+
+```
+/shipright-audit:improve
+```
+
+Both skills come with the one plugin.
+
 ## Codex
 
 ```bash
@@ -57,15 +65,15 @@ codex plugin add shipright-audit@shipright-audit
 npx skills add aiwithaltaz/shipright-audit
 ```
 
-This copies `skills/shipright-audit` into your agent's skills folder. Add `--global` to install it for every project.
+This copies the skills into your agent's skills folder: `shipright-audit` (finds the problems) and `shipright-improve` (plans and mocks up the better version). Install both: improve runs the audit's scripts, so the two folders must sit next to each other. Add `--global` to install it for every project.
 
 ## Cursor
 
-Copy `.cursor/rules/shipright-audit.mdc` and `AGENTS.md` into your project. The rule is agent-requested, so Cursor loads it when you ask for a review.
+Copy `.cursor/rules/shipright-audit.mdc`, `.cursor/rules/shipright-improve.mdc` and `AGENTS.md` into your project. The rules are agent-requested: Cursor loads the first when you ask for a review, and the second when you ask for a better design after one. For the scripts, copy the `skills` folder too, with both skills in it.
 
 ## Other agents
 
-Copy `AGENTS.md` into your project root. It only applies when you ask for an app review.
+Copy `AGENTS.md` into your project root. It only applies when you ask for an app review, or for a better design after one. The scripts it names are in the `skills` folder: copy both skills, next to each other.
 
 ## Browser tools (automatic)
 
