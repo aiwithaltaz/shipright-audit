@@ -1,0 +1,55 @@
+{
+  "target": "https://chat.example/",
+  "screens": [
+    {
+      "id": "s01",
+      "url": "http://127.0.0.1:5000/index.html",
+      "route": "(no hash)",
+      "h1": "Home",
+      "shots": {
+        "desktop": "s01-desktop.png",
+        "phone": "s01-phone.png"
+      }
+    },
+    {
+      "id": "s02",
+      "url": "http://127.0.0.1:5000/index.html#/chat",
+      "route": "#/chat",
+      "h1": "Chat",
+      "shots": {
+        "desktop": "s02-desktop.png",
+        "phone": "s02-phone.png"
+      }
+    },
+    {
+      "id": "s03",
+      "url": "http://127.0.0.1:5000/index.html#/library",
+      "route": "#/library",
+      "h1": "Library",
+      "shots": {
+        "desktop": "s03-desktop.png",
+        "phone": "s03-phone.png"
+      }
+    },
+    {
+      "id": "s04",
+      "url": "http://127.0.0.1:5000/index.html#/settings",
+      "route": "#/settings",
+      "h1": "Settings",
+      "shots": {
+        "desktop": "s04-desktop.png",
+        "phone": "s04-phone.png"
+      }
+    },
+    {
+      "id": "s05",
+      "url": "http://127.0.0.1:5000/index.html#/help",
+      "route": "#/help",
+      "h1": "Help",
+      "shots": {
+        "desktop": "s05-desktop.png",
+        "phone": "s05-phone.png"
+      }
+    }
+  ]
+}

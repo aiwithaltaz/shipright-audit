@@ -1,0 +1,44 @@
+{
+  "task": "Change the model",
+  "leads": [],
+  "widths": {
+    "1280": {
+      "width": 1280,
+      "actions": 3,
+      "steps": [
+        {
+          "n": 0,
+          "do": "start",
+          "ok": true,
+          "url": "http://127.0.0.1:5000/index.html#/chat",
+          "h1": "Chat",
+          "shot": "1280-00.png"
+        },
+        {
+          "n": 1,
+          "do": "click",
+          "ok": true,
+          "url": "http://127.0.0.1:5000/index.html#/settings",
+          "h1": "Settings",
+          "shot": "1280-01.png"
+        },
+        {
+          "n": 2,
+          "do": "click",
+          "ok": true,
+          "url": "http://127.0.0.1:5000/index.html#/settings",
+          "h1": "Settings",
+          "shot": "1280-02.png"
+        },
+        {
+          "n": 3,
+          "do": "click",
+          "ok": true,
+          "url": "http://127.0.0.1:5000/index.html#/chat",
+          "h1": "Chat",
+          "shot": "1280-03.png"
+        }
+      ]
+    }
+  }
+}

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.12.0-beta.1 (2026-12-21)
+
+The audit finds what is wrong. 0.12 adds a second skill in the same plugin, **improve**, that designs what is better and shows it next to the current screens. Part 1 stops at mockups and the owner's choices, and changes nothing in the app. Part 2 (building it in code and checking again) comes later.
+
+- **A second command, `/shipright-audit:improve`, and the `shipright-improve` skill.** Eight steps: find the audit, pain points, UX plan, 3 directions, design system, mockups of 3 screens, self-check with before and after pairs, and a choice per theme. It waits for the owner 3 times: which 3 screens, which direction, and "fix in code" or "mockup first" for each theme. It never answers for them.
+- **`setup.mjs`** finds the newest finished audit of the site (or the one you name) and makes `docs/shipright/improve/<date>-<site>/`. With no audit it offers to run one. An audit from before 0.11 is called old, and it goes on only with `--allow-old`. Inside ShipRight's own repo it writes under `~/shipright-audits/`, and it never touches an earlier folder.
+- **`pick-screens.mjs`** suggests the 3 screens the core jobs use most, weighted by how serious their pains are, and prints why. `--choose` saves the owner's answer.
+- **`shoot-mockups.mjs`** saves each mockup at 1280 and 390, with its empty, loading and error states, and runs the audit's own `visual.mjs`, `components.mjs` and `consistency.mjs` on them. `self-check.md` says for each pain whether it is gone, still measured, left for later or to be judged by eye, lists every lead, and compares the slop count and the design-system line with the audit's.
+- **`pairs.mjs`** makes the 6 before and after images: the audit's screenshot on the left, the mockup on the right, the change in one line above.
+- **A gate, `check-improve.mjs`,** which can run after each step (`--step N`). It fails on fewer than 3 outside sources, a quote with no link, a change with no pain or finding behind it, 3 directions that are not there or have no style tile, no "Your system, done right" when the audit found a consistent system, a missing desktop or phone mockup, a curve or duration outside the motion system, a pain that is neither fixed nor left for later, no direction chosen, and a theme with no choice.
+- **One motion system (`references/motion-system.md`):** one ease curve, one spring for presses, 3 durations, a 30ms stagger, a slow loop for skeletons, and reduced motion in every mockup. The gate reads its table. An app with its own consistent motion keeps it.
+- **References and templates:** `research.md` (where to look, Verified or Not verified, how to cite), `directions.md` (7 dials that make 3 directions differ, with a worked example), and 6 templates.
+- **In the audit skill, only shared helpers moved.** `check-stage.mjs` exports its reader of pain maps, and the pair maker moved from `recheck.mjs` to `pair.mjs`. The re-check's images are byte for byte the same as before.
+- **Tests:** `tests/v12.mjs` with a test for every "Done when", the fixture `improve-app`, a folder that goes through every script and passes the gate, and a gate self-test with one failing case per rule. The skill checks in `npm test` now cover both skills.
+
 ## 0.11.1-beta.1 (2026-12-05)
 
 A fix release. The first real run of 0.11 re-checked an app its owner had fixed: 13 of 17 earlier pains fixed, 3 new, gate passed. The run itself found 4 bugs in ShipRight and one miss.

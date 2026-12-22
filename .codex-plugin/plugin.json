@@ -1,7 +1,7 @@
 {
   "name": "shipright-audit",
-  "version": "0.11.1-beta.1",
-  "description": "Audits an existing app like an expert Staff Product Designer: a ranked pain map with evidence, Keeps, fixes and tests. Read-only.",
+  "version": "0.12.0-beta.1",
+  "description": "Audits an existing app like an expert Staff Product Designer: a ranked pain map with evidence, Keeps, fixes and tests. Then improve plans a better design and shows 3 redesigned screens as mockups. Changes nothing in the app.",
   "author": {
     "name": "Altaz Lavji",
     "url": "https://github.com/aiwithaltaz"
@@ -19,7 +19,7 @@
   "interface": {
     "displayName": "ShipRight Audit",
     "shortDescription": "Expert UX audit for apps you already built",
-    "longDescription": "Walks every screen and core task, names what works, finds each pain with evidence and cause, and ranks what to fix first. Changes nothing.",
+    "longDescription": "Walks every screen and core task, names what works, finds each pain with evidence and cause, and ranks what to fix first. Improve then researches, plans and shows 3 redesigned screens next to the current ones. Changes nothing in your app.",
     "developerName": "Altaz Lavji",
     "category": "Productivity",
     "capabilities": [
@@ -28,7 +28,8 @@
     "websiteURL": "https://github.com/aiwithaltaz/shipright-audit",
     "defaultPrompt": [
       "Audit my app and tell me what to fix first.",
-      "Review the UX of this project. Don't change anything."
+      "Review the UX of this project. Don't change anything.",
+      "Improve my app: show me 3 redesigned screens from the audit."
     ]
   }
 }

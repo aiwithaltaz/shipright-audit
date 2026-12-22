@@ -1,0 +1,30 @@
+{
+  "target": "https://chat.example/",
+  "widths": [
+    1280,
+    390
+  ],
+  "slop": {
+    "of": 10,
+    "measured": 9,
+    "signs": 4,
+    "hits": [],
+    "line": "4 of 10 slop signs: a purple-to-blue gradient on the hero, 4 emoji used as icons"
+  },
+  "pages": [],
+  "leads": [
+    {
+      "id": "V01",
+      "kind": "clipped-text",
+      "what": "\"Ask your files anything\" is cut off (at 390 wide only)",
+      "pages": [
+        "/index.html"
+      ],
+      "widths": [
+        390
+      ],
+      "shot": null
+    }
+  ],
+  "findings": []
+}

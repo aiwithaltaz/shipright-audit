@@ -18,6 +18,8 @@ const run = (args) => spawnSync(process.execPath, args, { cwd: root, encoding: '
 // 1. Offline self-tests
 let r = run(['skills/shipright-audit/scripts/check-stage.mjs', '--self-test']);
 ok('gate script self-test', r.status === 0, r.stdout.trim().split('\n').pop());
+r = run(['skills/shipright-improve/scripts/check-improve.mjs', '--self-test']);
+ok('improve gate script self-test', r.status === 0, r.stdout.trim().split('\n').pop());
 r = run(['benchmarks/tools/score.mjs', '--self-test']);
 ok('scorer self-test', r.status === 0, r.stdout.trim().split('\n').pop());
 
@@ -29,15 +31,17 @@ ok('Claude marketplace.json', !!market?.name && !!market?.owner?.name && market?
 ok('Codex plugin.json', codex?.name === 'shipright-audit' && codex?.skills === './skills/');
 ok('versions match', plugin?.version === codex?.version && plugin?.version === pkg?.version, `${plugin?.version} / ${codex?.version} / ${pkg?.version}`);
 
-// 3. The skill: frontmatter, size, and every file it points to exists
-const skill = readFileSync(join(root, 'skills/shipright-audit/SKILL.md'), 'utf8');
-const fm = skill.match(/^---\n([\s\S]*?)\n---/);
-const desc = fm?.[1].match(/description:\s*(.+)/)?.[1] || '';
-ok('skill frontmatter', /name:\s*shipright-audit/.test(fm?.[1] || '') && desc.length > 0 && desc.length <= 1024, `${desc.length} chars`);
-ok('SKILL.md under 500 lines', skill.split('\n').length < 500, `${skill.split('\n').length} lines`);
-const refs = [...skill.matchAll(/`(?:<skill>\/)?((?:references|templates|scripts)\/[\w./-]+)`/g)].map(m => m[1]);
-const missing = [...new Set(refs)].filter(p => !existsSync(join(root, 'skills/shipright-audit', p)));
-ok('skill references exist', missing.length === 0, missing.join(', ') || `${new Set(refs).size} files`);
+// 3. The 2 skills: frontmatter, size, and every file they point to exists
+for (const [name, label] of [['shipright-audit', 'skill'], ['shipright-improve', 'improve skill']]) {
+  const text = readFileSync(join(root, 'skills', name, 'SKILL.md'), 'utf8');
+  const fm = text.match(/^---\n([\s\S]*?)\n---/);
+  const desc = fm?.[1].match(/description:\s*(.+)/)?.[1] || '';
+  ok(`${label} frontmatter`, new RegExp(`name:\\s*${name}`).test(fm?.[1] || '') && desc.length > 0 && desc.length <= 1024, `${desc.length} chars`);
+  ok(`${label}: SKILL.md under 500 lines`, text.split('\n').length < 500, `${text.split('\n').length} lines`);
+  const refs = [...text.matchAll(/(?<!audit skill's )`(?:<skill>\/|node <skill>\/)?((?:references|templates|scripts)\/[\w-][\w./-]*)/g)].map(m => m[1]);
+  const missing = [...new Set(refs)].filter(p => !existsSync(join(root, 'skills', name, p)));
+  ok(`${label} references exist`, refs.length > 5 && missing.length === 0, missing.join(', ') || `${new Set(refs).size} files`);
+}
 
 // 4. Style: no em dashes and no banned filler words in any markdown we ship
 const walk = d => readdirSync(d).flatMap(n => { if (['node_modules', '.git', 'runs', 'grades'].includes(n)) return []; const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : [p]; });
@@ -409,6 +413,13 @@ if (hasPw) {
 {
   const { run111 } = await import('./v11-1.mjs');
   await run111(ok, { hasPw });
+}
+
+// 28. Improve, part 1, added in 0.12: its setup, the screens it picks, the mockup shots and self-check,
+// the before and after pairs, and its gate (tests/v12.mjs).
+{
+  const { run12 } = await import('./v12.mjs');
+  await run12(ok, { hasPw });
 }
 
 // 12. The gate runs from the command line with a relative path (the Windows bug in 0.3 skipped it silently)

@@ -1,8 +1,8 @@
 {
   "name": "shipright-audit",
-  "version": "0.11.1-beta.1",
+  "version": "0.12.0-beta.1",
   "private": true,
-  "description": "Expert UX audit skill for apps you already built.",
+  "description": "Expert UX audit skill for apps you already built, and a second skill that designs the better version.",
   "type": "module",
   "license": "MIT",
   "scripts": {

@@ -1,0 +1,24 @@
+{
+  "target": "https://chat.example/",
+  "widths": [
+    1280,
+    390
+  ],
+  "checked": [],
+  "leads": [
+    {
+      "id": "U01",
+      "kind": "no-submit",
+      "what": "The text field \"Message\" has no submit control next to it",
+      "pages": [
+        "/index.html#/chat"
+      ],
+      "widths": [
+        1280,
+        390
+      ],
+      "shot": null
+    }
+  ],
+  "findings": []
+}

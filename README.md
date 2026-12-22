@@ -4,7 +4,7 @@
 
 Built for apps people already shipped with Cursor, Lovable, Claude Code, Replit and friends: they work, but they feel clunky, and nobody can say exactly why.
 
-> **Status: v0.11.1 beta.** Benchmark results are not in yet. The benchmark is built and its pass bars were fixed in advance ([PREREGISTRATION.md](benchmarks/PREREGISTRATION.md)). We publish numbers when the runs are graded, including where it loses.
+> **Status: v0.12 beta.** Benchmark results are not in yet. The benchmark is built and its pass bars were fixed in advance ([PREREGISTRATION.md](benchmarks/PREREGISTRATION.md)). We publish numbers when the runs are graded, including where it loses.
 
 ## Real example: one audit, then a re-check
 
@@ -79,6 +79,32 @@ Fixed some of the pains? Ask for a re-check:
 Or in plain words: "re-check my app". Leave the folder out and it takes your latest audit of the same site. It visits the same screens at the same widths, gives every earlier pain a verdict (**Fixed**, **Partly fixed** or **Still there**) with a before and after pair, and runs the normal audit on anything new. You get a new audit folder with `recheck.md` (pain, verdict, before, after) and `before-after/`, one side-by-side image per pain. The reply starts with the count: "9 of 14 fixed, 2 new". Your earlier audit is never changed.
 
 By hand: `node skills/shipright-audit/scripts/recheck.mjs <url> --audit <new audit folder> --recheck <earlier audit folder>`, after the normal scripts ran in the new folder.
+
+## Improve: see the better version
+
+The audit finds what is wrong. **Improve** designs what is better and shows it next to what you have:
+
+```
+/shipright-audit:audit https://your-app.com
+```
+```
+/shipright-audit:improve
+```
+
+Or in plain words, after an audit: "improve my app". It takes your latest audit. To pick one, add its folder.
+
+1. **Pain points:** your audit's pains, plus what users of 3 to 5 apps like yours complain about and praise, researched live with links, grouped into themes
+2. **A better structure:** a map of your app now and a new one. Every change names the pain or the finding behind it, and every core job shows its steps now and new
+3. **3 directions for the look,** each drawn on your most important screen. You pick one, or mix. If your own design system is worth keeping, one of them is "Your system, done right"
+4. **3 redesigned screens,** on desktop and phone, with their empty, loading and error states, real copy and live motion. In Claude they are made in Claude Design, everywhere else they are HTML files you open in a browser
+5. **Checked by the audit's own scripts,** then shown as before and after pairs
+6. **You choose per theme:** "fix in code" or "mockup first"
+
+It asks you 3 things and waits for each answer: which 3 screens, which direction, and what to do with each theme. It changes nothing in your app, never signs in to another app, and copies no logos, text or images from one.
+
+**Part 1 (now): plan and mockups. Part 2 (coming): build and re-check.** It needs an audit from 0.11 or later.
+
+Everything lands in `docs/shipright/improve/<date>-<site>/`. How it works: [skills/shipright-improve/SKILL.md](skills/shipright-improve/SKILL.md).
 
 ## What you get
 
