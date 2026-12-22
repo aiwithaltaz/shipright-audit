@@ -44,7 +44,7 @@ Use it:
 
 Or ask in plain words: "Review my app and tell me what to fix first." The skill also runs on its own when your request matches.
 
-After an audit, the second skill plans and mocks up a better version:
+After an audit, the second skill plans a better structure, cleans up each page in grey boxes, and mocks up a better version. It waits for your choice at each step:
 
 ```
 /shipright-audit:improve
