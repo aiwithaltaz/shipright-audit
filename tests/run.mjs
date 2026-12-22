@@ -411,6 +411,13 @@ if (hasPw) {
   await run111(ok, { hasPw });
 }
 
+// 28. Improve, part 1, added in 0.12: its setup, the screens it picks, the mockup shots and self-check,
+// the before and after pairs, and its gate (tests/v12.mjs).
+{
+  const { run12 } = await import('./v12.mjs');
+  await run12(ok, { hasPw });
+}
+
 // 12. The gate runs from the command line with a relative path (the Windows bug in 0.3 skipped it silently)
 r = run(['skills/shipright-audit/scripts/check-stage.mjs', 'skills/shipright-audit/templates/pain-map.md']);
 ok('gate runs from the command line and fails an unfilled template', r.status === 1 && /^FAIL/.test(r.stdout), `exit ${r.status}`);

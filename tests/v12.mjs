@@ -86,8 +86,26 @@ export function setupTests(ok) {
     own.every(o => o.status === 0 && folderOf(o).startsWith(join(home, 'docs', 'shipright', 'improve')) && /ShipRight's own source/.test(o.stdout)) && existsSync(join(root, 'docs')) === docs && !existsSync(join(root, 'tests', 'docs')), folderOf(own[0]).slice(-60));
 }
 
+// ---- 2. pick-screens.mjs -----------------------------------------------------------------------
+export function pickTests(ok) {
+  const p = project(), dir = folderOf(run('setup.mjs', [], { cwd: p.cwd }));
+  const r = run('pick-screens.mjs', [dir]);
+  // Chat has the most steps and the Blocker. Settings has as many steps as Library, but Library has the
+  // worse pain. Help has a Major pain, but no core job goes there.
+  ok('improve pick-screens: the 3 screens with the most core-job steps and the worst pains, with why',
+    r.status === 0 && /I suggest Chat, Home, Library\n/.test(r.stdout) && /1\. Chat: 7 core-job steps in 3 of 3 task walks; 1 Blocker \(P01\), 1 Minor \(P04\)/.test(r.stdout) && /2\. Home: 3 core-job steps in 2 of 3 task walks; 1 Major \(P02\)/.test(r.stdout) && /3\. Library: 2 core-job steps/.test(r.stdout) && /Next in line: Settings .*Help \(0 core-job steps/.test(r.stdout),
+    r.stdout.split('\n').slice(0, 4).join(' / ') + r.stderr);
+  const c = run('pick-screens.mjs', [dir, '--choose', 'home, Chat, Settings']);
+  const s = readJson(join(dir, 'improve.json')).screens || [];
+  ok('improve pick-screens: --choose keeps the owner\'s 3 screens with their pains and before screenshots',
+    c.status === 0 && s.map(x => x.slug).join() === 'home,chat,settings' && s[1].pains.join() === 'P01,P04' && s[0].before['390'] === 'screens/s01-phone.png' && s[0].before['1280'] === 'screens/s01-desktop.png', JSON.stringify(s.map(x => [x.name, x.pains])));
+  const wrong = run('pick-screens.mjs', [dir, '--choose', 'Home, Chat, Billing']), two = run('pick-screens.mjs', [dir, '--choose', 'Home, Chat']);
+  ok('improve pick-screens: a screen the audit does not have, or not 3, is refused by name', wrong.status === 2 && /"Billing" is not in the audit's Screens table.*Home, Chat, Library, Settings, Help/.test(wrong.stderr) && two.status === 2 && /needs 3 different screens/.test(two.stderr), wrong.stderr.trim());
+}
+
 export async function run12(ok, { hasPw } = {}) {
   setupTests(ok);
+  pickTests(ok);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
