@@ -14,16 +14,18 @@ Write these down first, from the audit:
 
 ## The 7 dials
 
+The layout is not a dial. The owner chose it in Step 2c, and all 3 directions share it.
+
 Set each dial for each direction. Any two directions differ in **at least 4 of the 7**, and color alone never counts as a direction.
 
 | Dial | One end | The other end |
 |---|---|---|
-| **Density** | Few things, much air | Many rows on screen, tight and lined up |
+| **Density** | Large rows, much air | Small rows, tight and lined up |
 | **Type** | One neutral sans | A pair with character: a serif or a wide face for headings |
 | **Color** | Neutral, with one accent for actions | Color carries meaning: sections, states, people |
 | **Surfaces** | Flat, parted by space and thin lines | Layers, parted by tone and soft shadow |
 | **Shape** | Square, 2 to 6px corners | Round, 12 to 20px corners |
-| **Focus** | One big thing in the middle | A list next to a detail, both in view |
+| **Emphasis** | Loud: the first thing is far bigger and heavier than the rest | Quiet: the first thing stands out by weight or one line |
 | **Voice** | Short labels, a tool | Whole sentences, a guide |
 
 Each direction comes from a reason, not from a mood: "People use this standing at a counter, so big targets and strong contrast."
@@ -47,7 +49,7 @@ When the current look is not consistent, it is not a must. Still keep the logo a
 ## The style tile
 
 - The owner's most important screen of the 3, at 1280, as one HTML file.
-- **Same screen, same content, same pains fixed in all 3.** Only the look and the layout differ. Otherwise the owner picks the better text, not the better direction.
+- **Same screen, same layout, same content, same pains fixed in all 3.** The layout is the one the owner chose for that screen (`layouts` in `decisions.json`). Only the look differs. Otherwise the owner picks the better text or the better layout, not the better direction.
 - A real screen with real copy, never a board of swatches.
 - Look at the 3 images next to each other. Cover the names. If someone could mix two of them up, turn more dials.
 
@@ -67,27 +69,29 @@ Also: a dark theme as the only thing that sets a direction apart, and a trend wi
 
 A made-up app: **Tideline**, a booking tool for a small surf school. Staff use it on a tablet at the beach, clients book on their phone.
 
+**The layout, chosen in Step 2c:** Today shows the next lesson first and the rest of the day as a list below. All 3 directions draw this.
+
 **What looks weak now:** four equal cards on Today, so the next lesson does not stand out (T2: 2). Pale grey text that nobody can read in the sun (contrast 2.9:1). Three button styles. Emoji for weather. The teal in the logo is the only thing people would recognize.
 
 | Dial | A: Lifeguard board | B: Logbook | C: Your system, done right |
 |---|---|---|---|
-| Density | Few rows, very large | Many rows, tight | As now, evened out |
+| Density | Very large rows | Small rows, tight | As now, evened out |
 | Type | One wide sans, heavy, 20px body | A serif for dates, a sans for the rest, 15px body | The app's own sans, 4 sizes in place of 9 |
 | Color | Black on white, teal only on the next action | Cream and ink, one color per instructor | Teal as the one accent, two greys that pass contrast |
 | Surfaces | Flat, thick lines | Flat, thin ruled lines | One white card on light grey |
 | Shape | Square, 4px | Square, 2px | Round, 12px |
-| Focus | The next lesson fills the top half | The whole day as a list, the lesson opens beside it | Next lesson first, the rest of the day below |
+| Emphasis | Loud: the next lesson in letters 3 times the size | Quiet: the next lesson in bold, with one thick line under it | Medium: the next lesson on the only teal card |
 | Voice | 2 words per button | Full sentences in the margin | Short labels |
 
 **A: Lifeguard board.** "One look from two meters away tells you who goes in the water next."
-Reason: staff read it in the sun with wet hands. Takes from a departures board app: the next item is 3 times the size of the rest. Fixes: one focal point, contrast 15:1, one button style, line icons for weather. Gives up: you see 3 lessons at once, not 10.
+Reason: staff read it in the sun with wet hands. Takes from a departures board app: the next item is 3 times the size of the rest. Fixes: one focal point, contrast 15:1, one button style, line icons for weather. Gives up: big rows, so 3 lessons fit on the screen, not 10.
 
-**B: Logbook.** "The whole day on one page, like the paper book on the counter."
-Reason: the owner plans the day from the desk and hates paging. Takes from a calendar app: the list stays in view while a lesson is open. Fixes: rows in place of cards, ink on cream at 12:1, one text button and one filled button. Gives up: it needs a wide screen to shine, and on a phone it becomes a plain list.
+**B: Logbook.** "It reads like the paper book on the counter."
+Reason: the owner plans the day from the desk and hates scrolling. Takes from a calendar app: thin lines and small type, so the whole day fits. Fixes: the next lesson is the only bold row, ink on cream at 12:1, one text button and one filled button. Gives up: small type needs a desk, and it is weak in the sun.
 
 **C: Your system, done right.** "What you have, with one clear next step and text you can read."
 Reason: clients know the teal and the round cards. Takes from the app itself: its best screen, the booking form, sets the rules for the rest. Fixes: the same four points with the smallest change. Gives up: it will not surprise anyone.
 
-**Why these are three directions:** A and B differ in 5 dials (density, type, color, focus, voice), A and C in 4 (density, type, surfaces, shape), B and C in all 7. Someone who sees the tiles without names never mixes them up, and each one answers a different question: is this app for a glance, for planning, or for the people who already know it?
+**Why these are three directions:** A and B differ in 5 dials (density, type, color, emphasis, voice), A and C in 5 (density, type, surfaces, shape, emphasis), B and C in all 7. Someone who sees the tiles without names never mixes them up, and each one answers a different question: is this app for a glance, for planning, or for the people who already know it?
 
-**Not three directions:** the same card grid in teal, in navy and in dark mode. One dial turned three times.
+**Not three directions:** the same look in teal, in navy and in dark mode. One dial turned three times.

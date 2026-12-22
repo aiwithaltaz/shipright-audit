@@ -1,4 +1,12 @@
 {
+  "layouts": [
+    {
+      "screen": "<the screen's name, as in improve.json>",
+      "choice": "<1, 2, or a mix like: 1 with the search of 2>",
+      "keep": ["<an item the owner wants to keep where it is, or leave the list empty>"],
+      "owner_words": "<what the owner wrote>"
+    }
+  ],
   "direction": {
     "choice": "<A, B or C, or a mix like: A's colors with B's type>",
     "owner_words": "<what the owner wrote>"
