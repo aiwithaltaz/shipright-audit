@@ -1,0 +1,13 @@
+{
+  "direction": {
+    "choice": "<A, B or C, or a mix like: A's colors with B's type>",
+    "owner_words": "<what the owner wrote>"
+  },
+  "themes": [
+    {
+      "theme": "<the theme's name, as in pain-points.md>",
+      "choice": "<fix in code, or mockup first>",
+      "owner_words": "<what the owner wrote>"
+    }
+  ]
+}

@@ -171,6 +171,10 @@ export function gateTests(ok) {
   const plant = css => (f, t) => (f === 'mockups/home.html' ? t.replace('</head>', `<style>.planted { transition: ${css}; }</style></head>`) : t);
   const clean = withShots(), linear = withShots(plant('opacity var(--motion-base) linear')), slow = withShots(plant('opacity 900ms var(--ease)'));
   ok('improve gate: the fixture mockups pass up to step 5', clean.status === 0 && /steps 1 to 5 meet the gate/.test(clean.stdout), clean.stdout.trim().slice(0, 300) + clean.stderr);
+  // The templates as they ship: nobody can pass with one left unfilled, and each has every section the gate reads.
+  const T = { 'pain-points.md': 'pain-points.md', 'ux-plan.md': 'ux-plan.md', 'directions.md': 'directions.md', 'design-system.md': 'design-system.md', 'mockups/notes.md': 'mockup-notes.md', 'decisions.json': 'decisions.json' };
+  const raw = improved((f, t) => (T[f] ? readText(join(I, '..', 'templates', T[f])) : t)), empty = run('check-improve.mjs', [raw.dir]).stdout;
+  ok('improve gate: the templates hold every section the gate reads, and an unfilled one fails', Object.keys(T).filter(f => f.endsWith('.md')).every(f => empty.includes(`${f}: placeholders`)) && /no direction chosen/.test(empty) && /no choice for the theme/.test(empty) && !/the section "## .*" is missing|needs its map|direction\(s\), and it needs 3|not valid JSON/.test(empty), empty.trim().split('\n')[0]);
   ok('improve gate: a linear transition in a mockup fails the motion rule, and nothing else', linear.status === 1 && /^FAIL: 1 problem/.test(linear.stdout) && /home\.html, motion .*"linear"/.test(linear.stdout), linear.stdout.trim().split('\n').pop().slice(0, 160));
   ok('improve gate: a 900ms duration in a mockup fails the motion rule, and nothing else', slow.status === 1 && /^FAIL: 1 problem/.test(slow.stdout) && /home\.html, motion .*900ms/.test(slow.stdout), slow.stdout.trim().split('\n').pop().slice(0, 160));
 }
