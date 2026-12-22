@@ -145,11 +145,26 @@ export async function shootTests(ok) {
   return good;
 }
 
+// ---- 4. pairs.mjs ------------------------------------------------------------------------------
+// The mockup screenshots are drawn here, so this does not wait for shoot-mockups.mjs.
+export async function pairTests(ok) {
+  const p = improved(), shots = join(p.dir, 'mockups', 'shots'), before = listing(p.audit);
+  const early = run('pairs.mjs', [p.dir]);
+  mkdirSync(shots);
+  for (const n of ['home', 'chat', 'library']) { writeFileSync(join(shots, `${n}-1280.png`), png(1280, 900, 240)); writeFileSync(join(shots, `${n}-390.png`), png(390, 844, 240)); }
+  const r = await runAsync('pairs.mjs', [p.dir]);
+  const made = pngs(join(p.dir, 'before-after'));
+  ok('improve pairs: 3 screens at 1280 and 390 give 6 before and after images, from the audit and the mockups',
+    r.status === 0 && made.join() === 'chat-1280.png,chat-390.png,home-1280.png,home-390.png,library-1280.png,library-390.png' && made.every(n => pngWidth(join(p.dir, 'before-after', n)) === 1600) && pngs(join(p.dir, 'before-after', 'parts')).length === 12 && listing(p.audit) === before, `exit ${r.status}, ${made.length} images ${r.stderr.trim().slice(0, 160)}`);
+  ok('improve pairs: with no mockup screenshots yet it stops and names them', early.status === 2 && /home-1280\.png.*Run shoot-mockups\.mjs first/.test(early.stderr), early.stderr.trim().slice(0, 100));
+  return p;
+}
+
 export async function run12(ok, { hasPw } = {}) {
   setupTests(ok);
   pickTests(ok);
   if (!hasPw) return;
-  await shootTests(ok);
+  await Promise.all([shootTests(ok), pairTests(ok)]);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

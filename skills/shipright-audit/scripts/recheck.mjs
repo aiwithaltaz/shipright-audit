@@ -51,6 +51,7 @@
 // Prints one line: recheck: 2 of 3 fixed, 1 still there, 1 new · <folder>
 // Exit 0 ran, 2 usage, missing Playwright or nothing to compare with, 3 the app signed us out.
 import { openContext, signInFlags, openTarget, auditFolder, settle, viewportFor, uncover, normUrl, landedOn, shootFinding, dialogList, dialogNote, DANGER, CHANGES } from './browser.mjs';
+import { topOf, shootPair } from './pair.mjs';
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, mkdirSync, copyFileSync, rmSync, realpathSync } from 'node:fs';
 import { resolve, join, dirname, basename, relative, extname, sep } from 'node:path';
 import { homedir } from 'node:os';
@@ -405,9 +406,6 @@ const opened = await openContext({ session, profile, name: 'recheck', url: lande
 const pathAndHash = u => { try { const x = new URL(u); return pageKey(x.pathname + x.hash); } catch { return u; } };
 const samePage = (a, b) => { try { const x = new URL(a), y = new URL(b); return x.origin + x.pathname + x.search === y.origin + y.pathname + y.search; } catch { return false; } };
 const knownNow = new Set([...now.crawls.flatMap(c => (c.json.screens || []).map(s => pageKey(s.url))), ...[...now.sources.values()].flatMap(s => (s.visited ? [...s.visited] : [])), ...now.leads.flatMap(l => l.keys)]);
-const dataUrl = file => `data:image/${{ '.png': 'png', '.jpg': 'jpeg', '.jpeg': 'jpeg', '.webp': 'webp' }[extname(file).toLowerCase()] || 'png'};base64,${readFileSync(file).toString('base64')}`;
-const pngSize = file => { try { const b = readFileSync(file); return b.length > 24 && b.toString('latin1', 1, 4) === 'PNG' ? { width: b.readUInt32BE(16), height: b.readUInt32BE(20) } : null; } catch { return null; } };
-const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 try {
   // Images from an earlier run of this script go first, so a pain that changed its name leaves no stray file.
   for (const d of [partsDir, outDir]) { let names = []; try { names = readdirSync(d); } catch {} for (const n of names) if (/^P\d+.*\.(png|jpe?g|webp)$/i.test(n)) rmSync(join(d, n), { force: true }); }
@@ -435,15 +433,6 @@ try {
 
   // A second tab builds the images. It loads nothing from the app: only the screenshots, as data.
   const tool = await opened.context.newPage();
-  // The top of a full-page screenshot: what a person sees before scrolling.
-  const topOf = async (src, dest, width) => {
-    const size = pngSize(src), height = viewportFor(width).height;
-    if (!size || size.height <= height || size.width < width) { copyFileSync(src, dest); return; }
-    await tool.setViewportSize({ width: size.width, height });
-    await tool.setContent(`<body style="margin:0"><img src="${dataUrl(src)}" style="display:block">`, { waitUntil: 'load' });
-    await tool.evaluate(() => Promise.all([...document.images].map(i => i.decode().catch(() => {}))));
-    await tool.screenshot({ path: dest, clip: { x: 0, y: 0, width: size.width, height } });
-  };
   for (const l of then.leads.filter(x => x.state === 'gone' && x.probes && x.probes.length)) {
     if (l.probes.every(j => j.done && j.reached === false)) { l.state = 'not checked'; l.why = `could not be checked: its page ${local(l.pages[0])} ${l.probes[0].note}`; }
   }
@@ -482,7 +471,7 @@ try {
       }
       if (!from) continue; // no earlier image at this width: the row is left out
       r.before = part('before', from);
-      if (r.lone || (r.main && (p.proof.box || p.proof.lead))) copyFileSync(from, r.before); else await topOf(from, r.before, r.width);
+      if (r.lone || (r.main && (p.proof.box || p.proof.lead))) copyFileSync(from, r.before); else await topOf(tool, from, r.before, r.width);
       r.before_from = slash(relative(earlier, from));
       if (r.job.reached === false) r.after = null;
       else if (r.copy) { r.after = part('after', r.copy.file); copyFileSync(r.copy.file, r.after); r.after_how = r.copy.how; }
@@ -494,27 +483,12 @@ try {
 
     // 3. One image: the summary on top, then a row per width, before on the left and after on the right.
     const title = [p.id, p.verdict === 'Decide' ? null : p.verdict, short(p.summary, 110)].filter(Boolean).join(' · ');
-    const half = (label, date, file, none) => `<div class="half"><p class="label">${label} <span>${esc(date)}</span></p>${file ? `<img src="${dataUrl(file)}" alt="">` : `<p class="none">${esc(none)}</p>`}</div>`;
-    const rowsHtml = shots.map(r => `<section><p class="width">${r.width ? `${r.width} wide` : 'The earlier screenshot'}</p><div class="pair">${half('Before', dates.earlier, r.before)}${half('After', dates.now, r.after, r.walk ? `After: not reached (${r.job.note}).` : `Not shot again: the page ${r.job.note || 'did not load'}.`)}</div></section>`).join('');
-    const html = `<!doctype html><html><head><meta charset="utf-8"><style>
-* { box-sizing: border-box; }
-body { margin: 0; padding: 40px; width: 1600px; background: #fff; color: #111; font: 18px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-h1 { margin: 0; font-size: 32px; line-height: 1.25; font-weight: 700; }
-section { margin-top: 28px; }
-p { margin: 0; }
-.width { font-size: 16px; color: #555; margin-bottom: 10px; }
-.pair { display: flex; gap: 24px; align-items: flex-start; }
-.half { width: 748px; }
-.label { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
-.label span { font-weight: 400; color: #555; }
-img { display: block; max-width: 100%; max-height: 760px; width: auto; height: auto; border: 1px solid #c8c8c8; }
-.none { border: 1px dashed #aaa; padding: 24px; color: #555; font-size: 16px; }
-</style></head><body><h1>${esc(title)}</h1>${rowsHtml || `<section><p class="none">${esc(p.url ? 'No earlier screenshot of this page was found, so there is nothing to put side by side.' : 'The screenshot this pain cites is not in the earlier audit\'s script results, so its page is not known and it was not shot again.')}</p></section>`}</body></html>`;
     p.image = join(outDir, `${p.id}-${p.slug}.png`);
-    await tool.setViewportSize({ width: 1600, height: 600 });
-    await tool.setContent(html, { waitUntil: 'load' });
-    await tool.evaluate(() => Promise.all([...document.images].map(i => i.decode().catch(() => {}))));
-    await tool.screenshot({ path: p.image, fullPage: true });
+    await shootPair(tool, {
+      title,
+      rows: shots.map(r => ({ width: r.width, before: r.before, beforeDate: dates.earlier, after: r.after, afterDate: dates.now, none: r.walk ? `After: not reached (${r.job.note}).` : `Not shot again: the page ${r.job.note || 'did not load'}.` })),
+      empty: p.url ? 'No earlier screenshot of this page was found, so there is nothing to put side by side.' : 'The screenshot this pain cites is not in the earlier audit\'s script results, so its page is not known and it was not shot again.',
+    }, p.image);
   }
 } finally {
   await opened.close();
