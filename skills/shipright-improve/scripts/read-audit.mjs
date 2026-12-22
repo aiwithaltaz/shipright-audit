@@ -145,3 +145,25 @@ export function readImprove(folder, name) {
   if (!info.audit || !isFile(join(info.audit, 'pain-map.md'))) { console.error(`${name}: the audit ${info.audit || '(none)'} named in improve.json has no pain-map.md. Run setup.mjs again.`); process.exit(2); }
   return { dir, info, save: more => { Object.assign(info, more); writeFileSync(join(dir, 'improve.json'), JSON.stringify(info, null, 2) + '\n'); } };
 }
+
+// mockups/notes.md: one "## <Screen>" section per chosen screen, with "Change: <one line>", a pain table
+// (Pain, Status, How it is fixed or why it waits) and a "### Motion" table.
+export function readNotes(dir, screens) {
+  const text = readText(join(dir, 'mockups', 'notes.md'));
+  const { sections, table } = readMd(text);
+  const out = new Map();
+  for (const s of screens) {
+    const key = Object.keys(sections).find(k => loose(k) === loose(s.name)) || Object.keys(sections).find(k => slugOf(k) === s.slug);
+    const lines = key ? sections[key] : [];
+    const at = lines.findIndex(l => /^###\s+motion\b/i.test(l));
+    const main = at < 0 ? lines : lines.slice(0, at);
+    const pains = new Map();
+    for (const r of table(main).rows) {
+      const id = (r[0].match(/\bP\d+\b/) || [])[0];
+      if (id) pains.set(id, { status: /^\**fixed\b/i.test(r[1] || '') ? 'Fixed' : /^\**(later|not fixed)\b/i.test(r[1] || '') ? 'Later' : null, text: (r[2] || '').trim() });
+    }
+    const change = ((main.find(l => /^\s*[-*]?\s*\**change\**\s*:/i.test(l)) || '').replace(/^[^:]*:\**\s*/, '')).trim();
+    out.set(s.name, { found: !!key, change, pains, motion: at < 0 ? [] : table(lines.slice(at)).rows });
+  }
+  return out;
+}

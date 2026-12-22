@@ -10,7 +10,7 @@ import { readFileSync, readdirSync, existsSync, mkdtempSync, mkdirSync, writeFil
 import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
@@ -22,6 +22,7 @@ const tmp = name => mkdtempSync(join(tmpdir(), `${name}-`));
 const readJson = (file, fallback = {}) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return fallback; } };
 const readText = file => (existsSync(file) ? readFileSync(file, 'utf8') : '');
 const run = (script, args, { cwd = root, home = tmp('v12-home') } = {}) => spawnSync(process.execPath, [join(I, script), ...args], { cwd, encoding: 'utf8', env: { ...process.env, SHIPRIGHT_AUDITS_HOME: home } });
+const runAsync = (script, args, { cwd = root } = {}) => new Promise(done => { const p = spawn(process.execPath, [join(I, script), ...args], { cwd, env: { ...process.env, SHIPRIGHT_AUDITS_HOME: tmp('v12-home') } }); let stdout = '', stderr = ''; p.stdout.on('data', d => { stdout += d; }); p.stderr.on('data', d => { stderr += d; }); p.on('close', status => done({ status, stdout, stderr })); });
 const last = text => text.trim().split('\n').pop();
 const folderOf = r => last(r.stdout).replace(/^setup: improve folder: /, '');
 // Every file under a folder with a hash of its bytes: two listings match only when nothing changed.
@@ -103,9 +104,52 @@ export function pickTests(ok) {
   ok('improve pick-screens: a screen the audit does not have, or not 3, is refused by name', wrong.status === 2 && /"Billing" is not in the audit's Screens table.*Home, Chat, Library, Settings, Help/.test(wrong.stderr) && two.status === 2 && /needs 3 different screens/.test(two.stderr), wrong.stderr.trim());
 }
 
+// An improve folder with the 3 chosen screens, the fixture's tokens, mockups and notes. change(file, text)
+// may return another text for a file, to plant a problem.
+export function improved(change = (f, t) => t) {
+  const p = project(), dir = folderOf(run('setup.mjs', [], { cwd: p.cwd }));
+  run('pick-screens.mjs', [dir, '--choose', 'Home, Chat, Library']);
+  for (const f of ['tokens.css', 'mockups/home.html', 'mockups/chat.html', 'mockups/library.html', 'mockups/notes.md']) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), change(f, readFileSync(join(FIX, f), 'utf8'))); }
+  return { ...p, dir };
+}
+const pngs = dir => (existsSync(dir) ? readdirSync(dir).filter(n => n.endsWith('.png')).sort() : []);
+const pngWidth = file => readFileSync(file).readUInt32BE(16);
+
+// ---- 3. shoot-mockups.mjs ----------------------------------------------------------------------
+export async function shootTests(ok) {
+  const good = improved();
+  // The planted ones: Chat lost its Send button, Home can show an "empty" state, Library one that it does not draw.
+  const bad = improved((f, t) => (f === 'mockups/chat.html' ? t.replace('<button type="submit">Send</button>', '')
+    : f === 'mockups/home.html' ? t.replace('<title>', '<meta name="shipright-states" content="empty">\n<title>').replace('</body>', '<script>if (/state=empty/.test(location.hash)) document.querySelector("ul").innerHTML = "<li>No chats yet. Your first question starts one.</li>";</script></body>')
+      : f === 'mockups/library.html' ? t.replace('<title>', '<meta name="shipright-states" content="error">\n<title>') : t));
+  const before = listing(good.audit);
+  const [g, b] = await Promise.all([runAsync('shoot-mockups.mjs', [good.dir]), runAsync('shoot-mockups.mjs', [bad.dir])]);
+  const shots = pngs(join(good.dir, 'mockups', 'shots')), gj = readJson(join(good.dir, 'self-check.json')), gm = readText(join(good.dir, 'self-check.md'));
+  ok('improve shoot-mockups: 3 mockups give 6 screenshots at 1280 and 390, and a self-check.md',
+    g.status === 0 && shots.join() === 'chat-1280.png,chat-390.png,home-1280.png,home-390.png,library-1280.png,library-390.png' && shots.every(n => pngWidth(join(good.dir, 'mockups', 'shots', n)) === Number(n.match(/(\d+)\.png/)[1])) && /^# Self-check/.test(gm), `exit ${g.status} ${g.stderr.trim().slice(0, 200)} ${shots.length} shots`);
+  const verdict = (j, id) => ((j.pains || []).find(x => x.id === id) || {}).verdict;
+  ok('improve shoot-mockups: a clean set has no lead, its fixed pains are gone, one the checks cannot see is judged by eye, slop and styles go down',
+    (gj.leads || [1]).length === 0 && verdict(gj, 'P01') === 'Fixed' && verdict(gj, 'P02') === 'Fixed' && verdict(gj, 'P03') === 'Judge by eye' && verdict(gj, 'P04') === 'Left for later' && gj.slop.before === 4 && gj.slop.after === 0 && /1 button style/.test(gj.design_system.after),
+    `${(gj.leads || []).map(l => `${l.id} ${l.kind}`).join(', ') || 'no leads'}; ${(gj.pains || []).map(x => `${x.id} ${x.verdict}`).join(', ')}`);
+  ok('improve shoot-mockups: tokens.css is written into each mockup, and the audit is left as it was', ['home', 'chat', 'library'].every(n => readText(join(good.dir, 'mockups', `${n}.html`)).includes('--motion-base: 220ms')) && listing(good.audit) === before);
+  const bj = readJson(join(bad.dir, 'self-check.json')), planted = (bj.leads || []).filter(l => l.kind === 'no-submit');
+  ok('improve shoot-mockups: a field with no submit in one mockup is a lead on that screen, and its pain is still measured',
+    b.status === 0 && planted.length === 1 && planted[0].screens.join() === 'Chat' && planted[0].known === 'U01' && verdict(bj, 'P01') === 'Still measured' && /no-submit/.test(readText(join(bad.dir, 'self-check.md'))), `${(bj.leads || []).map(l => `${l.id} ${l.kind} on ${l.screens}`).join(', ')}; P01 ${verdict(bj, 'P01')}`);
+  ok('improve shoot-mockups: each named state is shot too, and one that looks like the main state is said',
+    pngs(join(bad.dir, 'mockups', 'shots')).filter(n => /home-empty-(1280|390)/.test(n)).length === 2 && (bj.same_as_main || []).length === 2 && bj.same_as_main.every(x => /^Library, error/.test(x)), (bj.same_as_main || []).join('; '));
+  // A lead that stays needs a reason, and the reason is kept.
+  const vague = run('shoot-mockups.mjs', [bad.dir, '--explain', `${planted[0]?.id}: fine`]);
+  const why = await runAsync('shoot-mockups.mjs', [bad.dir, '--explain', `${planted[0]?.id}: Enter sends here, as the hint says`]);
+  const kept = readJson(join(bad.dir, 'self-check.json')).leads?.find(l => l.kind === 'no-submit');
+  ok('improve shoot-mockups: --explain keeps a reason for a lead that stays, and refuses one with no reason', vague.status === 2 && why.status === 0 && kept?.explained === 'Enter sends here, as the hint says', kept?.explained || why.stderr.trim());
+  return good;
+}
+
 export async function run12(ok, { hasPw } = {}) {
   setupTests(ok);
   pickTests(ok);
+  if (!hasPw) return;
+  await shootTests(ok);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

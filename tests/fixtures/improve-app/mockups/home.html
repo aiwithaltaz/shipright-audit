@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home · Quill Chat</title>
+<style id="tokens"></style>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: var(--text-md)/1.5 var(--font); }
+nav { display: flex; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); }
+nav a { color: var(--text); padding: var(--space-1) var(--space-2); text-decoration: none; }
+nav a[aria-current] { color: var(--accent); font-weight: 600; }
+main { max-width: 720px; margin: 0 auto; padding: var(--space-5) var(--space-4); }
+h1 { margin: 0 0 var(--space-3); font-size: var(--text-xl); line-height: 1.25; }
+p { margin: 0 0 var(--space-3); }
+label { display: block; margin-bottom: var(--space-2); font-size: var(--text-sm); font-weight: 600; }
+.row { display: flex; gap: var(--space-2); }
+input { flex: 1; min-width: 0; height: 44px; padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); font: inherit; color: inherit; background: var(--bg); }
+button { height: 44px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; transition: background-color var(--motion-fast) var(--ease), transform var(--motion-fast) var(--ease-spring); }
+button:hover { background: #174f37; }
+button:active { transform: scale(.97); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+ul { list-style: none; margin: var(--space-4) 0 0; padding: 0; }
+li { padding: var(--space-3) 0; border-bottom: 1px solid var(--border); animation: rise var(--motion-base) var(--ease) both; animation-delay: calc(var(--i, 0) * var(--motion-stagger)); }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { li { animation: none; } button { transition: none; } }
+</style>
+</head>
+<body>
+<nav aria-label="Main"><a href="home.html" aria-current="page">Home</a><a href="chat.html">Chat</a><a href="library.html">Library</a></nav>
+<main>
+<h1>Ask your files anything</h1>
+<p>Every answer shows the page it came from.</p>
+<form onsubmit="return false"><label for="ask">Your question</label><div class="row"><input id="ask" type="text"><button type="submit">Ask</button></div></form>
+<ul><li style="--i:0">Lease agreement, sample</li><li style="--i:1">Board minutes, sample</li></ul>
+</main>
+</body>
+</html>
