@@ -5,7 +5,7 @@
 //   2. pick-screens.mjs: the 3 screens with the most core-job steps and the worst pains.
 //   3. shoot-mockups.mjs: 6 screenshots, self-check.md, and a planted problem shows up as a lead.
 //   4. pairs.mjs: 6 before and after images.
-//   5. check-improve.mjs: its self-test, and the motion rule from the command line.
+//   5. check-improve.mjs: its self-test, the motion rule from the command line, and a whole folder.
 import { readFileSync, readdirSync, existsSync, mkdtempSync, mkdirSync, writeFileSync, cpSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
@@ -14,6 +14,7 @@ import { spawnSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
+import { checkMotion, motionTokens } from '../skills/shipright-improve/scripts/motion.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const I = join(root, 'skills', 'shipright-improve', 'scripts');
@@ -104,12 +105,13 @@ export function pickTests(ok) {
   ok('improve pick-screens: a screen the audit does not have, or not 3, is refused by name', wrong.status === 2 && /"Billing" is not in the audit's Screens table.*Home, Chat, Library, Settings, Help/.test(wrong.stderr) && two.status === 2 && /needs 3 different screens/.test(two.stderr), wrong.stderr.trim());
 }
 
-// An improve folder with the 3 chosen screens, the fixture's tokens, mockups and notes. change(file, text)
+const PLAN = ['pain-points.md', 'ux-plan.md', 'directions.md', 'directions/a.html', 'directions/b.html', 'directions/c.html', 'design-system.md', 'decisions.json'];
+// An improve folder with the 3 chosen screens, the fixture's plan files, tokens, mockups and notes. change(file, text)
 // may return another text for a file, to plant a problem.
 export function improved(change = (f, t) => t) {
   const p = project(), dir = folderOf(run('setup.mjs', [], { cwd: p.cwd }));
   run('pick-screens.mjs', [dir, '--choose', 'Home, Chat, Library']);
-  for (const f of ['tokens.css', 'mockups/home.html', 'mockups/chat.html', 'mockups/library.html', 'mockups/notes.md']) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), change(f, readFileSync(join(FIX, f), 'utf8'))); }
+  for (const f of [...PLAN, 'tokens.css', 'mockups/home.html', 'mockups/chat.html', 'mockups/library.html', 'mockups/notes.md']) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), change(f, readFileSync(join(FIX, f), 'utf8'))); }
   return { ...p, dir };
 }
 const pngs = dir => (existsSync(dir) ? readdirSync(dir).filter(n => n.endsWith('.png')).sort() : []);
@@ -160,11 +162,59 @@ export async function pairTests(ok) {
   return p;
 }
 
+// ---- 5. check-improve.mjs ----------------------------------------------------------------------
+// Files only, no browser: the self-test, and the motion rule on a fixture mockup from the command line.
+export function gateTests(ok) {
+  const self = run('check-improve.mjs', ['--self-test']);
+  ok('improve gate: the self-test passes, one failing case per rule and a passing folder', self.status === 0 && /PASS  one failing case per rule/.test(self.stdout) && /PASS  a complete improve folder passes/.test(self.stdout), self.stdout.trim().split('\n').slice(0, 3).join(' / ').slice(0, 300));
+  const withShots = change => { const p = improved(change), shots = join(p.dir, 'mockups', 'shots'); mkdirSync(shots); for (const n of ['home', 'chat', 'library']) for (const w of [1280, 390]) writeFileSync(join(shots, `${n}-${w}.png`), png(w, 40)); return run('check-improve.mjs', [p.dir, '--step', '5']); };
+  const plant = css => (f, t) => (f === 'mockups/home.html' ? t.replace('</head>', `<style>.planted { transition: ${css}; }</style></head>`) : t);
+  const clean = withShots(), linear = withShots(plant('opacity var(--motion-base) linear')), slow = withShots(plant('opacity 900ms var(--ease)'));
+  ok('improve gate: the fixture mockups pass up to step 5', clean.status === 0 && /steps 1 to 5 meet the gate/.test(clean.stdout), clean.stdout.trim().slice(0, 300) + clean.stderr);
+  ok('improve gate: a linear transition in a mockup fails the motion rule, and nothing else', linear.status === 1 && /^FAIL: 1 problem/.test(linear.stdout) && /home\.html, motion .*"linear"/.test(linear.stdout), linear.stdout.trim().split('\n').pop().slice(0, 160));
+  ok('improve gate: a 900ms duration in a mockup fails the motion rule, and nothing else', slow.status === 1 && /^FAIL: 1 problem/.test(slow.stdout) && /home\.html, motion .*900ms/.test(slow.stdout), slow.stdout.trim().split('\n').pop().slice(0, 160));
+}
+
+// CSS a mockup may well hold, each with whether its motion is wrong. The hard ones: nested rules, a data:
+// image with brackets in it, and a token that is 0 in the reduced-motion block (which must not hide it).
+export function motionTests(ok) {
+  const md = readText(join(I, '..', 'references', 'motion-system.md')), tokens = motionTokens(md), sampleCss = md.match(/```css\n([\s\S]*?)```/)[1], root_ = sampleCss.match(/:root \{[\s\S]*?\n\}/)[0];
+  const rm = '@media (prefers-reduced-motion: reduce) { * { transition: none; } }';
+  const cases = [
+    ['a rule with a nested rule', '.b { transition: opacity 900ms var(--ease); &:hover { opacity: .5; } }', true],
+    ['after a nested rule', '.b { &:hover { opacity: .5; } transition: opacity 220ms linear; }', true],
+    ['inside @media', '@media (min-width: 700px) { .b { transition: opacity 500ms var(--ease); } }', true],
+    ['a token that is 0 with reduced motion', ':root { --mine: 900ms; } a { transition: opacity var(--mine) var(--ease); } @media (prefers-reduced-motion: reduce) { :root { --mine: 0ms; } }', true],
+    ['a system token given another value', ':root { --motion-base: 900ms; } a { transition: opacity var(--motion-base) var(--ease); }', true],
+    ['no curve in the long form', 'a { transition-property: opacity; transition-duration: 150ms; }', true],
+    ['next to a data: image', 'a { background: url("data:image/svg+xml;utf8,<svg>{}</svg>"); transition: opacity 900ms var(--ease); }', true],
+    ['a linear loop that ends', 'a { animation: spin 1400ms linear; }', true],
+    ['an endless linear loop', 'a { animation: spin 1400ms linear infinite; }', false],
+    ['reduced motion that sets a system token to 0', 'a { transition: opacity var(--motion-base) var(--ease); } @media (prefers-reduced-motion: reduce) { :root { --motion-base: 0ms; } }', false],
+    ['motion switched off with .01ms', '@media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition-duration: .01ms !important; } }', false],
+    ['a stagger worked out from its token', '.b { animation: rise var(--motion-base) var(--ease) calc(var(--i) * var(--motion-stagger)) both; }', false],
+    ['only another duration for an open menu', '.menu.open { transition-duration: var(--motion-base); }', false],
+  ];
+  const wrong = cases.filter(([, css, bad]) => (checkMotion(`<style>${root_} ${css} ${rm}</style>`, tokens).length > 0) !== bad).map(([name]) => name);
+  const script = checkMotion("<script>a.animate(k, { duration: 900, easing: 'linear' }); b.style.transition = 'opacity 500ms ease';</script>", tokens);
+  ok('improve motion: wrong motion is found in nested rules, media blocks, tokens and scripts, and right motion passes', wrong.length === 0 && ['900ms', '500ms', '"linear"', '"ease"', 'prefers-reduced-motion'].every(x => script.some(e => e.includes(x))), wrong.join(', ') || `${cases.length} cases and a script`);
+  ok('improve motion: the sample CSS in motion-system.md follows its own table', tokens.curves.size === 2 && tokens.durations.size === 3 && checkMotion(`<style>${sampleCss}</style>`, tokens).length === 0, checkMotion(`<style>${sampleCss}</style>`, tokens).join(' | '));
+}
+
+// The whole way through: the folder shoot-mockups.mjs worked on gets its pairs and style tiles, then the full gate.
+export async function wholeTests(ok, good) {
+  const [pairs, tiles] = await Promise.all([runAsync('pairs.mjs', [good.dir]), runAsync('shoot-mockups.mjs', [good.dir, '--tiles'])]);
+  const g = run('check-improve.mjs', [good.dir]);
+  ok('improve: a folder made by the scripts themselves, start to end, passes the full gate', pairs.status === 0 && tiles.status === 0 && pngs(join(good.dir, 'directions')).join() === 'a.png,b.png,c.png' && g.status === 0, (g.stdout + g.stderr + pairs.stderr + tiles.stderr).trim().slice(0, 400));
+}
+
 export async function run12(ok, { hasPw } = {}) {
   setupTests(ok);
   pickTests(ok);
+  gateTests(ok);
+  motionTests(ok);
   if (!hasPw) return;
-  await Promise.all([shootTests(ok), pairTests(ok)]);
+  await Promise.all([shootTests(ok).then(good => wholeTests(ok, good)), pairTests(ok)]);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

@@ -1,0 +1,9 @@
+{
+  "direction": { "choice": "A", "owner_words": "A please" },
+  "themes": [
+    { "theme": "Starting a new chat", "choice": "fix in code", "owner_words": "build that one" },
+    { "theme": "Finding old work", "choice": "fix in code", "owner_words": "yes, code" },
+    { "theme": "Choosing a model", "choice": "mockup first", "owner_words": "show me the picker first" },
+    { "theme": "Getting help", "choice": "mockup first", "owner_words": "later, mockup" }
+  ]
+}

@@ -18,10 +18,9 @@
 // --tiles    only shoot directions/*.html (the style tiles) at 1280, next to each file
 // It changes nothing in the app or the audit. Exit 0 ran, 2 usage, a missing mockup or no Playwright.
 import { openContext, openTarget, settle, viewportFor } from '../../shipright-audit/scripts/browser.mjs';
-import { readAudit, readImprove, readNotes, readJson, readText, isFile, isDir, WIDTHS } from './read-audit.mjs';
+import { readAudit, readImprove, readNotes, readJson, readText, isFile, isDir, stampOf, WIDTHS } from './read-audit.mjs';
 import { mkdirSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 
@@ -79,7 +78,7 @@ args.forEach((a, i) => {
 
 // ---- 1. Screenshots -----------------------------------------------------------------------------------
 const noTokens = screens.filter(s => !fillTokens(join(mock, `${s.slug}.html`))).map(s => s.name);
-const made = createHash('sha1').update(screens.map(s => `${s.slug}\n${readText(join(mock, `${s.slug}.html`))}`).join('\n')).digest('hex');
+const made = stampOf(dir, screens);
 // Only a reason was added and no mockup changed: the last screenshots and checks still hold.
 const shoot = !(args.includes('--explain') && last.made_from === made && (last.mockups || []).length && last.mockups.every(m => Object.values(m.shots).every(x => WIDTHS.every(w => isFile(join(dir, x[w]))))) && ['visual', 'components', 'consistency'].every(n => isFile(join(checks, n, `${n}.json`))));
 const hosts = new Set(shoot ? [] : last.loads_from), shot = shoot ? [] : last.mockups, same = shoot ? [] : last.same_as_main || [];

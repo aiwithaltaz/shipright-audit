@@ -4,6 +4,7 @@ import { parse } from '../../shipright-audit/scripts/check-stage.mjs';
 import { normUrl } from '../../shipright-audit/scripts/browser.mjs';
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
+import { createHash } from 'node:crypto';
 
 export const readJson = (file, fallback = null) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return fallback; } };
 export const readText = file => { try { return readFileSync(file, 'utf8'); } catch { return ''; } };
@@ -145,6 +146,9 @@ export function readImprove(folder, name) {
   if (!info.audit || !isFile(join(info.audit, 'pain-map.md'))) { console.error(`${name}: the audit ${info.audit || '(none)'} named in improve.json has no pain-map.md. Run setup.mjs again.`); process.exit(2); }
   return { dir, info, save: more => { Object.assign(info, more); writeFileSync(join(dir, 'improve.json'), JSON.stringify(info, null, 2) + '\n'); } };
 }
+
+// A stamp of the mockups as they are now: another stamp in self-check.json means the check is out of date.
+export const stampOf = (dir, screens) => createHash('sha1').update(screens.map(s => `${s.slug}\n${readText(join(dir, 'mockups', `${s.slug}.html`))}`).join('\n')).digest('hex');
 
 // mockups/notes.md: one "## <Screen>" section per chosen screen, with "Change: <one line>", a pain table
 // (Pain, Status, How it is fixed or why it waits) and a "### Motion" table.
