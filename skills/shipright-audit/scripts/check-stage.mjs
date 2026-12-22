@@ -55,7 +55,7 @@ const CAUSES = ['layout', 'flow', 'copy', 'missing feature', 'data model', 'rule
 const SEVERITY_WORDS = { blocker: 4, major: 3, minor: 2, polish: 1 };
 
 // Split the file into "## Heading" sections and parse the first table in each.
-function parse(md) {
+export function parse(md) {
   const sections = {};
   let current = '_header';
   for (const line of md.split('\n')) {
