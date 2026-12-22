@@ -6,6 +6,10 @@ One section per chosen screen, with the screen's name from improve.json as its h
 
 Change: <the change in one line. It stands above the before and after pair>
 
+Layout: <1, 2 or the mix>
+
+Moved here: <each item that came from another place, with where it was, or none>
+
 | Pain | Status | How it is fixed, or why it waits |
 |---|---|---|
 | P01 | <Fixed or Later> | <how, or why it waits> |
@@ -15,3 +19,11 @@ Change: <the change in one line. It stands above the before and after pair>
 | What moves | Trigger | Token |
 |---|---|---|
 | <Send gives a little> | <press> | <--motion-fast, --ease-spring> |
+
+## Moved off these screens
+
+Every item with the verdict Move that goes to a screen with no mockup in this round. Part 2 builds from this list.
+
+| Item | From | Goes to |
+|---|---|---|
+| <Password button> | <Guests> | <Account menu> |

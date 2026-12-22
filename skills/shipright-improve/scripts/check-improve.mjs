@@ -1,22 +1,31 @@
 #!/usr/bin/env node
 // Check an improve folder against the gate. Every failure names the file, the row and what to fix.
-// Usage: node <skill>/scripts/check-improve.mjs <improve folder> [--step N]
+// Usage: node <skill>/scripts/check-improve.mjs <improve folder> [--step N | --step layout]
 //        node <skill>/scripts/check-improve.mjs --self-test
 // --step N checks the work up to and with step N only, so the gate can run after each step:
 //   1 pain-points.md    every audit pain is in it, 3 outside sources or more, no quote without its link
 //   2 ux-plan.md        a Now and a New map, every change names a pain or a research finding, the jobs' steps
-//   3 directions.md     3 directions, each with its own style tile, and "Your system, done right" when the
-//                       audit found a consistent system (or the owner wants to keep theirs)
+//   layout              Step 2c, between 2 and 3: page-plan.md has an inventory of each chosen screen with a
+//                       verdict per item (Keep, Shorten, Hide, Move, Remove) and what the verdict needs, the
+//                       repeat check, 2 apps from other categories or more, and 2 layouts per screen in
+//                       layouts/ that differ and hold no color
+//   3 directions.md     the owner's layout per screen stands in decisions.json. 3 directions, each with its
+//                       own style tile, and "Your system, done right" when the audit found a consistent
+//                       system (or the owner wants to keep theirs)
 //   4 design-system.md  the owner's direction stands in decisions.json, tokens.css, where each motion is used
 //   5 mockups/          3 screens on desktop and phone, only the motion system's curves and durations, and
-//                       every pain on a screen is Fixed or Later with a reason in mockups/notes.md
+//                       every pain on a screen is Fixed or Later with a reason in mockups/notes.md, which
+//                       also names the layout of each screen and where every moved item landed
 //   6 self-check        every lead fixed or explained, no pain called fixed that is still measured, 6 pairs
 //   7 decisions.json    a choice for every theme: "fix in code" or "mockup first"
-// Without --step it checks all 7. The curves and durations come from references/motion-system.md, or from
-// the Motion table in design-system.md when that says "Motion system: kept from the app: <why>".
+// Without --step it checks all 7, the layout step included. It never asks for a number of removed items: a
+// page where every item is Keep passes. When it passes, it prints each screen's count of items. The curves
+// and durations come from references/motion-system.md, or from the Motion table in design-system.md when
+// that says "Motion system: kept from the app: <why>".
 // Exit 0 pass, 1 fail (fix and run again), 2 usage. No dependencies.
-import { readAudit, readNotes, readMd, readJson, readText, isFile, isDir, loose, slugOf, stampOf, consistentSystem, readImprove, WIDTHS } from './read-audit.mjs';
+import { readAudit, readNotes, readPagePlan, readMd, readJson, readText, isFile, isDir, loose, wordsOf, slugOf, stampOf, consistentSystem, readImprove, WIDTHS } from './read-audit.mjs';
 import { checkMotion, motionTokens } from './motion.mjs';
+import { colorsIn, filesLoaded } from './greys.mjs';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
@@ -27,6 +36,15 @@ const QUOTE = /["“]([^"“”]+)["”]/g;
 const ID = /\b[POM]\d{2,}\b/g;
 const words = t => String(t || '').trim().split(/\s+/).filter(Boolean).length;
 const CHOICES = ['fix in code', 'mockup first'];
+const LAYOUT = 2.5; // Step 2c, "--step layout": after 2 and before 3
+const VERDICTS = ['keep', 'shorten', 'hide', 'move', 'remove'];
+// A cell that says something: not empty, not a dash, not "none" or "to do".
+const filled = t => !!wordsOf(t) && !/^(none|no|n a|tbd|todo|to do|to be decided|somewhere( else)?|elsewhere|another (screen|page|place))$/.test(wordsOf(t));
+// Is the item named in this text? Its full name, or the part before a comma or a bracket. Whole words only.
+const shortName = item => wordsOf(String(item).replace(/\([^)]*\)/g, ' ').split(/[,:;]/)[0]) || wordsOf(item);
+const mentions = (text, item) => [wordsOf(item), shortName(item)].some(n => n && ` ${wordsOf(text)} `.includes(` ${n} `));
+// Two layouts with another title, number or comment are still the same layout.
+const bare = html => html.replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|<title>[\s\S]*?<\/title>/gi, '').replace(/\blayout\s*[12]\b/gi, 'layout').replace(/\s+/g, '');
 const systemTokens = () => motionTokens(readText(join(dirname(fileURLToPath(import.meta.url)), '..', 'references', 'motion-system.md')));
 
 // Every problem in the folder up to a step, in plain words.
@@ -97,7 +115,61 @@ export function check(dir, info, step = 7) {
     if (!jobs.rows.length && jobs.head.length) errors.push('ux-plan.md, Core jobs: no job yet.');
     for (const r of jobs.rows) if (!/\d/.test(uxMd.cell(jobs, r, 'now', 1)) || !/\d/.test(uxMd.cell(jobs, r, 'new', 2))) errors.push(`ux-plan.md, Core jobs, "${r[0].slice(0, 60)}": give the steps now and the steps new as numbers.`);
   }
+  if (step < LAYOUT) return errors;
+
+  // ---- 2c. page-plan.md and layouts/ ----
+  const screens = info.screens || [];
+  if (screens.length !== 3) errors.push(`improve.json: ${screens.length} screen(s) chosen, and this version makes 3. Run pick-screens.mjs with --choose.`);
+  const plan = readPagePlan(dir, screens), planned = file('page-plan.md', 'Step 2c writes it: a verdict for every item on the 3 screens.').trim();
+  if (planned) {
+    for (const s of screens) {
+      const own = plan.screens.get(s.name), at = `page-plan.md, ${s.name}`;
+      if (!own.items.length) { errors.push(`${at}: no inventory. Under "## ${s.name}", list every item on the screen in a table with the columns Item, Verdict, Goes to and Why.`); continue; }
+      for (const i of own.items) {
+        const verdict = loose(i.verdict), name = `${at}, "${i.item.slice(0, 60)}"`;
+        if (!verdict) errors.push(`${name}: no verdict. Say Keep, Shorten, Hide, Move or Remove.`);
+        else if (!VERDICTS.includes(verdict)) errors.push(`${name}: "${i.verdict.slice(0, 40)}" is not a verdict. Say Keep, Shorten, Hide, Move or Remove.`);
+        else if (verdict === 'hide' && !filled(i.to)) errors.push(`${name}: Hide, and no trigger. Name what opens it under Goes to, like "Filters button" or "opens with the row".`);
+        else if (verdict === 'move' && !filled(i.to)) errors.push(`${name}: Move, and no place. Name the screen or the step it goes to under Goes to.`);
+        else if (verdict === 'shorten' && !filled(i.to)) errors.push(`${name}: Shorten, and no short form. Write the short form under Goes to.`);
+        else if (verdict === 'remove' && !filled(i.why)) errors.push(`${name}: Remove, and no reason. Say under Why who does not need it, or what already says it.`);
+      }
+      const counted = audit.screens.find(x => x.name === s.name)?.actions || 0;
+      if (own.items.length < counted && words(own.grouped) < 3) errors.push(`${at}: ${own.items.length} item(s), and the audit counted ${counted} actions on this screen. Add what is not listed, or a line "Grouped: ..." that says which actions stand together in one row.`);
+      for (const m of own.missing) {
+        const ids = m.match(ID) || [], wrong = ids.filter(i => !known.has(i));
+        if (!ids.length) errors.push(`${at}, Missing, "${m.slice(0, 60)}": no pain or finding behind it. Put its ID (P01, O02, M01) next to it, or drop it.`);
+        if (wrong.length) errors.push(`${at}, Missing, "${m.slice(0, 60)}": ${wrong.join(', ')} is not in pain-points.md.`);
+      }
+    }
+    if (!plan.repeat) errors.push('page-plan.md: the section "## Repeat check" is missing or empty. List what appears more than once and which copy stays, or write "None found".');
+    const others = plan.inspiration.filter(i => i.other), apps = new Set(others.map(i => wordsOf(i.app)));
+    if (apps.size < 2) errors.push(`page-plan.md, Layout inspiration: ${apps.size} app(s) from another category, and it needs 2 or more. Mark them "Other category: <which>" under Category.`);
+    for (const i of plan.inspiration) if (!i.text.match(LINK)) errors.push(`page-plan.md, Layout inspiration, "${i.app.slice(0, 40)}": no link. Add the page you opened, or take the row out.`);
+  }
+  for (const s of screens) {
+    const pair = [1, 2].map(n => ({ name: `layouts/${s.slug}-${n}.html`, html: readText(join(dir, 'layouts', `${s.slug}-${n}.html`)) }));
+    const none = pair.filter(l => !l.html.trim());
+    if (none.length) errors.push(`${s.name}: it needs 2 layouts. Missing: ${none.map(l => l.name).join(', ')}.`);
+    else if (bare(pair[0].html) === bare(pair[1].html)) errors.push(`${s.name}: ${pair[0].name} and ${pair[1].name} are the same. The 2 layouts differ in structure.`);
+    for (const l of pair) {
+      const colors = colorsIn(l.html), far = filesLoaded(l.html);
+      if (colors.length) errors.push(`${l.name}: it uses color (${colors.slice(0, 5).join(', ')}${colors.length > 5 ? `, and ${colors.length - 5} more` : ''}). A layout has greys, black and white only, so the owner judges the layout and nothing else.`);
+      if (far) errors.push(`${l.name}: it loads ${far} style or script file(s), so its colors cannot be read. Put them in the file.`);
+    }
+  }
   if (step < 3) return errors;
+
+  // ---- The owner's layout per screen ----
+  const decided = readJson(join(dir, 'decisions.json'));
+  const said = d => words(String(d?.owner_words || '').replace(/<[^>]*>/g, '')) > 0;
+  if (!decided) errors.push('decisions.json is missing, or it is not valid JSON. Write the owner\'s answers in it.');
+  else for (const s of screens) {
+    const d = (Array.isArray(decided.layouts) ? decided.layouts : []).find(x => loose(x?.screen) === loose(s.name)), choice = String(d?.choice ?? '').replace(/<[^>]*>/g, '').trim();
+    if (!choice) errors.push(`decisions.json: no layout chosen for ${s.name}. Ask the owner and wait for the answer. "You decide" is an answer, silence is not.`);
+    else if (!/\b[12]\b/.test(choice)) errors.push(`decisions.json: the layout "${choice.slice(0, 60)}" for ${s.name} names neither 1 nor 2. For a mix, name them: "1 with the search of 2".`);
+    else if (!said(d)) errors.push(`decisions.json, layout for ${s.name}: put the owner's own words in owner_words.`);
+  }
 
   // ---- 3. directions.md ----
   const di = file('directions.md', 'Step 3 writes it.'), diMd = readMd(di);
@@ -118,10 +190,7 @@ export function check(dir, info, step = 7) {
   if (step < 4) return errors;
 
   // ---- The owner's direction ----
-  const decided = readJson(join(dir, 'decisions.json'));
-  const said = d => words(String(d?.owner_words || '').replace(/<[^>]*>/g, '')) > 0;
-  if (!decided) errors.push('decisions.json is missing, or it is not valid JSON. Write the owner\'s answers in it.');
-  else {
+  if (decided) {
     const choice = String(decided.direction?.choice || '').replace(/<[^>]*>/g, '').trim();
     if (!choice) errors.push('decisions.json: no direction chosen. Ask the owner and wait for the answer. Never choose for them.');
     else {
@@ -147,8 +216,6 @@ export function check(dir, info, step = 7) {
   if (step < 5) return errors;
 
   // ---- 5. The mockups ----
-  const screens = info.screens || [];
-  if (screens.length !== 3) errors.push(`improve.json: ${screens.length} screen(s) chosen, and this version makes 3. Run pick-screens.mjs with --choose.`);
   const notes = readNotes(dir, screens);
   if (screens.length) file('mockups/notes.md', 'Step 5 writes it: per screen the change, its pains and its motion.');
   for (const s of screens) {
@@ -165,6 +232,7 @@ export function check(dir, info, step = 7) {
     if (!note.found) { errors.push(`mockups/notes.md: no section "## ${s.name}".`); }
     else {
       if (words(note.change) < 3) errors.push(`mockups/notes.md, ${s.name}: write the change in one line, "Change: ...". It stands above the before and after pair.`);
+      if (!note.layout) errors.push(`mockups/notes.md, ${s.name}: no "Layout:" line. Say which layout this mockup follows: 1, 2 or the mix.`);
       if (!note.motion.length) errors.push(`mockups/notes.md, ${s.name}: no Motion note. Say what moves, on which trigger, with which token.`);
     }
     for (const p of audit.pains.filter(x => x.screens.includes(s.name))) {
@@ -172,6 +240,16 @@ export function check(dir, info, step = 7) {
       if (!n || !n.status) errors.push(`mockups/notes.md, ${s.name}: ${p.id} (${p.summary.slice(0, 60)}) is neither Fixed nor Later.`);
       else if (words(n.text) < 3) errors.push(`mockups/notes.md, ${s.name}: ${p.id} is ${n.status}, say ${n.status === 'Fixed' ? 'how' : 'why it waits'}.`);
     }
+  }
+  // Every moved item lands: on another screen of this round, in another step of its own screen ("Moved here:"),
+  // or in the list part 2 builds from.
+  const notesMd = readMd(readText(join(dir, 'mockups', 'notes.md'))), offKey = notesMd.find(/^moved off these screens/i);
+  const off = offKey ? notesMd.table(notesMd.sections[offKey]) : { head: [], rows: [] };
+  for (const s of screens) for (const i of plan.screens.get(s.name).items.filter(x => loose(x.verdict) === 'move')) {
+    if (screens.some(o => mentions(o === s ? notes.get(o.name).here : notes.get(o.name).text, i.item))) continue;
+    const row = off.rows.find(r => r[0] && (mentions(r[0], i.item) || mentions(i.item, r[0])));
+    if (!row) errors.push(`mockups/notes.md: "${i.item.slice(0, 60)}" moved off ${s.name}, and it landed nowhere. Name it in the notes of the mockup it is in now ("Moved here: ..."), or under "## Moved off these screens" with where it goes.`);
+    else if (!filled(notesMd.cell(off, row, 'goes', 2).replace(/<[^>]*>/g, ''))) errors.push(`mockups/notes.md, Moved off these screens, "${i.item.slice(0, 60)}": say where it goes.`);
   }
   if (step < 6) return errors;
 
@@ -200,21 +278,25 @@ export function check(dir, info, step = 7) {
 // ---- Self-test: a complete folder that passes, and one failing case for each rule --------------------------
 function sample() {
   const mock = (title, extra = '') => `<!doctype html><html lang="en"><head><title>${title}</title><style id="tokens"></style><style>button { transition: transform var(--motion-fast) var(--ease-spring); } li { animation: rise var(--motion-base) var(--ease) both; }${extra} @media (prefers-reduced-motion: reduce) { * { transition: none; animation: none; } }</style></head><body><h1>${title}</h1></body></html>`;
-  const notes = (name, pain) => `## ${name}\n\nChange: One clear way to start here.\n\n| Pain | Status | How it is fixed, or why it waits |\n|---|---|---|\n${pain}\n\n### Motion\n\n| What moves | Trigger | Token |\n|---|---|---|\n| The button gives a little | Press | --motion-fast, --ease-spring |\n`;
+  const notes = (name, pain, here = '') => `## ${name}\n\nChange: One clear way to start here.\n\nLayout: 1\n\n${here}| Pain | Status | How it is fixed, or why it waits |\n|---|---|---|\n${pain}\n\n### Motion\n\n| What moves | Trigger | Token |\n|---|---|---|\n| The button gives a little | Press | --motion-fast, --ease-spring |\n`;
+  const page = (title, main) => `<!doctype html><html lang="en"><head><title>${title}</title><style>body { background: #fff; color: rgb(34, 34, 34); } a:hover { color: black; } .box { border: 1px solid hsl(0 0% 80%); }</style></head><body><h1>${title}</h1>${main}</body></html>`;
+  const inventory = (name, rows, missing = 'none') => `## ${name}\n\nThe one job: start or go on.\n\n| # | Item | Who needs it, and when | Seen elsewhere | Verdict | Goes to | Why |\n|---|---|---|---|---|---|---|\n${rows.map((r, i) => `| ${i + 1} | ${r[0]} | every visit | no | ${r[1]} | ${r[2] || ''} | ${r[3] || ''} |`).join('\n')}\n\n### Missing on this page\n\n${missing}\n`;
   return {
-    'audit/pain-map.md': `# Pain map: Demo\n\n## Screens\n\n| Screen | Job | Screenshots |\n|---|---|---|\n| Home | Start | screens/s01-desktop.png |\n| Chat | Ask | screens/s02-desktop.png |\n| Library | Find | screens/s03-desktop.png |\n| Help | Get unstuck | screens/s04-desktop.png |\n\n## Pains\n\n| ID | What happens | Where | Severity |\n|---|---|---|---|\n| P01 | No way to send | Chat, screens/s02-desktop.png | 4 |\n| P02 | The heading is cut | Home, screens/s01-desktop.png | 3 |\n| P03 | Help finds nothing | Help, screens/s04-desktop.png | 2 |\n\n## Design system\n\n4 card styles, 3 button styles, 14 spacing values (6 off-system)\n`,
+    'audit/pain-map.md': `# Pain map: Demo\n\n## Screens\n\n| Screen | Job | Primary action | Actions | Screenshots |\n|---|---|---|---|---|\n| Home | Start | New | 4 | screens/s01-desktop.png |\n| Chat | Ask | Send | 2 | screens/s02-desktop.png |\n| Library | Find | Open | 2 | screens/s03-desktop.png |\n| Help | Get unstuck | Search | 1 | screens/s04-desktop.png |\n\n## Pains\n\n| ID | What happens | Where | Severity |\n|---|---|---|---|\n| P01 | No way to send | Chat, screens/s02-desktop.png | 4 |\n| P02 | The heading is cut | Home, screens/s01-desktop.png | 3 |\n| P03 | Help finds nothing | Help, screens/s04-desktop.png | 2 |\n\n## Design system\n\n4 card styles, 3 button styles, 14 spacing values (6 off-system)\n`,
     'pain-points.md': `# Pain points: Demo\n\n## From the audit\n\n| ID | Pain | Severity | Screens |\n|---|---|---|---|\n| P01 | No way to send | Blocker | Chat |\n| P02 | The heading is cut | Major | Home |\n| P03 | Help finds nothing | Minor | Help |\n\n## From outside\n\n| ID | App | What users say | Source | Places | Checked |\n|---|---|---|---|---|---|\n| O01 | Leader A | "I can never find my old chats again" | https://example.com/a/reviews | 4 | Verified |\n| O02 | Leader B | Users like one button to start | https://example.com/b/thread | 2 | Verified |\n| O03 | Leader C | Search is slow with many chats | https://example.org/c/forum | 1 | Not verified |\n\n## Missing\n\n| ID | Feature | Apps that have it | Screens |\n|---|---|---|---|\n| M01 | Pin a chat | Leader A, https://example.com/a/help/pin | Library |\n\n## Themes\n\n| Theme | Pains | Screens | In short |\n|---|---|---|---|\n| Starting a new chat | P01, P02, O02 | Home, Chat | Nothing says how to begin |\n| Finding old work | O01, O03, M01 | Library | One long list |\n`,
     'ux-plan.md': `# UX plan: Demo\n\n## Now\n\n\`\`\`mermaid\nflowchart LR\n  Home --> Chat\n\`\`\`\n\n## New\n\n\`\`\`mermaid\nflowchart LR\n  Home --> Chat --> Library\n\`\`\`\n\n## Changes\n\n| Change | Why | Screens |\n|---|---|---|\n| One New button | P01, O02 | Home, Chat |\n| Search on top of the list | O01 | Library |\n\n## Core jobs\n\n| Job | Steps now | Steps new |\n|---|---|---|\n| Start a chat | 6 | 3 |\n`,
+    'page-plan.md': `# Page plan: Demo\n\n${inventory('Home', [['New button', 'Keep'], ['4 totals', 'Shorten', '"3 open chats"', 'P02'], ['Filters', 'Hide', '"Filters" button', 'P02'], ['Tips, 3 lines', 'Move', 'Chat, before the first message', 'P01'], ['Theme switch', 'Move', 'Settings', 'P02'], ['Second New button', 'Remove', '', 'It says what item 1 says']], '| What the user cannot see | Pain or finding |\n|---|---|\n| The last chat | O01 |')}\n${inventory('Chat', [['Message box', 'Keep'], ['Answer', 'Keep']])}\n${inventory('Library', [['List of chats', 'Keep'], ['Open', 'Keep']])}\n## Repeat check\n\nNone found\n\n## Layout inspiration\n\n| App | Category | Kind of page | The one layout idea | Link | Screenshot |\n|---|---|---|---|---|---|\n| Leader A | Same category | A list | Search stays on top | https://example.com/a/help/list | none |\n| Mailbox | Other category: email | A list | The detail opens beside the list | https://example.net/mailbox/tour | none |\n| Pipeline | Other category: sales | A list | One item at a time | https://example.net/pipeline/tour | none |\n`,
+    ...Object.fromEntries(['Home', 'Chat', 'Library'].flatMap(s => [[`layouts/${slugOf(s)}-1.html`, page(s, '<div class="box">The list, and the detail beside it</div>')], [`layouts/${slugOf(s)}-2.html`, page(s, '<div class="box">One item at a time</div>')]])),
     'directions.md': `# Directions: Demo\n\n## What looks weak now\n\nFour card styles.\n\n## A: Calm studio\n\nQuiet greys. Style tile: directions/a.html\n\n## B: Warm paper\n\nCream and ink. Style tile: directions/b.html\n\n## C: Sharp console\n\nDense and dark. Style tile: directions/c.html\n`,
     'directions/a.html': 'a', 'directions/b.html': 'b', 'directions/c.html': 'c',
     'design-system.md': `# Design system: Demo\n\n## Motion\n\n| Motion | Where it is used | Tokens |\n|---|---|---|\n| Press | every button | --motion-fast, --ease-spring |\n`,
     'tokens.css': ':root { --ease: cubic-bezier(.32,.72,0,1); --ease-spring: cubic-bezier(.34,1.56,.64,1); --motion-fast: 150ms; --motion-base: 220ms; --motion-slow: 320ms; --motion-loop: 1400ms; }\n',
     'mockups/home.html': mock('Home'), 'mockups/chat.html': mock('Chat'), 'mockups/library.html': mock('Library', ' .bone { animation: shimmer var(--motion-loop) linear infinite; }'),
-    'mockups/notes.md': `# Mockup notes\n\n${notes('Home', '| P02 | Fixed | The heading wraps now |')}\n${notes('Chat', '| P01 | Later | Sending needs the new API first |')}\n${notes('Library', '| none | | |')}`,
+    'mockups/notes.md': `# Mockup notes\n\n${notes('Home', '| P02 | Fixed | The heading wraps now |')}\n${notes('Chat', '| P01 | Later | Sending needs the new API first |', 'Moved here: Tips, from Home\n\n')}\n${notes('Library', '| none | | |')}\n## Moved off these screens\n\n| Item | From | Goes to |\n|---|---|---|\n| Theme switch | Home | Settings |\n`,
     ...Object.fromEntries(['home', 'chat', 'library'].flatMap(s => WIDTHS.flatMap(w => [[`mockups/shots/${s}-${w}.png`, 'png'], [`before-after/${s}-${w}.png`, 'png']]))),
     'self-check.md': '# Self-check\n',
     'self-check.json': '{"leads":[],"pains":[],"slop":{"before":4,"after":1}}',
-    'decisions.json': JSON.stringify({ direction: { choice: "A's colors with B's type", owner_words: 'A, but with the type of B' }, themes: [{ theme: 'Starting a new chat', choice: 'fix in code', owner_words: 'build it' }, { theme: 'Finding old work', choice: 'mockup first', owner_words: 'show me more' }] }),
+    'decisions.json': JSON.stringify({ layouts: [{ screen: 'Home', choice: '1', keep: [], owner_words: 'the first one' }, { screen: 'Chat', choice: 2, keep: [], owner_words: 'you decide' }, { screen: 'Library', choice: '1 with the search of 2', keep: ['Open'], owner_words: '1, but with the search of 2' }], direction: { choice: "A's colors with B's type", owner_words: 'A, but with the type of B' }, themes: [{ theme: 'Starting a new chat', choice: 'fix in code', owner_words: 'build it' }, { theme: 'Finding old work', choice: 'mockup first', owner_words: 'show me more' }] }),
   };
 }
 
@@ -248,6 +330,31 @@ function selfTest() {
     ['a change that names a pain nobody has', edit('ux-plan.md', 'P01, O02', 'P44'), /P44 is not in pain-points\.md/],
     ['no New map', files => { files['ux-plan.md'] = files['ux-plan.md'].replace(/## New\n[\s\S]*?(?=## Changes)/, '## New\n\nTo do.\n\n'); }, /"## New" needs its map/],
     ['a job with no step count', edit('ux-plan.md', '| 6 | 3 |', '| 6 | fewer |'), /steps now and the steps new/],
+    ['no page plan', files => { files['page-plan.md'] = null; }, /page-plan\.md is missing/],
+    ['a chosen screen with no inventory', edit('page-plan.md', '## Chat\n', '## The chat page\n'), /page-plan\.md, Chat: no inventory/],
+    ['an item with no verdict', edit('page-plan.md', '| Answer | every visit | no | Keep |', '| Answer | every visit | no | |'), /Chat, "Answer": no verdict/],
+    ['a verdict that is not one of the 5', edit('page-plan.md', '| Answer | every visit | no | Keep |', '| Answer | every visit | no | Maybe later |'), /"Maybe later" is not a verdict/],
+    ['a Hide with no trigger', edit('page-plan.md', '| Hide | "Filters" button |', '| Hide | ... |'), /"Filters": Hide, and no trigger/],
+    ['a Move with no place', edit('page-plan.md', '| Move | Settings |', '| Move | somewhere else |'), /"Theme switch": Move, and no place/],
+    ['a Shorten with no short form', edit('page-plan.md', '| Shorten | "3 open chats" |', '| Shorten | |'), /"4 totals": Shorten, and no short form/],
+    ['a Remove with no reason', edit('page-plan.md', 'It says what item 1 says', ''), /"Second New button": Remove, and no reason/],
+    ['fewer items than the audit counted actions', edit('audit/pain-map.md', '| Library | Find | Open | 2 |', '| Library | Find | Open | 9 |'), /Library: 2 item\(s\), and the audit counted 9 actions/],
+    ['something missing with no ID', edit('page-plan.md', '| The last chat | O01 |', '| The last chat | people want it |'), /Missing, "The last chat.*": no pain or finding/],
+    ['something missing with an ID nobody has', edit('page-plan.md', '| The last chat | O01 |', '| The last chat | O44 |'), /Missing, "The last chat.*": O44 is not in pain-points\.md/],
+    ['no repeat check', edit('page-plan.md', '## Repeat check\n\nNone found\n', ''), /"## Repeat check" is missing/],
+    ['1 app from another category', edit('page-plan.md', '| Pipeline | Other category: sales |', '| Pipeline | Same category |'), /1 app\(s\) from another category/],
+    ['an inspiration source with no link', edit('page-plan.md', 'https://example.net/pipeline/tour', 'seen once'), /"Pipeline": no link/],
+    ['a screen with 1 layout', files => { files['layouts/chat-2.html'] = null; }, /Chat: it needs 2 layouts\. Missing: layouts\/chat-2\.html/],
+    ['2 layouts that are the same', files => { files['layouts/chat-2.html'] = files['layouts/chat-1.html'].replace('<title>Chat', '<title>Chat, layout 2'); }, /chat-1\.html and layouts\/chat-2\.html are the same/],
+    ['a layout with a blue button', edit('layouts/home-1.html', '</style>', 'button { background: #1f6feb; }</style>'), /layouts\/home-1\.html: it uses color \(#1f6feb\)/],
+    ['a layout with a style file of its own', edit('layouts/home-1.html', '<style>', '<link rel="stylesheet" href="home.css"><style>'), /layouts\/home-1\.html: it loads 1 style or script file/],
+    ['no layout chosen for a screen', decisions(d => { d.layouts.pop(); }), /no layout chosen for Library/],
+    ['a layout that is neither 1 nor 2', decisions(d => { d.layouts[0].choice = 'the nice one'; }), /"the nice one" for Home names neither 1 nor 2/],
+    ['a layout without the owner\'s words', decisions(d => { d.layouts[0].owner_words = ''; }), /layout for Home: put the owner's own words/],
+    ['a mockup with no Layout line', edit('mockups/notes.md', 'Layout: 1\n\n', ''), /Home: no "Layout:" line/],
+    ['a moved item that landed nowhere', edit('mockups/notes.md', '| Theme switch | Home | Settings |\n', ''), /"Theme switch" moved off Home, and it landed nowhere/],
+    ['a moved item that its own screen only talks about', files => { edit('mockups/notes.md', '| Theme switch | Home | Settings |\n', '')(files); edit('mockups/notes.md', 'Change: One clear way to start here.', 'Change: The theme switch is gone from here.')(files); }, /"Theme switch" moved off Home, and it landed nowhere/],
+    ['a moved item with no place in the list', edit('mockups/notes.md', '| Theme switch | Home | Settings |', '| Theme switch | Home | |'), /Moved off these screens, "Theme switch": say where it goes/],
     ['2 directions', edit('directions.md', '## C: Sharp console', '## Sharp console'), /2 direction\(s\), and it needs 3/],
     ['a direction with no style tile', files => { files['directions/b.html'] = null; }, /B \(Warm paper\): no style tile/],
     ['2 directions with one style tile', edit('directions.md', 'directions/b.html', 'directions/a.html'), /A and B show the same style tile/],
@@ -283,8 +390,10 @@ function selfTest() {
     ['a complete improve folder', () => {}],
     ['"Your system, done right" on a consistent system', files => { edit('audit/pain-map.md', '4 card styles, 3 button styles, 14 spacing values (6 off-system)', right)(files); edit('directions.md', '## B: Warm paper', '## B: Your system, done right')(files); }],
     ['the app\'s own motion, kept with its tokens', keepOwn],
+    ['a page plan where every item is Keep', files => { files['page-plan.md'] = files['page-plan.md'].replace(/\| (Shorten|Hide|Move|Remove) \|[^|]*\|[^|]*\|/g, '| Keep | | |'); }],
+    ['fewer items than actions, with a line that says which ones are grouped', files => { edit('audit/pain-map.md', '| Library | Find | Open | 2 |', '| Library | Find | Open | 9 |')(files); edit('page-plan.md', '| 2 | Open | every visit | no | Keep |  |  |\n', '| 2 | Open | every visit | no | Keep |  |  |\n\nGrouped: Open, Pin and Share stand in row 2\n')(files); }],
     ['an explained lead', selfCheck({ leads: [{ id: 'V01', kind: 'overflow', screens: ['Home'], explained: 'the row scrolls on purpose' }] })],
-    ...[1, 2, 3, 4, 5, 6].map(s => [`--step ${s} with nothing of the later steps`, files => { const later = { 1: ['ux-plan.md'], 2: ['directions.md'], 3: ['design-system.md', 'tokens.css', 'decisions.json'], 4: ['mockups/notes.md', 'mockups/home.html', 'mockups/shots/home-1280.png'], 5: ['self-check.md', 'self-check.json', 'before-after/home-1280.png'], 6: [] }; for (let i = s; i <= 6; i++) for (const f of later[i]) files[f] = null; decisions(d => { d.themes = []; })(files['decisions.json'] ? files : sample()); }, s]),
+    ...[1, 2, LAYOUT, 3, 4, 5, 6].map(s => [`--step ${s === LAYOUT ? 'layout' : s} with nothing of the later steps`, files => { const later = { 1: ['ux-plan.md'], 2: ['page-plan.md', ...['home', 'chat', 'library'].flatMap(x => [`layouts/${x}-1.html`, `layouts/${x}-2.html`])], [LAYOUT]: ['directions.md', 'decisions.json'], 3: ['design-system.md', 'tokens.css'], 4: ['mockups/notes.md', 'mockups/home.html', 'mockups/shots/home-1280.png'], 5: ['self-check.md', 'self-check.json', 'before-after/home-1280.png'], 6: [] }; for (const i of [1, 2, LAYOUT, 3, 4, 5, 6].filter(x => x >= s)) for (const f of later[i]) files[f] = null; if (files['decisions.json']) decisions(d => { d.themes = []; if (s === 3) d.direction = {}; })(files); }, s]),
   ];
   const wrong = [];
   for (const [name, change, expected, more] of fails) {
@@ -301,11 +410,15 @@ function selfTest() {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const args = process.argv.slice(2), at = args.indexOf('--step');
   if (args[0] === '--self-test') selfTest();
-  const step = at < 0 ? 7 : Number(args[at + 1]), folder = args.find((a, i) => !a.startsWith('--') && (at < 0 || i !== at + 1));
-  if (!folder || !isDir(folder) || !(step >= 1 && step <= 7)) { console.error('usage: node <skill>/scripts/check-improve.mjs <improve folder> [--step 1 to 7] | --self-test'); process.exit(2); }
+  const step = at < 0 ? 7 : /^(layout|2c)$/i.test(args[at + 1] || '') ? LAYOUT : Number(args[at + 1]), folder = args.find((a, i) => !a.startsWith('--') && (at < 0 || i !== at + 1));
+  if (!folder || !isDir(folder) || !(step === LAYOUT || (Number.isInteger(step) && step >= 1 && step <= 7))) { console.error('usage: node <skill>/scripts/check-improve.mjs <improve folder> [--step 1 to 7, or layout] | --self-test'); process.exit(2); }
   const { dir, info } = readImprove(folder, 'check-improve');
   const errors = check(dir, info, step);
-  if (!errors.length) { console.log(`PASS: ${step === 7 ? 'the improve folder meets the gate.' : `steps 1 to ${step} meet the gate.`}`); process.exit(0); }
+  if (!errors.length) {
+    console.log(`PASS: ${step === 7 ? 'the improve folder meets the gate.' : `steps 1 to ${step === LAYOUT ? '2c' : step} meet the gate.`}`);
+    if (step >= LAYOUT) for (const [name, { counts: c }] of readPagePlan(dir, info.screens).screens) console.log(`${name}: ${c.all} items to ${c.stay}. ${c.hidden} hidden, ${c.moved} moved, ${c.removed} removed.`);
+    process.exit(0);
+  }
   console.log(`FAIL: ${errors.length} problem(s). Fix them and run this again.\n`);
   errors.forEach(e => console.log(`- ${e}`));
   process.exit(1);

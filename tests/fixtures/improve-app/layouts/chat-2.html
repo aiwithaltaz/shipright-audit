@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat, layout 2</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: #222; font: 16px/1.5 system-ui, sans-serif; }
+a { color: inherit; }
+nav { display: flex; gap: 16px; padding: 12px 24px; background: rgb(238, 238, 238); }
+main { max-width: 1040px; margin: 0 auto; padding: 24px; }
+h1 { margin: 0 0 8px; font-size: 24px; }
+p { margin: 0 0 16px; }
+.box { margin: 0 0 16px; padding: 16px; background: hsl(0 0% 94%); border: 1px solid silver; }
+.row { display: flex; gap: 8px; }
+input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid #767676; background: white; font: inherit; color: inherit; }
+button { height: 44px; padding: 0 16px; border: 1px solid #767676; background: transparent; font: inherit; color: inherit; }
+button.first { background: #333; color: white; }
+ul { list-style: none; margin: 0 0 16px; padding: 0; }
+li { padding: 12px 0; border-bottom: 1px solid lightgray; }
+footer { padding: 16px 24px; border-top: 1px solid gray; font-size: 14px; }
+footer p { margin: 0; }
+.two { display: grid; grid-template-columns: 1fr 2fr; gap: 24px; }
+@media (max-width: 700px) { .two { display: block; } }
+</style>
+</head>
+<body>
+<nav aria-label="Main"><a href="#">Home</a><a href="#">Chat</a><a href="#">Library</a></nav>
+<main>
+<div class="two">
+<section class="box"><h2>Page 4, sample</h2><p>The tenant gives notice 60 days before the end.</p></section>
+<section><div class="row"><h1>Lease agreement</h1><button type="button">Chat options</button></div>
+<div class="box"><p>The notice period is 60 days.</p><button type="button">Answer actions</button></div>
+<div class="box"><label for="message">Message</label><div class="row"><input id="message" type="text"><button class="first" type="button">Send</button></div><p>Model: Standard</p></div></section>
+</div>
+</main>
+<footer><p>Best at: checking an answer against its page</p><p>Gives up: less room for the answer, and on a phone the page comes first</p></footer>
+</body>
+</html>

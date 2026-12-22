@@ -422,6 +422,13 @@ if (hasPw) {
   await run12(ok, { hasPw });
 }
 
+// 29. Improve 0.12.1: the page plan, the grey box layouts and the owner's choice per screen
+// (tests/v12-1.mjs).
+{
+  const { run121 } = await import('./v12-1.mjs');
+  await run121(ok, { hasPw });
+}
+
 // 12. The gate runs from the command line with a relative path (the Windows bug in 0.3 skipped it silently)
 r = run(['skills/shipright-audit/scripts/check-stage.mjs', 'skills/shipright-audit/templates/pain-map.md']);
 ok('gate runs from the command line and fails an unfilled template', r.status === 1 && /^FAIL/.test(r.stdout), `exit ${r.status}`);

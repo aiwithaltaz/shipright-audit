@@ -106,12 +106,13 @@ export function pickTests(ok) {
 }
 
 const PLAN = ['pain-points.md', 'ux-plan.md', 'directions.md', 'directions/a.html', 'directions/b.html', 'directions/c.html', 'design-system.md', 'decisions.json'];
-// An improve folder with the 3 chosen screens, the fixture's plan files, tokens, mockups and notes. change(file, text)
+const LAYOUTS = ['page-plan.md', ...['home', 'chat', 'library'].flatMap(s => [`layouts/${s}-1.html`, `layouts/${s}-2.html`])]; // since 0.12.1
+// An improve folder with the 3 chosen screens, the fixture's plan files, page plan, layouts, tokens, mockups and notes. change(file, text)
 // may return another text for a file, to plant a problem.
 export function improved(change = (f, t) => t) {
   const p = project(), dir = folderOf(run('setup.mjs', [], { cwd: p.cwd }));
   run('pick-screens.mjs', [dir, '--choose', 'Home, Chat, Library']);
-  for (const f of [...PLAN, 'tokens.css', 'mockups/home.html', 'mockups/chat.html', 'mockups/library.html', 'mockups/notes.md']) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), change(f, readFileSync(join(FIX, f), 'utf8'))); }
+  for (const f of [...PLAN, ...LAYOUTS, 'tokens.css', 'mockups/home.html', 'mockups/chat.html', 'mockups/library.html', 'mockups/notes.md']) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), change(f, readFileSync(join(FIX, f), 'utf8'))); }
   return { ...p, dir };
 }
 const pngs = dir => (existsSync(dir) ? readdirSync(dir).filter(n => n.endsWith('.png')).sort() : []);

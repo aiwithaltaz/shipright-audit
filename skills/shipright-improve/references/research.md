@@ -2,7 +2,7 @@
 
 Read this in Step 1. It is live research: open pages today. What you remember about an app is a hint for where to look, never a source.
 
-**Contents:** Pick the apps · Where to look · How to search · Verified or Not verified · How to cite · Quotes · What to write down · Stop when · Never
+**Contents:** Pick the apps · Layout inspiration, from two places · Where to look · How to search · Verified or Not verified · How to cite · Quotes · What to write down · Stop when · Never
 
 ## Pick the apps
 
@@ -11,6 +11,21 @@ Read this in Step 1. It is live research: open pages today. What you remember ab
 - 2 to 4 leaders the app's users already know.
 - 1 newer app that people praise. New apps show where the category is going.
 - Same job, not same look. A booking app for salons learns from booking apps, not from the prettiest landing page.
+
+## Layout inspiration, from two places
+
+For Step 2c. Pain points tell you what to fix. This tells you how others lay out a page like yours.
+
+1. **Direct competitors:** the apps you picked above. How do they lay out the same job?
+2. **2 or 3 apps from other categories that solve the same kind of page well.** Pick them by the kind of page, not by industry: a list to work through, a dashboard, an editor, a setup flow, a detail page, a chat. A guest list to chase is the same kind of page as an inbox or a sales pipeline. `page-layout.md` lists the kinds.
+
+For each app, one row under "Layout inspiration" in `page-plan.md`:
+
+- **A link that you opened today:** a help page, a product page, a review with pictures. Galleries of real product screens are fine. No sign-in: a page that asks for one is not a source.
+- **A screenshot when you can take one,** in `<improve>/references/`. For the owner's eyes only. None possible: the link is enough.
+- **The one layout idea it teaches,** as a pattern: "the list stays put and the detail opens beside it". When you cannot say it without naming a color or a font, it is not a layout idea.
+
+Patterns only, never a copy: no text, no icons, no images, and not a whole page redrawn with your labels.
 
 ## Where to look
 

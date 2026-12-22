@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.12.1-beta.1 (2026-12-21)
+
+0.12 planned a better structure for the whole app and gave it 3 looks. It skipped the step in between: taking one crowded page, asking of every item "does this belong here?", and laying the page out again. New colors on a crowded page still give a crowded page. Improve now does that work on each of the 3 screens, shows the layout in grey boxes first, and only then talks about style.
+
+- **A new Step 2c, "Rework each page",** after the owner's 3 screens are in and before the directions. The other steps keep their numbers. The owner now sees screens, layout, look, themes, in that order, and is asked 4 times.
+- **A verdict for every item on the page (`page-plan.md`, with a template).** Keep, Shorten, Hide, Move or Remove, each with what it needs: the short form, the trigger that opens it, the place it goes to, or the reason. A main action, a price, a warning, an error or the state the user is in is never hidden. A page that is fine may keep everything. It also holds a repeat check, and up to 3 missing things per screen, each with a pain or finding ID.
+- **Layout ideas from other categories.** `research.md` now asks for 2 or 3 apps that solve the same kind of page well in another industry, next to the direct competitors: a guest list to chase is the same kind of page as an inbox.
+- **Two layouts per screen, in grey boxes (`layouts/`).** They differ in structure, and each says what it is best at and what it gives up. `shoot-mockups.mjs --layouts` saves them at 1280 and 390. New `references/page-layout.md`: kinds of page and the structures that suit them, grouping, one thing first, where to put what is needed sometimes, steps or one page, phone, and a worked example.
+- **The owner sees everything that moves.** Every Hide, Move and Remove is listed in one line, and the question is "Which layout for each screen? And is there anything on the list you want to keep where it is?" The answer goes under `layouts` in `decisions.json`, in the owner's words. Unattended runs stop there.
+- **Later steps follow the layout.** All 3 style tiles share the chosen layout, so the owner compares the look only: the "focus" dial in `directions.md` became "emphasis". Each mockup names its layout, and every moved item lands in a mockup's notes or under "Moved off these screens", where part 2 will find it. The reply gives the count per screen ("Guests: 24 items to 13. 5 hidden, 4 moved, 2 removed.").
+- **Real people stay out of layouts and mockups.** When a before picture shows personal data, the reply says to keep it private.
+- **The gate has a step called `layout`.** `--step layout` checks everything up to Step 2c, and `--step 3` and later include it. It fails on an item with no verdict or with half of one, fewer items than the audit counted actions with no word on which are grouped, a missing thing with no ID, no repeat check, fewer than 2 apps from other categories, a screen without 2 different layouts, any color in a layout, no layout choice, and a moved item that landed nowhere. It never asks for a number of removed items. When it passes, it prints the count per screen.
+- **For an improve folder that 0.12.0 started:** from `--step 3` on, the gate now asks for the page plan, the layouts and the owner's choice. Do Step 2c first.
+- **Tests:** `tests/v12-1.mjs`, a page plan and 6 layouts in the `improve-app` fixture, and a failing case for each new rule in the gate's self-test. Nothing changed in the audit skill.
+
 ## 0.12.0-beta.1 (2026-12-21)
 
 The audit finds what is wrong. 0.12 adds a second skill in the same plugin, **improve**, that designs what is better and shows it next to the current screens. Part 1 stops at mockups and the owner's choices, and changes nothing in the app. Part 2 (building it in code and checking again) comes later.
