@@ -11,6 +11,8 @@ export const readText = file => { try { return readFileSync(file, 'utf8'); } cat
 export const isDir = p => { try { return statSync(p).isDirectory(); } catch { return false; } };
 export const isFile = p => { try { return statSync(p).isFile(); } catch { return false; } };
 export const loose = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// The words of a text in any script: an item on the page may be named in Arabic or Greek.
+export const wordsOf = t => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 export const slugOf = t => loose(String(t).replace(/\([^)]*\)/g, ' ')).split(' ').slice(0, 6).join('-') || loose(t).replace(/ /g, '-') || 'screen';
 export const WIDTHS = [1280, 390];
 export const SEVERITY = { 4: 'Blocker', 3: 'Major', 2: 'Minor', 1: 'Polish' };
@@ -93,7 +95,9 @@ export function readAudit(dir) {
       const page = crawled.find(s => ids.includes(s.id) && s.shots[w] && isFile(join(dir, 'screens', s.shots[w])));
       before[w] = own || (page ? `screens/${page.shots[w]}` : null);
     }
-    return { name: r[0], plain: plainName(r[0]), slug: slugOf(r[0]), job: cell(st, r, 'job', 1), cited, ids, before, url: crawled.find(s => ids.includes(s.id))?.url || null };
+    // How many actions the audit counted on it. Only the column called Actions, never "Primary action".
+    const at = st.head.findIndex(h => /^(number of )?actions\b/.test(h));
+    return { name: r[0], plain: plainName(r[0]), slug: slugOf(r[0]), job: cell(st, r, 'job', 1), actions: Number((String(r[at] || '').match(/\d+/) || [0])[0]), cited, ids, before, url: crawled.find(s => ids.includes(s.id))?.url || null };
   });
 
   const pt = table(sections['Pains'] || []);
@@ -150,14 +154,45 @@ export function readImprove(folder, name) {
 // A stamp of the mockups as they are now: another stamp in self-check.json means the check is out of date.
 export const stampOf = (dir, screens) => createHash('sha1').update(screens.map(s => `${s.slug}\n${readText(join(dir, 'mockups', `${s.slug}.html`))}`).join('\n')).digest('hex');
 
-// mockups/notes.md: one "## <Screen>" section per chosen screen, with "Change: <one line>", a pain table
-// (Pain, Status, How it is fixed or why it waits) and a "### Motion" table.
+// The section of a file that belongs to a chosen screen: its heading is the screen's name.
+const sectionOf = (sections, s) => Object.keys(sections).find(k => loose(k) === loose(s.name)) || Object.keys(sections).find(k => slugOf(k) === s.slug);
+const unmark = t => String(t || '').replace(/<[^>]*>/g, '').replace(/[*`]/g, '').trim();
+// "Label: text" on a line of its own, bold or in a list. Null when the line is not there.
+const labelled = (lines, label) => { const l = lines.find(x => new RegExp(`^\\s*[-*]?\\s*\\**${label}\\**\\s*:`, 'i').test(x)); return l === undefined ? null : unmark(l.replace(/^[^:]*:/, '')); };
+
+// page-plan.md: one "## <Screen>" section per chosen screen, with its inventory (the tables with a Verdict
+// column), a "Grouped:" line and "### Missing on this page", then "## Repeat check" and "## Layout
+// inspiration". Counts are of items: what stays in view is Keep and Shorten.
+export function readPagePlan(dir, screens) {
+  const { sections, table, cell, find } = readMd(readText(join(dir, 'page-plan.md')));
+  const out = { screens: new Map(), repeat: null, inspiration: [] };
+  for (const s of screens) {
+    const lines = sections[sectionOf(sections, s)] || [];
+    const from = lines.findIndex(l => /^###\s.*\bmissing\b/i.test(l)), next = from < 0 ? -1 : lines.findIndex((l, i) => i > from && /^###\s/.test(l)), to = next < 0 ? lines.length : next;
+    const own = from < 0 ? lines : [...lines.slice(0, from), '', ...lines.slice(to)], lacks = from < 0 ? [] : lines.slice(from + 1, to);
+    // A long inventory may stand in more than one table, one per part of the page.
+    const blocks = [[]];
+    for (const l of own) { if (l.trim().startsWith('|')) blocks[blocks.length - 1].push(l); else if (blocks[blocks.length - 1].length) blocks.push([]); }
+    const items = blocks.map(table).filter(t => t.head.some(h => h.includes('verdict'))).flatMap(t => t.rows.map(r => ({ item: unmark(cell(t, r, 'item', 1)), verdict: unmark(cell(t, r, 'verdict')), to: unmark(cell(t, r, 'goes')), why: unmark(cell(t, r, 'why')) }))).filter(i => wordsOf(i.item));
+    const listed = [...table(lacks).rows.map(r => r.join(' | ')), ...lacks.filter(l => /^\s*([-*]|\d+[.)])\s+\S/.test(l)).map(l => l.replace(/^\s*([-*]|\d+[.)])\s+/, ''))].filter(l => wordsOf(l) && !/^\W*(none|nothing)( is missing| found)?\W*$/i.test(l));
+    const count = v => items.filter(i => loose(i.verdict) === v).length;
+    out.screens.set(s.name, { items, grouped: labelled(own, 'grouped'), missing: listed, counts: { all: items.length, stay: count('keep') + count('shorten'), hidden: count('hide'), moved: count('move'), removed: count('remove') } });
+  }
+  const repeat = find(/\brepeat check\b/i), ideas = find(/\binspiration\b/i);
+  if (repeat) out.repeat = sections[repeat].join('\n').trim();
+  if (ideas) { const t = table(sections[ideas]); out.inspiration = t.rows.map(r => ({ app: unmark(r[0]), other: /\bother\b/i.test(cell(t, r, 'category', 1)), text: r.join(' | ') })).filter(r => r.app); }
+  return out;
+}
+
+// mockups/notes.md: one "## <Screen>" section per chosen screen, with "Change: <one line>", "Layout: <1, 2 or
+// the mix>", "Moved here:", a pain table (Pain, Status, How it is fixed or why it waits) and a "### Motion"
+// table.
 export function readNotes(dir, screens) {
   const text = readText(join(dir, 'mockups', 'notes.md'));
   const { sections, table } = readMd(text);
   const out = new Map();
   for (const s of screens) {
-    const key = Object.keys(sections).find(k => loose(k) === loose(s.name)) || Object.keys(sections).find(k => slugOf(k) === s.slug);
+    const key = sectionOf(sections, s);
     const lines = key ? sections[key] : [];
     const at = lines.findIndex(l => /^###\s+motion\b/i.test(l));
     const main = at < 0 ? lines : lines.slice(0, at);
@@ -167,7 +202,7 @@ export function readNotes(dir, screens) {
       if (id) pains.set(id, { status: /^\**fixed\b/i.test(r[1] || '') ? 'Fixed' : /^\**(later|not fixed)\b/i.test(r[1] || '') ? 'Later' : null, text: (r[2] || '').trim() });
     }
     const change = ((main.find(l => /^\s*[-*]?\s*\**change\**\s*:/i.test(l)) || '').replace(/^[^:]*:\**\s*/, '')).trim();
-    out.set(s.name, { found: !!key, change, pains, motion: at < 0 ? [] : table(lines.slice(at)).rows });
+    out.set(s.name, { found: !!key, change, layout: labelled(main, 'layout') || '', here: labelled(main, 'moved here') || '', text: lines.join('\n'), pains, motion: at < 0 ? [] : table(lines.slice(at)).rows });
   }
   return out;
 }

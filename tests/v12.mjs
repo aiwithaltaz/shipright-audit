@@ -106,8 +106,8 @@ export function pickTests(ok) {
 }
 
 const PLAN = ['pain-points.md', 'ux-plan.md', 'directions.md', 'directions/a.html', 'directions/b.html', 'directions/c.html', 'design-system.md', 'decisions.json'];
-const LAYOUTS = ['home', 'chat', 'library'].flatMap(s => [`layouts/${s}-1.html`, `layouts/${s}-2.html`]); // since 0.12.1
-// An improve folder with the 3 chosen screens, the fixture's plan files, layouts, tokens, mockups and notes. change(file, text)
+const LAYOUTS = ['page-plan.md', ...['home', 'chat', 'library'].flatMap(s => [`layouts/${s}-1.html`, `layouts/${s}-2.html`])]; // since 0.12.1
+// An improve folder with the 3 chosen screens, the fixture's plan files, page plan, layouts, tokens, mockups and notes. change(file, text)
 // may return another text for a file, to plant a problem.
 export function improved(change = (f, t) => t) {
   const p = project(), dir = folderOf(run('setup.mjs', [], { cwd: p.cwd }));
