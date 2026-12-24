@@ -56,7 +56,7 @@ Every visit: in view. Sometimes: one click away, behind a trigger that says what
 
 ## Short forms
 
-A short form keeps the word the user decides with. "March 12, Tasting evening" as "Mar 12" is short, and nobody knows any more what the day is. "Tasting, Mar 12" is as short, and they do.
+A short form keeps the word the user decides with. "June 4, Tasting evening" as "Jun 4" is short, and nobody knows any more what the day is. "Tasting, Jun 4" is as short, and they do.
 
 For each Shorten, write one line under Why: `Lost: <what the short form drops>, <why nobody misses it>`. Cannot finish that line? Then the short form is too short.
 

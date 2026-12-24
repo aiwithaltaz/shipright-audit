@@ -20,6 +20,8 @@ let r = run(['skills/shipright-audit/scripts/check-stage.mjs', '--self-test']);
 ok('gate script self-test', r.status === 0, r.stdout.trim().split('\n').pop());
 r = run(['skills/shipright-improve/scripts/check-improve.mjs', '--self-test']);
 ok('improve gate script self-test', r.status === 0, r.stdout.trim().split('\n').pop());
+r = run(['skills/shipright-build/scripts/check-build.mjs', '--self-test']);
+ok('build gate script self-test', r.status === 0, r.stdout.trim().split('\n')[0]);
 r = run(['benchmarks/tools/score.mjs', '--self-test']);
 ok('scorer self-test', r.status === 0, r.stdout.trim().split('\n').pop());
 
@@ -31,8 +33,8 @@ ok('Claude marketplace.json', !!market?.name && !!market?.owner?.name && market?
 ok('Codex plugin.json', codex?.name === 'shipright-audit' && codex?.skills === './skills/');
 ok('versions match', plugin?.version === codex?.version && plugin?.version === pkg?.version, `${plugin?.version} / ${codex?.version} / ${pkg?.version}`);
 
-// 3. The 2 skills: frontmatter, size, and every file they point to exists
-for (const [name, label] of [['shipright-audit', 'skill'], ['shipright-improve', 'improve skill']]) {
+// 3. The 3 skills: frontmatter, size, and every file they point to exists
+for (const [name, label] of [['shipright-audit', 'skill'], ['shipright-improve', 'improve skill'], ['shipright-build', 'build skill']]) {
   const text = readFileSync(join(root, 'skills', name, 'SKILL.md'), 'utf8');
   const fm = text.match(/^---\n([\s\S]*?)\n---/);
   const desc = fm?.[1].match(/description:\s*(.+)/)?.[1] || '';
@@ -427,6 +429,13 @@ if (hasPw) {
 {
   const { run121 } = await import('./v12-1.mjs');
   await run121(ok, { hasPw });
+}
+
+// 30. Build, added in 0.13: setup, the live block, the comparison with the mockup, the gate and the database
+// rules, and the improve fixes of its first real run (tests/v13.mjs).
+{
+  const { run13 } = await import('./v13.mjs');
+  await run13(ok, { hasPw });
 }
 
 // 12. The gate runs from the command line with a relative path (the Windows bug in 0.3 skipped it silently)

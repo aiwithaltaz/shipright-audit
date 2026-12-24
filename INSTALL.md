@@ -50,7 +50,15 @@ After an audit, the second skill plans a better structure, cleans up each page i
 /shipright-audit:improve
 ```
 
-Both skills come with the one plugin.
+When you approved the design, the third skill builds it, one theme at a time:
+
+```
+/shipright-audit:build
+```
+
+Audit and improve change nothing in your app. Build makes changes in your code, on a new branch, with sample data only. It never pushes, merges or deploys without your yes. Run it in the folder with your app's code. It needs git.
+
+All three skills come with the one plugin.
 
 ## Codex
 
@@ -65,15 +73,15 @@ codex plugin add shipright-audit@shipright-audit
 npx skills add aiwithaltaz/shipright-audit
 ```
 
-This copies the skills into your agent's skills folder: `shipright-audit` (finds the problems) and `shipright-improve` (plans and mocks up the better version). Install both: improve runs the audit's scripts, so the two folders must sit next to each other. Add `--global` to install it for every project.
+This copies the skills into your agent's skills folder: `shipright-audit` (finds the problems), `shipright-improve` (plans and mocks up the better version) and `shipright-build` (builds it in your code, on a new branch). Install all three: each one runs scripts of the ones before it, so the folders must sit next to each other. Add `--global` to install it for every project.
 
 ## Cursor
 
-Copy `.cursor/rules/shipright-audit.mdc`, `.cursor/rules/shipright-improve.mdc` and `AGENTS.md` into your project. The rules are agent-requested: Cursor loads the first when you ask for a review, and the second when you ask for a better design after one. For the scripts, copy the `skills` folder too, with both skills in it.
+Copy the 3 files in `.cursor/rules/` and `AGENTS.md` into your project. The rules are agent-requested: Cursor loads the first when you ask for a review, the second when you ask for a better design after one, and the third when you ask to build it. For the scripts, copy the `skills` folder too, with all three skills in it.
 
 ## Other agents
 
-Copy `AGENTS.md` into your project root. It only applies when you ask for an app review, or for a better design after one. The scripts it names are in the `skills` folder: copy both skills, next to each other.
+Copy `AGENTS.md` into your project root. It only applies when you ask for an app review, for a better design after one, or to build that design. The scripts it names are in the `skills` folder: copy all three skills, next to each other.
 
 ## Browser tools (automatic)
 

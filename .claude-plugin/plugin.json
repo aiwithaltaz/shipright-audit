@@ -1,7 +1,7 @@
 {
   "name": "shipright-audit",
-  "version": "0.12.1-beta.1",
-  "description": "Audits an existing app like an expert Staff Product Designer: a ranked pain map with evidence, Keeps, fixes and the test that proves each fix. Then improve plans a better design and shows 3 redesigned screens as mockups. Changes nothing in the app.",
+  "version": "0.13.0-beta.1",
+  "description": "Three skills for an app you already built. Audit reviews it like an expert Staff Product Designer: a ranked pain map with evidence. Improve designs the better version as mockups. Both change nothing in the app. Build puts the approved design in your code, on a new branch, one theme at a time, with sample data, and goes live only with your yes.",
   "author": {
     "name": "Altaz Lavji",
     "url": "https://github.com/aiwithaltaz"

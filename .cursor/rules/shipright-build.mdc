@@ -1,0 +1,9 @@
+---
+description: Use when the user asks to build an approved ShipRight design in the app ("build it", "put it in my app", "make it real"). Changes the app's code, on a new branch, with sample data only.
+globs:
+alwaysApply: false
+---
+
+Follow the "Build, after improve" part of `AGENTS.md` at the root of the shipright-audit repo (copy it into this project if it is not here).
+For the full version with references, templates and scripts, use `skills/shipright-build/SKILL.md`. It needs `skills/shipright-audit/` and `skills/shipright-improve/` next to it.
+The live app and its real data are never at risk: when a step could touch either, stop and ask. No approved design yet: offer improve first. Wait for the owner's go, for the OK after each theme, and for a yes to each of push, merge and deploy.

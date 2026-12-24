@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "shipright-audit",
-      "description": "UX audit with evidence, then improve: a better design as mockups of 3 screens. Changes nothing in your app.",
+      "description": "UX audit with evidence, then improve: a better design as mockups. Both change nothing in your app. Then build: the design in your code, on a branch, and live only with your yes.",
       "source": "./",
       "category": "productivity"
     }
