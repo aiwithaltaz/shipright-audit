@@ -144,7 +144,7 @@ let rest = null;
 for (const e of all('--explain')) {
   if (/^\s*rest\s*[:=]\s*later\b.{4,}/i.test(e)) { rest = e.replace(/^\s*rest\s*[:=]\s*/i, '').trim(); continue; }
   const [, id, why] = e.match(/^\s*(D\d+)\s*[:=]\s*(.+)$/s) || [], d = last.differences.find(x => x.id === id);
-  if (!why || why.trim().split(/\s+/).length < 3) await fail('--explain needs a difference and a reason, like --explain "D02: native date field kept, it works better on phones".');
+  if (!why || why.trim().split(/\s+/).length < 3) await fail('--explain needs a difference and a reason, like --explain "D02: file picker of the phone kept, it opens the photos too".');
   if (!d) await fail(`${id} is not in ${file}. The differences there are: ${last.differences.map(x => x.id).join(', ') || 'none'}.`);
   reasons.set(same(d), why.trim());
 }

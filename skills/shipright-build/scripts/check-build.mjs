@@ -221,7 +221,7 @@ function sample() {
   const at = n => new Date(Date.UTC(2026, 11, 20, 9, n)).toISOString(), stamp = 'stamp-of-the-end';
   const note = (name, commit, screens, pains, more = '') => `# ${name}\n\nCommit: ${commit}\nScreens: ${screens}\n\n## Pains\n\n| Pain | Result | What I did and saw |\n|---|---|---|\n${pains}\n\n## Moved items\n\n| Item | Now at |\n|---|---|\n| Settings card | Account menu |\n\n## Rules that changed\n\n| Rule | Test |\n|---|---|\n| Only open chats count | chats.test.js, "counts open chats" |\n\n${more}`;
   const run = (name, more = {}) => ({ name, commit: 'bbbbbbb222', build: { command: 'npm run build', ok: true, problems: 0, lines: [] }, lint: { command: 'npm run lint', ok: false, problems: 2, lines: ['a.js: error: x'] }, test: { command: 'npm test', ok: true, problems: 0, lines: [] }, ...more });
-  const match = name => ({ screen: name, made_from: stamp, differences: [{ id: 'D01', what: 'size', said: 'Date field: 40px high, the mockup has 44px', explained: 'native date field kept, it works better on phones' }] });
+  const match = name => ({ screen: name, made_from: stamp, differences: [{ id: 'D01', what: 'size', said: 'Add a file button: 40px high, the mockup has 48px', explained: 'file picker of the phone kept, it opens the photos too' }] });
   const d = (kind, about, n, asked, owner_words) => ({ kind, ...(about ? { about } : {}), answer: 'yes', asked, owner_words, at: at(n) });
   const files = {
     'improve/pain-points.md': '## Themes\n\n| Theme | Pains | Screens | In short |\n|---|---|---|---|\n| Starting a new chat | P01, O01 | Home, Chat | x |\n| Finding old work | P02 | Library, Help | y |\n| Choosing a model | P03 | Chat | z |\n',
@@ -319,7 +319,7 @@ function selfTest() {
     ['"no mockup needed" for a new layout', both(edit(T2, '## Pains', 'No mockup needed: Help: it is a new page layout\n\n## Pains')), /for a change of words, a rule or a color role only/],
     ['a picture at one width only', s => { s.files['match/home-390.png'] = null; }, /Home: no picture at 390/],
     ['never compared with the mockup', s => { s.files['match/home.json'] = null; }, /Home: it was not compared with its mockup/],
-    ['a difference with no reason', json('match/library.json', j => { j.differences[0].explained = null; }), /match\/library\.json, D01: Date field: 40px high, the mockup has 44px/],
+    ['a difference with no reason', json('match/library.json', j => { j.differences[0].explained = null; }), /match\/library\.json, D01: Add a file button: 40px high, the mockup has 48px/],
     ['a theme with no OK', without('theme', 'Starting'), /"Starting a new chat": no OK from the owner/],
     ['something that needs a yes, with none', both(edit('build-plan.md', '| New package: tiny-search | Finding old work | search |', '| New package: tiny-search | Finding old work | search |\n| New service: a mail sender | Finding old work | mail |')), /"New service: a mail sender": its theme is built, and the owner's answer/],
     ['a package nobody said yes to', s => { s.facts.packages.push('left-lib'); }, /the package left-lib was added/],

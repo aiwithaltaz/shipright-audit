@@ -1,0 +1,12 @@
+{
+  "decisions": [
+    {
+      "kind": "<plan, skip, theme, all, needs yes, mockup, test data, unsaved work, push, merge or deploy>",
+      "about": "<the theme, the screen, or the line under Needs your yes. Empty for plan and all>",
+      "answer": "<yes or no. For a skipped theme: skip>",
+      "asked": "<your question, as the owner read it>",
+      "owner_words": "<what the owner wrote>",
+      "at": "<the time, like 2026-01-31T14:05:00Z>"
+    }
+  ]
+}
