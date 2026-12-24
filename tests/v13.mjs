@@ -10,6 +10,7 @@ import { spawnSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { improved } from './v12.mjs';
+import { checkMigrations } from '../skills/shipright-build/scripts/migrations.mjs';
 import { stampsOf } from '../skills/shipright-improve/scripts/read-audit.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -194,10 +195,68 @@ export async function matchTests(ok, hasPw) {
   ok('build match: motion that is not in the design system is a difference', moves.status === 1 && saysOf(moves).some(s => /Ask button or link: moves in 400ms/.test(s)) && saysOf(moves).some(s => /curve/.test(s)) && moves.json.differences.every(d => d.what === 'motion'), saysOf(moves).join(' | ').slice(0, 500));
   const why = await runAsync(M, [moves.d, '--screen', 'Home', '--url', url, ...moves.json.differences.flatMap(d => ['--explain', `${d.id}: the slow one is easier to follow`])]);
   ok('build match: a difference with a reason stays explained in the next run', why.status === 0 && /explained/.test(why.stdout), why.stdout.trim().split('\n').at(-2));
+  const [plain, quick] = await Promise.all([
+    runAsync(M, [good.d, '--picture', '--screen', 'Home', '--url', url]),
+    (async () => { writeFileSync(join(wrong.d, 'mockups', 'help.html'), '<!doctype html><html><head><title>Help</title><style id="tokens"></style></head><body><h1 style="color: var(--accent)">Help</h1></body></html>'); return runAsync(M, [wrong.d, '--mockup', '--screen', 'Help']); })(),
+  ]);
+  ok('build match: --picture and --mockup make their pictures at both widths, and a quick mockup gets the approved tokens', plain.status === 0 && quick.status === 0 && [1280, 390].every(w => existsSync(join(wrong.d, 'mockups', 'shots', `help-${w}.png`)) && existsSync(join(good.d, 'match', `home-${w}.png`))) && /--accent: #1f6b4a/.test(readFileSync(join(wrong.d, 'mockups', 'help.html'), 'utf8')), `${plain.stderr} ${quick.stderr}`.trim().slice(0, 300));
   server.close();
 }
 
+// ---- 5. The gate and the migrations -------------------------------------------------------------------------
+export async function gateTests(ok) {
+  const self = run(join(B, 'check-build.mjs'), ['--self-test']);
+  ok('build gate: --self-test, one failing case per rule and a complete folder', self.status === 0 && /cases, each caught by its own message/.test(self.stdout), self.stdout.trim().split('\n').join(' ').slice(0, 300));
+
+  const m = (path, text, more = {}) => checkMigrations([{ path, text, status: 'added' }], more), way = '\n-- Way back:\n-- undo the step above;\n';
+  const is = (list, re) => list.length === 1 && re.test(list[0]);
+  ok('build migrations: dropping a column fails, a column that may be empty with a way back passes, a table with no access rules fails',
+    is(m('migrations/3.sql', `ALTER TABLE "public"."chats" DROP COLUMN color;${way}`), /drops something from chats/) && m('migrations/3.sql', `alter table chats add column if not exists sent_at timestamptz null;${way}`).length === 0 && is(m('migrations/3.sql', `create table if not exists pins (id int);${way}`), /new table pins has no access rules/));
+  const rules = 'create table public.pins (id int, owner uuid);\nalter table public.pins enable row level security;\ncreate policy "own" on public.pins for all using (auth.uid() = owner);';
+  ok('build migrations: with rules in the database it passes, with a rule that lets anyone write it fails', m('supabase/migrations/4.sql', rules + way, { rls: true }).length === 0 && is(m('supabase/migrations/4.sql', rules.replace('auth.uid() = owner', 'true') + way, { rls: true }), /anyone may write to pins/) && is(m('supabase/migrations/4.sql', `create table pins (id int);${way}`, { rls: true, access: [{ table: 'pins', where: 'server.js', row: [] }], exists: () => true }), /turn on row level security/));
+  const cases = [
+    ['a rename', 'alter table chats rename to talks;', /renames/], ['a new type', 'alter table chats alter column n type bigint;', /type of something/], ['a required column', 'alter table chats add column n int not null;', /required column/], ['now required', 'alter table chats alter column n set not null;', /required/],
+    ['emptied', 'truncate table chats;', /empties chats/], ['deleted rows', 'delete from chats where old;', /deletes rows/], ['changed rows', "update chats set title = 'x';", /changes rows/], ['a dropped table', 'drop table if exists chats cascade;', /drops the table chats/], ['rules off', 'alter table chats disable row level security;', /turns off the access rules/], ['a hidden drop', 'alter table chats add column a int, drop column b;', /drops something/],
+  ].filter(([, sql, re]) => !is(m('db/migrations/5.sql', sql + way), re)).map(([n]) => n);
+  ok('build migrations: 10 more ways to harm data that is there each fail by name', !cases.length, cases.join(', '));
+  const knex = (up, down = "t.dropColumn('sent_at')") => `exports.up = k => k.schema.alterTable('chats', t => { ${up} });\nexports.down = k => k.schema.alterTable('chats', t => { ${down} });`;
+  ok('build migrations: the same in a migration tool, where the way back may drop what the way there added', m('migrations/6.js', knex("t.timestamp('sent_at').nullable()")).length === 0 && is(m('migrations/6.js', knex("t.dropColumn('color')")), /takes something away/) && is(m('db/migrate/7.rb', "class A < ActiveRecord::Migration\n def change\n  remove_column :chats, :color, :string\n end\nend"), /takes something away/) && m('db/migrate/7.rb', "class A < ActiveRecord::Migration\n def change\n  add_column :chats, :sent_at, :datetime\n end\nend").length === 0 && is(m('migrations/8.sql', 'alter table chats add column a int;'), /no way back/));
+
+  // The gate on the fixture app, with what git says and what the runner wrote.
+  const p = gated(), app = theApp(), dir = buildOf(setup([p.dir, '--app', app], p.cwd)), info = () => readJson(join(dir, 'build.json')), gate = (...a) => run(join(B, 'check-build.mjs'), [dir, ...a]);
+  writeFileSync(join(dir, 'run.env'), 'CHATS_API_URL=http://127.0.0.1:9/v1\n');
+  setup([dir, '--data', 'stand-in', '--is', 'a small server with sample chats', '--env-file', join(dir, 'run.env')], p.cwd);
+  await runAsync(join(B, 'run.mjs'), [dir, '--check', 'start']);
+  for (const s of ['home', 'chat', 'library']) for (const w of [1280, 390]) for (const d of ['before', 'match']) copyFileSync(join(p.audit, 'screens', 's01-desktop.png'), join(dir, d, `${s}-${w}.png`));
+  const one = gate('--step', '1');
+  ok('build gate: a fresh start on the fixture passes step 1', one.status === 0 && /^PASS: steps 1 to 1/.test(one.stdout), one.stdout.trim().slice(0, 300));
+  // A server that writes to the live address in its own code.
+  await runAsync(join(B, 'run.mjs'), [dir, '--', process.execPath, '-e', "fetch('https://api.chat.example/v1/chats', { method: 'POST' }).catch(() => 0)"]);
+  const hit = gate('--step', '1');
+  ok('build gate: a write to the live API was refused and counted, and fails the gate', hit.status === 1 && /^FAIL: 1 problem/.test(hit.stdout) && /1 write\(s\) to a live address were tried and refused: POST api\.chat\.example/.test(hit.stdout), last(hit.stdout).slice(0, 160));
+  await runAsync(join(B, 'run.mjs'), [dir, '--solved', 'the test script is gone']);
+
+  const said = (kind, about, words) => { const f = join(dir, 'decisions.json'), j = readJson(f); j.decisions.push({ kind, about, answer: 'yes', asked: 'May I?', owner_words: words, at: new Date(Date.now() - 5000).toISOString() }); writeFileSync(f, JSON.stringify(j)); };
+  said('plan', '', 'go');
+  writeFileSync(join(dir, 'build-plan.md'), '# Build plan\n\n## Themes\n\n| # | Theme | What you will see | Screens | Pains | Size |\n|---|---|---|---|---|---|\n| 1 | Starting a new chat | One box to ask in | Home, Chat | P01, P02 | small |\n| 2 | Finding old work | A search on top | Library | P03 | small |\n\n## Needs your yes\n\nNone\n\n## No mockup yet\n\nNone\n');
+  const two = gate('--step', '2');
+  copyFileSync(join(app, 'built', 'home.html'), join(app, 'pages', 'home.html'));
+  writeFileSync(join(app, 'package.json'), readFileSync(join(app, 'package.json'), 'utf8').replace('"scripts"', '"dependencies": { "tiny-search": "1.0.0" },\n  "scripts"'));
+  mkdirSync(join(app, 'migrations')); writeFileSync(join(app, 'migrations', '001.sql'), 'alter table chats drop column color;');
+  await runAsync(join(B, 'run.mjs'), [dir, '--check', 'Starting a new chat']);
+  git(app, 'add', '.'); git(app, 'commit', '-qm', 'One box to start a chat');
+  mkdirSync(join(dir, 'themes'), { recursive: true });
+  writeFileSync(join(dir, 'themes', 'starting-a-new-chat.md'), `# Starting a new chat\n\nCommit: ${git(app, 'rev-parse', '--short', 'HEAD')}\nScreens: Home, Chat\n\n## Pains\n\n| Pain | Result | What I did and saw |\n|---|---|---|\n| P01 | Fixed | Asked a question at both widths |\n| P02 | Fixed | Read the heading at 390 wide |\n`);
+  for (const s of ['home', 'chat']) writeFileSync(join(dir, 'match', `${s}.json`), JSON.stringify({ made_from: 'x', differences: [] }));
+  const three = gate('--theme', 'Starting a new chat');
+  ok('build gate: git shows the package, the database change and the dropped column, and nothing else is wrong', two.status === 0 && three.status === 1 && /^FAIL: 4 problem/.test(three.stdout) && /the package tiny-search was added/.test(three.stdout) && /hold a database change \(migrations\/001\.sql\)/.test(three.stdout) && /it drops something from chats/.test(three.stdout) && /no way back/.test(three.stdout), `${two.stdout.trim().slice(0, 200)} ${three.stdout.trim().slice(0, 700)}`);
+  git(app, 'update-ref', `refs/remotes/origin/${info().branch}`, 'HEAD'); git(app, 'switch', '-q', 'main'); git(app, 'merge', '-q', info().branch);
+  const out = gate('--step', '1').stdout;
+  ok('build gate: a push and a merge with no yes are seen in git', /was pushed, and decisions\.json has no yes/.test(out) && /was merged, and decisions\.json has no yes/.test(out) && /is on its main branch, main/.test(out), out.trim().slice(0, 300));
+}
+
 const PARTS = {
+  gate: async ok => gateTests(ok),
   match: matchTests,
   setup: async ok => setupTests(ok),
   live: liveTests,

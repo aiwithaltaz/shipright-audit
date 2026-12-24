@@ -2,6 +2,7 @@
 // Compare a built page with its approved mockup, at 1280 and 390, and make the picture for the owner.
 // Usage: node <skill>/scripts/match.mjs <build folder> --screen <name> --url <http://localhost:...> [--route </path>]
 //                                       [--explain "D02: why it stays"]...
+//        node <skill>/scripts/match.mjs <build folder> --picture --screen <name> --url <http://localhost:...>
 //        node <skill>/scripts/match.mjs <build folder> --before --url <http://localhost:...> [--route "<Screen>=/path"]...
 //        node <skill>/scripts/match.mjs <build folder> --pairs --url <http://localhost:...>
 //        node <skill>/scripts/match.mjs <build folder> --mockup --screen <name>
@@ -10,7 +11,9 @@
 //              roles, space, corners and motion. Under 4px is not a difference. The page must show the same
 //              sample content as the mockup, or every changed word counts.
 //   --route    where the screen is in the local app, when that is not the audit's address. Kept in build.json
-//   --explain  a difference that stays, and why. "D02: later: <theme>" holds until that theme is built
+//   --explain  a difference that stays, and why. "D02: later: <theme>" holds until that theme is built.
+//              "rest: later: <theme>" says it for every difference that has no reason yet
+//   --picture  for a screen that needs no mockup (only words, a rule or a color role): before and built, no comparing
 //   --before   the "before" pictures of the 3 screens, from the local app before any change
 //   --pairs    the before and after pairs at the end, with the re-check's own maker
 //   --mockup   fill a quick mockup with tokens.css and take its picture, to show before building
@@ -33,8 +36,8 @@ const args = process.argv.slice(2), stop = msg => { console.error(`match: ${msg}
 const TAKES = ['--screen', '--url', '--route', '--explain', '--session', '--profile'];
 const all = n => args.flatMap((a, i) => (a === n ? [args[i + 1] || stop(`${n} needs a value.`)] : [])), flag = n => all(n)[0];
 const folder = args.find((a, i) => !a.startsWith('--') && !TAKES.includes(args[i - 1]));
-const mode = ['--before', '--pairs', '--mockup'].find(m => args.includes(m)) || '--screen';
-if (!folder || (['--screen', '--mockup'].includes(mode) && !flag('--screen'))) stop('usage: node <skill>/scripts/match.mjs <build folder> --screen <name> --url <http://localhost:...> | --before | --pairs | --mockup');
+const mode = ['--before', '--pairs', '--mockup', '--picture'].find(m => args.includes(m)) || '--screen';
+if (!folder || (['--screen', '--mockup', '--picture'].includes(mode) && !flag('--screen'))) stop('usage: node <skill>/scripts/match.mjs <build folder> --screen <name> --url <http://localhost:...> | --before | --pairs | --mockup');
 const build = readBuild(folder, 'match'), { dir, info } = build;
 const url = flag('--url');
 if (mode !== '--mockup') {
@@ -88,6 +91,20 @@ if (mode === '--before' || mode === '--pairs') {
 }
 
 const screen = screenOf(flag('--screen')) || { name: flag('--screen'), slug: slugOf(flag('--screen')), route: '/' };
+if (mode === '--picture') {
+  for (const w of WIDTHS) {
+    await visit(addressOf(screen), w, screen.name);
+    const parts = join(dir, 'match', 'parts'), built = await shoot('match/parts', `${screen.slug}-${w}-built.png`), now = join(parts, `${screen.slug}-${w}-top2.png`);
+    const old = join(dir, 'before', `${screen.slug}-${w}.png`), was = isFile(old) ? join(parts, `${screen.slug}-${w}-top0.png`) : null;
+    if (was) await topOf(page, old, was, w);
+    await topOf(page, built, now, w);
+    await shootPair(page, { title: screen.name, rows: [{ width: w, before: was, beforeDate: info.date, after: now, afterDate: 'built', none: 'No picture from before the build.' }] }, join(dir, 'match', `${screen.slug}-${w}.png`));
+  }
+  writeFileSync(join(dir, 'match', `${screen.slug}.json`), JSON.stringify({ screen: screen.name, slug: screen.slug, at: new Date().toISOString(), mockup: null, made_from: stampOf(info.app, info.base), differences: [] }, null, 2) + '\n');
+  await opened.close();
+  console.log(`match: ${screen.name}, before and built, at ${WIDTHS.join(' and ')} · ${join(dir, 'match')}`);
+  process.exit(0);
+}
 const mockups = [join(info.improve, 'mockups', `${screen.slug}.html`), join(dir, 'mockups', `${screen.slug}.html`)], mockup = (mode === '--mockup' ? mockups.slice(1) : mockups).find(isFile);
 if (!mockup) await fail(`no mockup of ${screen.name}${mode === '--mockup' ? ` in ${mockups[1]}` : ''}. Improve did not draw this screen: make a quick one first, with the approved tokens.css, and show it to the owner.`);
 if (mockup === mockups[1]) {
@@ -123,14 +140,16 @@ site.stop();
 // A reason holds while the difference is the same one. Numbers may move a little.
 const file = join(dir, 'match', `${screen.slug}.json`), last = readJson(file, { differences: [] }), same = d => `${d.part}|${d.what}|${d.said.replace(/\d+/g, '#')}`;
 const reasons = new Map(last.differences.filter(d => d.explained).map(d => [same(d), d.explained]));
+let rest = null;
 for (const e of all('--explain')) {
+  if (/^\s*rest\s*[:=]\s*later\b.{4,}/i.test(e)) { rest = e.replace(/^\s*rest\s*[:=]\s*/i, '').trim(); continue; }
   const [, id, why] = e.match(/^\s*(D\d+)\s*[:=]\s*(.+)$/s) || [], d = last.differences.find(x => x.id === id);
   if (!why || why.trim().split(/\s+/).length < 3) await fail('--explain needs a difference and a reason, like --explain "D02: native date field kept, it works better on phones".');
   if (!d) await fail(`${id} is not in ${file}. The differences there are: ${last.differences.map(x => x.id).join(', ') || 'none'}.`);
   reasons.set(same(d), why.trim());
 }
 const ORDER = ['missing', 'extra', 'order', 'size', 'place', 'space', 'type', 'color', 'corner', 'shadow', 'kind', 'words', 'motion'];
-const differences = [...found.values()].sort((a, b) => ORDER.indexOf(a.what) - ORDER.indexOf(b.what)).map((d, i) => ({ id: `D${String(i + 1).padStart(2, '0')}`, ...d, explained: reasons.get(same(d)) || null }));
+const differences = [...found.values()].sort((a, b) => ORDER.indexOf(a.what) - ORDER.indexOf(b.what)).map((d, i) => ({ id: `D${String(i + 1).padStart(2, '0')}`, ...d, explained: reasons.get(same(d)) || rest }));
 const open = differences.filter(d => !d.explained);
 writeFileSync(file, JSON.stringify({ screen: screen.name, slug: screen.slug, at: new Date().toISOString(), address: new URL(addressOf(screen)).pathname, mockup: mockup === mockups[0] ? 'improve' : 'quick', made_from: stampOf(info.app, info.base), commit: git(info.app, 'rev-parse', 'HEAD').out, differences }, null, 2) + '\n');
 
