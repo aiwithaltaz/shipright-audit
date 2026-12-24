@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Quill Chat</title>
+<link rel="stylesheet" href="/app.css">
+<style>
+.page { width: min(720px, 100%); margin-inline: auto; padding: 32px var(--space-4); }
+.ask { display: grid; grid-template-columns: 1fr auto; gap: var(--space-2); }
+.chat { padding-block: var(--space-3); border-bottom: 1px solid var(--border); }
+</style></head>
+<body>
+<header class="bar"><a href="/" aria-current="page">Home</a><a href="/chat">Chat</a><a href="/library">Library</a></header>
+<div class="page" role="main">
+<h1>Ask your files anything</h1>
+<p>Every answer shows the page it came from.</p>
+<section id="form"><label for="question">Your question</label><div class="ask"><input id="question"><button class="main" type="submit">Ask</button></div></section>
+<section id="chats" class="chats"></section>
+</div>
+<script>fetch('/api/chats').then(r => r.json()).then(all => { document.getElementById('chats').innerHTML = all.map(() => '<div class="chat"></div>').join(''); [...document.querySelectorAll('.chat')].forEach((d, i) => { d.textContent = all[i].title; }); });</script>
+</body></html>

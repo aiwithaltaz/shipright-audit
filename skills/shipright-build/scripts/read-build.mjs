@@ -1,7 +1,8 @@
 // Shared by the build scripts: the build folder, the app's git, its env files, the plan, the notes and the
 // owner's yes. No browser. It never prints a value from an env file. Not a command.
 import { readJson, readText, isFile, loose, slugOf, readMd } from '../../shipright-improve/scripts/read-audit.mjs';
-import { readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -28,6 +29,15 @@ export function unsaved(app) {
   const parts = listOf(git(app, 'status', '--porcelain', '-z', '--untracked-files=all', '--', '.').out), files = [];
   for (let i = 0; i < parts.length; i++) { files.push(parts[i].slice(3)); if (/^[RC]/.test(parts[i])) i++; }
   return files.filter(f => !/(^|\/)docs\/shipright\//.test(f));
+}
+
+// The files that differ from the branch's start, committed or not, without ShipRight's own notes.
+export const changedFiles = (app, base) => [...new Set([...listOf(git(app, 'diff', '--name-only', '--relative', '-z', base).out), ...listOf(git(app, 'ls-files', '-o', '--exclude-standard', '-z').out)])].filter(f => !/(^|\/)docs\/shipright\//.test(f)).sort();
+// One stamp for the app as it stands: the same before and after a commit, another one after any change.
+export function stampOf(app, base) {
+  const h = createHash('sha1');
+  for (const f of changedFiles(app, base)) { h.update(`${f}\0`); try { h.update(readFileSync(join(app, f))); } catch { h.update('gone'); } }
+  return h.digest('hex');
 }
 
 // ---- What the app talks to ---------------------------------------------------------------------------

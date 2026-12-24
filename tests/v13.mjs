@@ -169,7 +169,36 @@ await p.evaluate(async u => { await fetch(u + '/browser', { method: 'POST' }).ca
   live.close(); sample.close();
 }
 
+// ---- 4. match.mjs -----------------------------------------------------------------------------------------
+export async function matchTests(ok, hasPw) {
+  if (!hasPw) return;
+  const p = gated(), app = theApp(), dir = buildOf(setup([p.dir, '--app', app], p.cwd)), M = join(B, 'match.mjs');
+  const page = readFileSync(join(app, 'built', 'home.html'), 'utf8'), css = `${readFileSync(join(p.dir, 'tokens.css'), 'utf8')}\n${readFileSync(join(app, 'built', 'app.css'), 'utf8')}`;
+  // One server with a page per case, so the runs can go side by side: /good, /bad, /later and /old.
+  const form = /<section id="form">[\s\S]*?<\/section>\n/, order = page.replace(form, '').replace('</section>\n</div>', `</section>\n${page.match(form)[0]}</div>`);
+  const bad = order.replace('<style>', '<style>.main { height: 36px; } h1 { color: #7a1f1f; } #form { margin-top: 24px; } .page .chats { margin-top: 0; }');
+  const slow = page.replace('<style>', '<style>.main { transition: background-color 400ms ease-in; }');
+  const pages = { '/good': page, '/bad': bad, '/slow': slow, '/': readFileSync(join(app, 'pages', 'home.html'), 'utf8'), '/library': readFileSync(join(app, 'pages', 'library.html'), 'utf8'), '/chat': '<h1>Chat</h1>' };
+  const server = await new Promise(done => { const s = createServer((q, a) => { if (q.url === '/app.css') return a.writeHead(200, { 'content-type': 'text/css' }).end(css); if (q.url === '/api/chats') return a.end('[{"title":"Lease agreement, sample"},{"title":"Board minutes, sample"}]'); if (!pages[q.url]) return a.writeHead(404).end(); a.writeHead(200, { 'content-type': 'text/html' }).end(pages[q.url]); }).listen(0, '127.0.0.1', () => done(s)); });
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const live = run(M, [dir, '--screen', 'Home', '--url', 'https://chat.example']);
+  ok('build match: it never opens the live app', live.status === 2 && /not on this computer/.test(live.stderr));
+  const before = await runAsync(M, [dir, '--before', '--url', url, '--route', 'Home=/', '--route', 'Chat=/chat', '--route', 'Library=/library']);
+  ok('build match: the before pictures of the 3 screens, at both widths', before.status === 0 && ['home', 'chat', 'library'].every(s => [1280, 390].every(w => existsSync(join(dir, 'before', `${s}-${w}.png`)))), before.stderr.trim().slice(0, 160));
+  // Each case in a copy of the build folder, side by side.
+  const at = (name, ...more) => { const d = join(tmp('v13-match'), name); cpSync(dir, d, { recursive: true }); return runAsync(M, [d, '--screen', 'Home', '--url', url, '--route', `/${name}`, ...more]).then(r => ({ ...r, d, json: readJson(join(d, 'match', 'home.json'), { differences: [] }) })); };
+  const [good, wrong, moves] = await Promise.all([at('good'), at('bad'), at('slow')]);
+  const saysOf = r => r.json.differences.map(d => d.said);
+  ok('build match: a page that looks like the mockup passes, though its code is another', good.status === 0 && good.json.differences.length === 0 && existsSync(join(good.d, 'match', 'home-1280.png')) && existsSync(join(good.d, 'match', 'home-390.png')), good.stderr.trim().slice(0, 200) || saysOf(good).join(' | ').slice(0, 600));
+  ok('build match: it finds the 3 planted differences: a size, a color and a block out of order', wrong.status === 1 && saysOf(wrong).some(s => s === 'Ask button or link: 36px high, the mockup has 44px') && saysOf(wrong).some(s => /^"Ask your files anything": text #7a1f1f, the mockup has #1c211e \(text\)$/.test(s)) && wrong.json.differences.some(d => d.what === 'order') && !wrong.json.differences.some(d => ['missing', 'extra', 'words', 'corner'].includes(d.what)), saysOf(wrong).join(' | ').slice(0, 900));
+  ok('build match: motion that is not in the design system is a difference', moves.status === 1 && saysOf(moves).some(s => /Ask button or link: moves in 400ms/.test(s)) && saysOf(moves).some(s => /curve/.test(s)) && moves.json.differences.every(d => d.what === 'motion'), saysOf(moves).join(' | ').slice(0, 500));
+  const why = await runAsync(M, [moves.d, '--screen', 'Home', '--url', url, ...moves.json.differences.flatMap(d => ['--explain', `${d.id}: the slow one is easier to follow`])]);
+  ok('build match: a difference with a reason stays explained in the next run', why.status === 0 && /explained/.test(why.stdout), why.stdout.trim().split('\n').at(-2));
+  server.close();
+}
+
 const PARTS = {
+  match: matchTests,
   setup: async ok => setupTests(ok),
   live: liveTests,
   improve: async (ok, hasPw) => { improveGate(ok); if (hasPw) await perScreen(ok); },
