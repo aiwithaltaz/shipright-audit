@@ -8,22 +8,23 @@
 //   layout              Step 2c, between 2 and 3: page-plan.md has an inventory of each chosen screen with a
 //                       verdict per item (Keep, Shorten, Hide, Move, Remove) and what the verdict needs, the
 //                       repeat check, 2 apps from other categories or more, and 2 layouts per screen in
-//                       layouts/ that differ and hold no color
-//   3 directions.md     the owner's layout per screen stands in decisions.json. 3 directions, each with its
+//                       layouts/ that differ and hold no color. A Shorten also says what is lost
+//   3 directions.md     the owner's layout per screen stands in decisions.json, and what they want to keep
+//                       has Keep or Shorten in the page plan. 3 directions, each with its
 //                       own style tile, and "Your system, done right" when the audit found a consistent
 //                       system (or the owner wants to keep theirs)
 //   4 design-system.md  the owner's direction stands in decisions.json, tokens.css, where each motion is used
 //   5 mockups/          3 screens on desktop and phone, only the motion system's curves and durations, and
 //                       every pain on a screen is Fixed or Later with a reason in mockups/notes.md, which
 //                       also names the layout of each screen and where every moved item landed
-//   6 self-check        every lead fixed or explained, no pain called fixed that is still measured, 6 pairs
+//   6 self-check        up to date for each screen, one full check (--all) at the end, every lead fixed or explained, no pain called fixed that is still measured, 6 pairs
 //   7 decisions.json    a choice for every theme: "fix in code" or "mockup first"
 // Without --step it checks all 7, the layout step included. It never asks for a number of removed items: a
 // page where every item is Keep passes. When it passes, it prints each screen's count of items. The curves
 // and durations come from references/motion-system.md, or from the Motion table in design-system.md when
 // that says "Motion system: kept from the app: <why>".
 // Exit 0 pass, 1 fail (fix and run again), 2 usage. No dependencies.
-import { readAudit, readNotes, readPagePlan, readMd, readJson, readText, isFile, isDir, loose, wordsOf, slugOf, stampOf, consistentSystem, readImprove, WIDTHS } from './read-audit.mjs';
+import { readAudit, readNotes, readPagePlan, readMd, readJson, readText, isFile, isDir, loose, wordsOf, slugOf, stampsOf, consistentSystem, readImprove, WIDTHS } from './read-audit.mjs';
 import { checkMotion, motionTokens } from './motion.mjs';
 import { colorsIn, filesLoaded } from './greys.mjs';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -132,6 +133,7 @@ export function check(dir, info, step = 7) {
         else if (verdict === 'hide' && !filled(i.to)) errors.push(`${name}: Hide, and no trigger. Name what opens it under Goes to, like "Filters button" or "opens with the row".`);
         else if (verdict === 'move' && !filled(i.to)) errors.push(`${name}: Move, and no place. Name the screen or the step it goes to under Goes to.`);
         else if (verdict === 'shorten' && !filled(i.to)) errors.push(`${name}: Shorten, and no short form. Write the short form under Goes to.`);
+        else if (verdict === 'shorten' && words((i.why.match(/\blost:\s*(.+)/i) || [])[1]) < 4) errors.push(`${name}: Shorten, and no word on what is lost. Write under Why "Lost: <what the short form drops>, <why nobody misses it>". A short form keeps the word the user decides with.`);
         else if (verdict === 'remove' && !filled(i.why)) errors.push(`${name}: Remove, and no reason. Say under Why who does not need it, or what already says it.`);
       }
       const counted = audit.screens.find(x => x.name === s.name)?.actions || 0;
@@ -169,6 +171,14 @@ export function check(dir, info, step = 7) {
     if (!choice) errors.push(`decisions.json: no layout chosen for ${s.name}. Ask the owner and wait for the answer. "You decide" is an answer, silence is not.`);
     else if (!/\b[12]\b/.test(choice)) errors.push(`decisions.json: the layout "${choice.slice(0, 60)}" for ${s.name} names neither 1 nor 2. For a mix, name them: "1 with the search of 2".`);
     else if (!said(d)) errors.push(`decisions.json, layout for ${s.name}: put the owner's own words in owner_words.`);
+    // What the owner wants to keep stays on the page: the row with that very name, else the closest ones.
+    for (const keep of [d?.keep || []].flat().map(k => String(k).replace(/<[^>]*>/g, '').trim()).filter(wordsOf)) {
+      const items = plan.screens.get(s.name).items, same = [i => wordsOf(i.item) === wordsOf(keep), i => shortName(i.item) === shortName(keep), i => mentions(i.item, keep) || mentions(keep, i.item)].map(f => items.filter(f)).find(l => l.length) || [];
+      const gone = same.find(i => !['keep', 'shorten'].includes(loose(i.verdict)));
+      if (!items.length) continue; // said above: there is no inventory yet
+      if (!same.length) errors.push(`decisions.json, layout for ${s.name}: the owner wants to keep "${keep.slice(0, 60)}", and page-plan.md has no item of that name on this screen. Use the item's name.`);
+      else if (gone) errors.push(`page-plan.md, ${s.name}, "${gone.item.slice(0, 60)}": ${gone.verdict}, and the owner wants to keep it (decisions.json). Give it Keep or Shorten, and put it back in the layout.`);
+    }
   }
 
   // ---- 3. directions.md ----
@@ -242,7 +252,7 @@ export function check(dir, info, step = 7) {
     }
   }
   // Every moved item lands: on another screen of this round, in another step of its own screen ("Moved here:"),
-  // or in the list part 2 builds from.
+  // or in the list build works from.
   const notesMd = readMd(readText(join(dir, 'mockups', 'notes.md'))), offKey = notesMd.find(/^moved off these screens/i);
   const off = offKey ? notesMd.table(notesMd.sections[offKey]) : { head: [], rows: [] };
   for (const s of screens) for (const i of plan.screens.get(s.name).items.filter(x => loose(x.verdict) === 'move')) {
@@ -257,7 +267,9 @@ export function check(dir, info, step = 7) {
   const self = readJson(join(dir, 'self-check.json'));
   if (!self || !isFile(join(dir, 'self-check.md'))) errors.push('self-check.md is missing. Run shoot-mockups.mjs.');
   else {
-    if (self.made_from !== stampOf(dir, screens)) errors.push('self-check.md is older than the mockups. Run shoot-mockups.mjs again.');
+    const now = stampsOf(dir, screens), old = from => screens.filter(s => (from || {})[s.slug] !== now[s.slug]).map(s => s.name);
+    if (old(self.made_from).length) errors.push(`self-check.md is older than the mockups (${old(self.made_from).join(', ')}). Run shoot-mockups.mjs again.`);
+    else if (old(self.full_from).length) errors.push(`The last full check is from before the last change (${old(self.full_from).join(', ')}). Run shoot-mockups.mjs with --all once.`);
     for (const l of (self.leads || []).filter(x => !x.explained)) errors.push(`self-check.md, ${l.id} (${l.kind}, ${(l.screens || []).join(', ')}): fix it in the mockup, or run shoot-mockups.mjs with --explain "${l.id}: <why it stays>".`);
     for (const p of (self.pains || []).filter(x => x.verdict === 'Still measured' && notes.get(x.screen)?.pains.get(x.id)?.status === 'Fixed')) errors.push(`self-check.md: ${p.id} on ${p.screen} is called Fixed, and the checks still measure it.`);
     if (self.slop && self.slop.before !== null && self.slop.after > self.slop.before) errors.push(`self-check.md: the slop count went up, from ${self.slop.before} to ${self.slop.after}.`);
@@ -285,7 +297,7 @@ function sample() {
     'audit/pain-map.md': `# Pain map: Demo\n\n## Screens\n\n| Screen | Job | Primary action | Actions | Screenshots |\n|---|---|---|---|---|\n| Home | Start | New | 4 | screens/s01-desktop.png |\n| Chat | Ask | Send | 2 | screens/s02-desktop.png |\n| Library | Find | Open | 2 | screens/s03-desktop.png |\n| Help | Get unstuck | Search | 1 | screens/s04-desktop.png |\n\n## Pains\n\n| ID | What happens | Where | Severity |\n|---|---|---|---|\n| P01 | No way to send | Chat, screens/s02-desktop.png | 4 |\n| P02 | The heading is cut | Home, screens/s01-desktop.png | 3 |\n| P03 | Help finds nothing | Help, screens/s04-desktop.png | 2 |\n\n## Design system\n\n4 card styles, 3 button styles, 14 spacing values (6 off-system)\n`,
     'pain-points.md': `# Pain points: Demo\n\n## From the audit\n\n| ID | Pain | Severity | Screens |\n|---|---|---|---|\n| P01 | No way to send | Blocker | Chat |\n| P02 | The heading is cut | Major | Home |\n| P03 | Help finds nothing | Minor | Help |\n\n## From outside\n\n| ID | App | What users say | Source | Places | Checked |\n|---|---|---|---|---|---|\n| O01 | Leader A | "I can never find my old chats again" | https://example.com/a/reviews | 4 | Verified |\n| O02 | Leader B | Users like one button to start | https://example.com/b/thread | 2 | Verified |\n| O03 | Leader C | Search is slow with many chats | https://example.org/c/forum | 1 | Not verified |\n\n## Missing\n\n| ID | Feature | Apps that have it | Screens |\n|---|---|---|---|\n| M01 | Pin a chat | Leader A, https://example.com/a/help/pin | Library |\n\n## Themes\n\n| Theme | Pains | Screens | In short |\n|---|---|---|---|\n| Starting a new chat | P01, P02, O02 | Home, Chat | Nothing says how to begin |\n| Finding old work | O01, O03, M01 | Library | One long list |\n`,
     'ux-plan.md': `# UX plan: Demo\n\n## Now\n\n\`\`\`mermaid\nflowchart LR\n  Home --> Chat\n\`\`\`\n\n## New\n\n\`\`\`mermaid\nflowchart LR\n  Home --> Chat --> Library\n\`\`\`\n\n## Changes\n\n| Change | Why | Screens |\n|---|---|---|\n| One New button | P01, O02 | Home, Chat |\n| Search on top of the list | O01 | Library |\n\n## Core jobs\n\n| Job | Steps now | Steps new |\n|---|---|---|\n| Start a chat | 6 | 3 |\n`,
-    'page-plan.md': `# Page plan: Demo\n\n${inventory('Home', [['New button', 'Keep'], ['4 totals', 'Shorten', '"3 open chats"', 'P02'], ['Filters', 'Hide', '"Filters" button', 'P02'], ['Tips, 3 lines', 'Move', 'Chat, before the first message', 'P01'], ['Theme switch', 'Move', 'Settings', 'P02'], ['Second New button', 'Remove', '', 'It says what item 1 says']], '| What the user cannot see | Pain or finding |\n|---|---|\n| The last chat | O01 |')}\n${inventory('Chat', [['Message box', 'Keep'], ['Answer', 'Keep']])}\n${inventory('Library', [['List of chats', 'Keep'], ['Open', 'Keep']])}\n## Repeat check\n\nNone found\n\n## Layout inspiration\n\n| App | Category | Kind of page | The one layout idea | Link | Screenshot |\n|---|---|---|---|---|---|\n| Leader A | Same category | A list | Search stays on top | https://example.com/a/help/list | none |\n| Mailbox | Other category: email | A list | The detail opens beside the list | https://example.net/mailbox/tour | none |\n| Pipeline | Other category: sales | A list | One item at a time | https://example.net/pipeline/tour | none |\n`,
+    'page-plan.md': `# Page plan: Demo\n\n${inventory('Home', [['New button', 'Keep'], ['4 totals', 'Shorten', '"3 open chats"', 'P02. Lost: the other 3 totals, the list below shows them'], ['Filters', 'Hide', '"Filters" button', 'P02'], ['Tips, 3 lines', 'Move', 'Chat, before the first message', 'P01'], ['Theme switch', 'Move', 'Settings', 'P02'], ['Second New button', 'Remove', '', 'It says what item 1 says']], '| What the user cannot see | Pain or finding |\n|---|---|\n| The last chat | O01 |')}\n${inventory('Chat', [['Message box', 'Keep'], ['Answer', 'Keep']])}\n${inventory('Library', [['List of chats', 'Keep'], ['Open', 'Keep']])}\n## Repeat check\n\nNone found\n\n## Layout inspiration\n\n| App | Category | Kind of page | The one layout idea | Link | Screenshot |\n|---|---|---|---|---|---|\n| Leader A | Same category | A list | Search stays on top | https://example.com/a/help/list | none |\n| Mailbox | Other category: email | A list | The detail opens beside the list | https://example.net/mailbox/tour | none |\n| Pipeline | Other category: sales | A list | One item at a time | https://example.net/pipeline/tour | none |\n`,
     ...Object.fromEntries(['Home', 'Chat', 'Library'].flatMap(s => [[`layouts/${slugOf(s)}-1.html`, page(s, '<div class="box">The list, and the detail beside it</div>')], [`layouts/${slugOf(s)}-2.html`, page(s, '<div class="box">One item at a time</div>')]])),
     'directions.md': `# Directions: Demo\n\n## What looks weak now\n\nFour card styles.\n\n## A: Calm studio\n\nQuiet greys. Style tile: directions/a.html\n\n## B: Warm paper\n\nCream and ink. Style tile: directions/b.html\n\n## C: Sharp console\n\nDense and dark. Style tile: directions/c.html\n`,
     'directions/a.html': 'a', 'directions/b.html': 'b', 'directions/c.html': 'c',
@@ -308,8 +320,8 @@ function selfTest() {
     change(files);
     for (const [f, text] of Object.entries(files)) { if (text === null) continue; mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), text); }
     const info = { site: 'demo', audit: join(dir, 'audit'), screens: ['Home', 'Chat', 'Library'].map(name => ({ name, slug: slugOf(name) })), ...more };
-    // The stamp is made after a change, unless the case is about an old one.
-    if (files['self-check.json'] && !files['self-check.json'].includes('made_from')) writeFileSync(join(dir, 'self-check.json'), JSON.stringify({ ...JSON.parse(files['self-check.json']), made_from: stampOf(dir, info.screens) }));
+    // The stamps are made after a change, unless the case is about an old one.
+    if (files['self-check.json']) { const now = stampsOf(dir, info.screens); writeFileSync(join(dir, 'self-check.json'), JSON.stringify({ made_from: now, full_from: now, ...JSON.parse(files['self-check.json']) })); }
     return check(dir, info, step);
   };
   const edit = (f, from, to) => files => { if (!files[f].includes(from)) throw new Error(`self-test: "${from}" is not in ${f}`); files[f] = files[f].replace(from, to); };
@@ -337,6 +349,9 @@ function selfTest() {
     ['a Hide with no trigger', edit('page-plan.md', '| Hide | "Filters" button |', '| Hide | ... |'), /"Filters": Hide, and no trigger/],
     ['a Move with no place', edit('page-plan.md', '| Move | Settings |', '| Move | somewhere else |'), /"Theme switch": Move, and no place/],
     ['a Shorten with no short form', edit('page-plan.md', '| Shorten | "3 open chats" |', '| Shorten | |'), /"4 totals": Shorten, and no short form/],
+    ['a Shorten that does not say what is lost', edit('page-plan.md', '. Lost: the other 3 totals, the list below shows them', ''), /"4 totals": Shorten, and no word on what is lost/],
+    ['an item the owner keeps, with another verdict', decisions(d => { d.layouts[0].keep = ['Filters']; }), /Home, "Filters": Hide, and the owner wants to keep it/],
+    ['an item the owner keeps that is not in the plan', decisions(d => { d.layouts[0].keep = ['Calendar']; }), /keep "Calendar", and page-plan\.md has no item/],
     ['a Remove with no reason', edit('page-plan.md', 'It says what item 1 says', ''), /"Second New button": Remove, and no reason/],
     ['fewer items than the audit counted actions', edit('audit/pain-map.md', '| Library | Find | Open | 2 |', '| Library | Find | Open | 9 |'), /Library: 2 item\(s\), and the audit counted 9 actions/],
     ['something missing with no ID', edit('page-plan.md', '| The last chat | O01 |', '| The last chat | people want it |'), /Missing, "The last chat.*": no pain or finding/],
@@ -374,7 +389,8 @@ function selfTest() {
     ['a mockup with no Motion note', edit('mockups/notes.md', '| The button gives a little | Press | --motion-fast, --ease-spring |\n', ''), /Home: no Motion note/],
     ['a lead that is neither fixed nor explained', selfCheck({ leads: [{ id: 'V01', kind: 'overflow', screens: ['Home'], explained: null }] }), /V01 \(overflow, Home\)/],
     ['a pain called fixed that is still measured', selfCheck({ pains: [{ id: 'P02', screen: 'Home', verdict: 'Still measured' }] }), /P02 on Home is called Fixed/],
-    ['a self-check from before the last change', selfCheck({ made_from: 'old' }), /older than the mockups/],
+    ['a self-check from before the last change', selfCheck({ made_from: { home: 'old' } }), /older than the mockups/],
+    ['no full check after the last change', selfCheck({ full_from: { home: 'old' } }), /Run shoot-mockups\.mjs with --all once/],
     ['more slop than before', selfCheck({ slop: { before: 2, after: 3 } }), /went up, from 2 to 3/],
     ['a missing before and after pair', files => { files['before-after/home-390.png'] = null; }, /before-after\/home-390\.png/],
     ['no direction chosen', decisions(d => { d.direction.choice = ''; }), /no direction chosen/],

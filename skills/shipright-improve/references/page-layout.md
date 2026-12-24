@@ -2,7 +2,7 @@
 
 Read this in Step 2c. First decide what stays on the page. Then decide where it sits. Color comes later.
 
-**Contents:** Kinds of page · What sits together · One thing first · Where to put what is needed sometimes · Steps or one page · Phone · Two layouts that differ · The grey box file · A worked example
+**Contents:** Kinds of page · What sits together · One thing first · Where to put what is needed sometimes · Short forms · Steps or one page · Phone · Two layouts that differ · The grey box file · A worked example
 
 ## Kinds of page
 
@@ -27,6 +27,7 @@ A page that is two kinds at once is often two pages. Ask which question brings p
 - **An action sits on the thing it changes.** An action for one row is in the row. An action for the whole list is above the list.
 - **Order follows the work,** not the database. What the user reads first to decide stands first.
 - **What the user must compare stands in columns** that line up, at the same place in every row.
+- **No loose controls.** Every control touches the thing it changes, or stands in a group with a name. A button alone between two groups belongs to neither, and the user has to guess what it does. Look for one in each layout.
 
 ## One thing first
 
@@ -53,6 +54,12 @@ Every visit: in view. Sometimes: one click away, behind a trigger that says what
 - **One level.** Nothing sits in a menu inside a menu, or in a panel that opens from a dialog.
 - **Never hidden:** the main action, a price, a warning, an error, and the state the user is in (a mode, unsaved work, "not sent").
 
+## Short forms
+
+A short form keeps the word the user decides with. "March 12, Tasting evening" as "Mar 12" is short, and nobody knows any more what the day is. "Tasting, Mar 12" is as short, and they do.
+
+For each Shorten, write one line under Why: `Lost: <what the short form drops>, <why nobody misses it>`. Cannot finish that line? Then the short form is too short.
+
 ## Steps or one page
 
 Split a page into steps when most users meet it once, when an early answer changes the later questions, or when it asks for more than about 7 things that need thought.
@@ -69,6 +76,7 @@ A phone layout is not the desktop one made narrow. Decide again:
 - **Goes behind a button:** filters, the second column, everything about the whole list.
 - **The thumb reaches the bottom half.** The main action sits there. What deletes or cannot be undone sits out of the easy reach.
 - **A table becomes rows** with 2 or 3 facts each. Choose the facts the user decides with.
+- **A row that slides sideways opens at its start.** Its first item is fully in view, and so is the selected one. Order the row so that both fit: the most useful item first, the selected one next to it.
 - A detail that opens beside the list on a wide screen is a page of its own here, and Back returns to the same place in the list.
 
 ## Two layouts that differ
@@ -101,7 +109,7 @@ A made-up app: **Potluck**, for people who plan a shared dinner. The screen is *
 
 | # | Item | Who needs it, and when | Seen elsewhere | Verdict | Goes to | Why |
 |---|---|---|---|---|---|---|
-| 1 | 4 totals in the header | Every visit, to see how many are left | the filter pills | Shorten | "12 of 38 have not replied" | P03 |
+| 1 | 4 totals in the header | Every visit, to see how many are left | the filter pills | Shorten | "12 of 38 have not replied" | P03. Lost: the counts for yes, no and maybe, the filter pills show them |
 | 2 | 4 filter pills with the same totals | Every visit | the header | Keep | | They filter, the header only counts |
 | 3 | Remind all | Every visit | no | Keep | | The main action |
 | 4 | Add guest | Now and then | no | Keep | | O02: guests join late |
@@ -111,7 +119,7 @@ A made-up app: **Potluck**, for people who plan a shared dinner. The screen is *
 | 8 | Help text, 3 lines | On the first visit | no | Move | The empty state, before the first guest | P06 |
 | 9 | Guest name | Every visit | no | Keep | | The row's title |
 | 10 | Phone number and email | Only when a reminder fails | no | Hide | opens with the row | P03 |
-| 11 | 5 status pills per guest | Every visit, but only one is true | no | Shorten | "Seen, no answer" | P03 |
+| 11 | 5 status pills per guest | Every visit, but only one is true | no | Shorten | "Seen, no answer" | P03. Lost: the 4 states that are not true, they say nothing about this guest |
 | 12 | Note per guest | Sometimes | no | Hide | "Note" mark in the row, opens with it | O04 |
 | 13 | Remind, on each card | Every visit | no | Keep | | The core job, for one person |
 | 14 | Edit, Move, Remove, on each card | Rarely | no | Hide | "Edit guest", opens with the row | P05 |

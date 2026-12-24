@@ -9,8 +9,8 @@ The one job: ask a question about a file.
 | # | Item | Who needs it, and when | Seen elsewhere | Verdict | Goes to | Why |
 |---|---|---|---|---|---|---|
 | 1 | Heading "Ask your files anything" | Every visit | no | Keep | | It says what to do |
-| 2 | New chat button | Every visit | Chat | Shorten | "Ask", next to the question box | P02, O02 |
-| 3 | Welcome text, 3 lines | First visit | the heading | Shorten | "Every answer shows its page" | P02 |
+| 2 | New chat button | Every visit | Chat | Shorten | "Ask", next to the question box | P02, O02. Lost: the word chat, the box says it is a question |
+| 3 | Welcome text, 3 lines | First visit | the heading | Shorten | "Every answer shows its page" | P02. Lost: 2 lines of praise, no user acts on them |
 | 4 | Recent chats card | Most visits | Library | Keep | | O01 |
 | 5 | Library card | Sometimes | the navigation | Remove | | The navigation has the same link |
 | 6 | Settings card | Once | the navigation | Move | Account menu | P04 |
@@ -33,7 +33,7 @@ The one job: read an answer and ask the next thing.
 | 2 | Source under each answer | Every visit | no | Keep | | The promise of the app |
 | 3 | Message box | Every visit | Home | Keep | | The core job |
 | 4 | Copy, like, dislike and share, under each answer | Sometimes | no | Hide | "Answer actions" button | P01 |
-| 5 | Model line with a link to Settings | Sometimes | Settings | Shorten | "Model: Standard" | P04, O03 |
+| 5 | Model line with a link to Settings | Sometimes | Settings | Shorten | "Model: Standard" | P04, O03. Lost: the long link text, the line itself opens the choice |
 | 6 | Rename and delete | Rarely | Library | Hide | "Chat options" button | P01 |
 | 7 | Token counter | Nobody | no | Remove | | No user can act on it |
 
@@ -51,7 +51,7 @@ The one job: find an old chat.
 |---|---|---|---|---|---|---|
 | 1 | List of chats | Every visit | Home, the last 2 | Keep | | The core job |
 | 2 | Open, on each chat | Every visit | no | Keep | | The core job |
-| 3 | Date, time and size of each chat | Every visit | no | Shorten | "yesterday" | P03 |
+| 3 | Date, time and size of each chat | Every visit | no | Shorten | "yesterday" | P03. Lost: the time and size, nobody finds a chat by them |
 | 4 | Sort menu | Sometimes | no | Hide | "Sort by" button | P03 |
 | 5 | Storage used | Rarely | no | Move | Settings | P03 |
 

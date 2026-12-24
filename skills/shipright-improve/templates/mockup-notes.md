@@ -22,7 +22,7 @@ Moved here: <each item that came from another place, with where it was, or none>
 
 ## Moved off these screens
 
-Every item with the verdict Move that goes to a screen with no mockup in this round. Part 2 builds from this list.
+Every item with the verdict Move that goes to a screen with no mockup in this round. Build works from this list.
 
 | Item | From | Goes to |
 |---|---|---|

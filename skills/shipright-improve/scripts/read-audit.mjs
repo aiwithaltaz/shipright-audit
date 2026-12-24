@@ -151,8 +151,8 @@ export function readImprove(folder, name) {
   return { dir, info, save: more => { Object.assign(info, more); writeFileSync(join(dir, 'improve.json'), JSON.stringify(info, null, 2) + '\n'); } };
 }
 
-// A stamp of the mockups as they are now: another stamp in self-check.json means the check is out of date.
-export const stampOf = (dir, screens) => createHash('sha1').update(screens.map(s => `${s.slug}\n${readText(join(dir, 'mockups', `${s.slug}.html`))}`).join('\n')).digest('hex');
+// A stamp per mockup as it is now: another stamp in self-check.json means that screen's check is out of date.
+export const stampsOf = (dir, screens) => Object.fromEntries(screens.map(s => [s.slug, createHash('sha1').update(readText(join(dir, 'mockups', `${s.slug}.html`))).digest('hex')]));
 
 // The section of a file that belongs to a chosen screen: its heading is the screen's name.
 const sectionOf = (sections, s) => Object.keys(sections).find(k => loose(k) === loose(s.name)) || Object.keys(sections).find(k => slugOf(k) === s.slug);
