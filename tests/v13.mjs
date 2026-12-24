@@ -99,7 +99,7 @@ export function setupTests(ok) {
   const other = theApp(undefined, 'bakery');
   writeFileSync(join(other, 'package.json'), '{ "name": "bakery-orders" }'); writeFileSync(join(other, 'README.md'), '# Bakery orders\n');
   for (const f of ['home', 'library']) writeFileSync(join(other, 'pages', `${f}.html`), '<title>Bakery</title><h1>Bread</h1>');
-  writeFileSync(join(other, 'server.mjs'), ''); git(other, 'mv', 'pages/library.html', 'pages/orders.html'); git(other, 'rm', '-q', 'pages.test.mjs'); git(other, 'commit', '-qam', 'Another app');
+  writeFileSync(join(other, 'server.mjs'), ''); git(other, 'mv', 'pages/library.html', 'pages/orders.html'); git(other, 'rm', '-qr', 'pages.test.mjs', 'built'); git(other, 'commit', '-qam', 'Another app');
   const wrong = setup(['--app', other], p.cwd), named = theApp();
   ok('build setup: the wrong app is refused, with what differs, and gets no branch', wrong.status === 4 && /does not look like the app of the audit \(Quill Chat/.test(wrong.stderr) && /name: 0 of \d found/.test(wrong.stderr) && git(other, 'branch', '--format=%(refname:short)') === 'main', wrong.stderr.trim().slice(0, 170));
 
