@@ -27,7 +27,9 @@ export function loadPlaywright(name = 'audit') {
     () => createRequire(join(TOOLS_DIR, 'package.json'))('playwright'),
     () => here('/opt/node22/lib/node_modules/playwright'),
   ];
-  for (const p of places) { try { pw = p(); return pw; } catch {} }
+  // While build runs (its block-live.cjs is loaded), every browser refuses live addresses. Never set in an audit.
+  const live = globalThis[Symbol.for('shipright.live')];
+  for (const p of places) { try { pw = live ? live.wrap(p()) : p(); return pw; } catch {} }
   console.error(`${name}: Playwright not found. Run: node "${join(dirname(fileURLToPath(import.meta.url)), 'setup.mjs')}" (installs it in ${TOOLS_DIR}, never in your app)`);
   process.exit(2);
 }

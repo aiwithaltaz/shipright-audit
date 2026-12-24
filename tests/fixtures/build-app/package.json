@@ -1,0 +1,11 @@
+{
+  "name": "quill-chat",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "build": "node --check server.mjs",
+    "lint": "node lint.mjs",
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Quill Chat</title>
+<style>body { margin: 0; font-family: sans-serif; background: #eee; } .card { background: #ddd; padding: 20px; margin: 12px; }</style></head>
+<body><h1>Home</h1>
+<div class="card"><button id="new">New chat</button></div><div class="card">Tips</div><div class="card" id="chats">Recent chats</div>
+<script>
+fetch('/api/chats').then(r => r.json()).then(all => { document.getElementById('chats').textContent = all.map(c => c.title).join(', '); });
+document.getElementById('new').onclick = () => fetch('/api/chats', { method: 'POST' });
+</script></body></html>

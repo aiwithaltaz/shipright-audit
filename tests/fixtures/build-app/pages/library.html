@@ -1,0 +1,5 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Library</title></head>
+<body><h1>Library</h1><ul id="chats"></ul>
+<script>fetch('/api/chats').then(r => r.json()).then(all => { document.getElementById('chats').innerHTML = all.map(() => '<li></li>').join(''); });</script></body></html>

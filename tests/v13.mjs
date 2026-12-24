@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 // 0.13: ShipRight Build, and 5 small fixes to improve (BRIEF-build-0.13.md). tests/run.mjs runs these
 // through run13(ok, { hasPw }). Run them alone: node tests/v13.mjs [improve|setup|live|match|gate]
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, cpSync, existsSync, copyFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { createServer } from 'node:http';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { improved } from './v12.mjs';
+import { stampsOf } from '../skills/shipright-improve/scripts/read-audit.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const I = join(root, 'skills', 'shipright-improve', 'scripts');
@@ -50,7 +53,125 @@ export async function perScreen(ok) {
   ok('improve gate: after a per-screen check it asks for one full run', /Run shoot-mockups\.mjs with --all once/.test(early) && !/Run shoot-mockups\.mjs with --all once/.test(run(join(I, 'check-improve.mjs'), [p.dir, '--step', '6']).stdout));
 }
 
+// ---- 2. setup.mjs -------------------------------------------------------------------------------------
+const B = join(root, 'skills', 'shipright-build', 'scripts');
+const git = (cwd, ...args) => spawnSync('git', ['-c', 'user.name=Sample', '-c', 'user.email=sample@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' }).stdout.trim();
+const tmp = name => mkdtempSync(join(tmpdir(), `${name}-`));
+
+// An improve folder that passes its gate, without the time of a real check in the browser.
+export function gated(change) {
+  const p = improved(change), { screens } = readJson(join(p.dir, 'improve.json')), tokens = readFileSync(join(p.dir, 'tokens.css'), 'utf8');
+  const shot = join(p.audit, 'screens', 's01-desktop.png'), stamps = {};
+  for (const s of screens) { const f = join(p.dir, 'mockups', `${s.slug}.html`); writeFileSync(f, readFileSync(f, 'utf8').replace('<style id="tokens"></style>', `<style id="tokens">${tokens}</style>`)); }
+  Object.assign(stamps, stampsOf(p.dir, screens));
+  for (const d of ['mockups/shots', 'before-after']) { mkdirSync(join(p.dir, d), { recursive: true }); for (const s of screens) for (const w of [1280, 390]) copyFileSync(shot, join(p.dir, d, `${s.slug}-${w}.png`)); }
+  writeFileSync(join(p.dir, 'self-check.md'), '# Self-check\n');
+  writeFileSync(join(p.dir, 'self-check.json'), JSON.stringify({ made_from: stamps, full_from: stamps, checked: [], leads: [], pains: [], slop: null }));
+  return p;
+}
+// The app of tests/fixtures/build-app in its own git repo, next to the plan's folder.
+function theApp(env = 'CHATS_API_URL=https://api.chat.example/v1\n', name = 'quill-chat') {
+  const dir = join(tmp('v13-app'), name);
+  cpSync(join(root, 'tests', 'fixtures', 'build-app'), dir, { recursive: true });
+  writeFileSync(join(dir, '.gitignore'), '.env\n'); writeFileSync(join(dir, '.env'), env);
+  git(dir, 'init', '-q', '-b', 'main'); git(dir, 'add', '.'); spawnSync('git', ['-c', 'user.name=Sample', '-c', 'user.email=sample@example.com', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'The app as it is'], { cwd: dir, env: { ...process.env, GIT_COMMITTER_DATE: '2026-12-01T10:00:00Z', GIT_AUTHOR_DATE: '2026-12-01T10:00:00Z' } });
+  return dir;
+}
+const setup = (args, cwd) => run(join(B, 'setup.mjs'), args, { cwd, env: { ...process.env, SHIPRIGHT_AUDITS_HOME: tmp('v13-home') } });
+const buildOf = r => last(r.stdout).replace(/^setup: build folder: /, '');
+
+export function setupTests(ok) {
+  const p = gated(), app = theApp(), head = git(app, 'rev-parse', 'HEAD');
+  const none = setup([], tmp('v13-empty')), half = improved(), early = setup([half.dir, '--app', app], half.cwd);
+  ok('build setup: no plan, or a plan whose gate fails: it says so in one line and offers improve', none.status === 1 && /no improve folder found/.test(none.stderr) && /shipright-audit:improve/.test(none.stderr) && none.stderr.trim().split('\n').length === 1 && early.status === 1 && /is not finished: check-improve\.mjs finds/.test(early.stderr), none.stderr.trim().slice(0, 90));
+  const where = setup([], p.cwd);
+  ok('build setup: the code is not in the current folder: it asks, and never picks one', where.status === 5 && /Ask the owner which folder holds it/.test(where.stderr));
+
+  // A changed file and a new one: both are the owner's.
+  writeFileSync(join(app, 'README.md'), '# Quill Chat\n\nHalf written'); writeFileSync(join(app, 'notes.txt'), 'mine');
+  const dirty = setup(['--app', app], p.cwd);
+  ok('build setup: unsaved work stops it, by name, and nothing is made or touched', dirty.status === 3 && /README\.md, notes\.txt/.test(dirty.stderr) && git(app, 'branch', '--format=%(refname:short)') === 'main' && readFileSync(join(app, 'README.md'), 'utf8').endsWith('Half written') && git(app, 'stash', 'list') === '' && !existsSync(join(p.cwd, 'docs/shipright/build')), dirty.stderr.trim().slice(0, 100));
+  git(app, 'checkout', '-q', '--', 'README.md');
+  const left = setup(['--app', app, '--unsaved', 'leave my notes there'], p.cwd), leftInfo = readJson(join(buildOf(left), 'build.json')), said = readJson(join(buildOf(left), 'decisions.json')).decisions;
+  ok('build setup: with the owner\'s words it goes on next to the unsaved file, and writes both down', left.status === 0 && leftInfo.unsaved_at_start.join() === 'notes.txt' && said[0].kind === 'unsaved work' && said[0].owner_words === 'leave my notes there' && existsSync(join(app, 'notes.txt')), left.stderr.trim().slice(0, 100));
+
+  const other = theApp(undefined, 'bakery');
+  writeFileSync(join(other, 'package.json'), '{ "name": "bakery-orders" }'); writeFileSync(join(other, 'README.md'), '# Bakery orders\n');
+  for (const f of ['home', 'library']) writeFileSync(join(other, 'pages', `${f}.html`), '<title>Bakery</title><h1>Bread</h1>');
+  writeFileSync(join(other, 'server.mjs'), ''); git(other, 'mv', 'pages/library.html', 'pages/orders.html'); git(other, 'rm', '-q', 'pages.test.mjs'); git(other, 'commit', '-qam', 'Another app');
+  const wrong = setup(['--app', other], p.cwd), named = theApp();
+  ok('build setup: the wrong app is refused, with what differs, and gets no branch', wrong.status === 4 && /does not look like the app of the audit \(Quill Chat/.test(wrong.stderr) && /name: 0 of \d found/.test(wrong.stderr) && git(other, 'branch', '--format=%(refname:short)') === 'main', wrong.stderr.trim().slice(0, 170));
+
+  // The code moved on after the audit of 2026-12-10, on the Library page.
+  writeFileSync(join(named, 'pages', 'library.html'), `${readFileSync(join(named, 'pages', 'library.html'), 'utf8')}<!-- newer -->`); git(named, 'commit', '-qam', 'Library changed');
+  git(named, 'switch', '-qc', 'side'); const r = setup([p.dir, '--app', named], p.cwd), dir = buildOf(r), info = readJson(join(dir, 'build.json'));
+  ok('build setup: it makes the branch from main and the folder next to the plan, and commits, pushes and changes nothing', r.status === 0 && /^shipright\/\d{4}-\d{2}-\d{2}$/.test(info.branch) && git(named, 'branch', '--show-current') === info.branch && git(named, 'rev-parse', 'HEAD') === git(named, 'rev-parse', 'main') && git(named, 'status', '--porcelain') === '' && /docs\/shipright\/build\/\d{4}-\d{2}-\d{2}-chat-example-2$/.test(dir) && git(app, 'rev-parse', 'main') === head, r.stderr.trim() || dir.split('/').slice(-2).join('/'));
+  ok('build setup: it says which screens changed since the audit, and finds the project\'s own checks', info.changed_since.commits === 1 && info.changed_since.screens.join() === 'Library' && info.commands.build === 'npm run build' && info.commands.test === 'npm run test' && info.commands.install === null, JSON.stringify(info.changed_since));
+  ok('build setup: it names the live address in the env file, and never prints or keeps its value', /CHATS_API_URL \(live\)/.test(r.stdout) && !/api\.chat\.example/.test(r.stdout + r.stderr + readFileSync(join(dir, 'build.json'), 'utf8')) && info.env[0].kind === 'live');
+  const again = setup([p.dir, '--app', named], p.cwd);
+  ok('build setup: a second run points to the first build and makes nothing', again.status === 0 && buildOf(again) === dir && git(named, 'branch', '--format=%(refname:short)').split('\n').length === 3);
+
+  const data = (...a) => setup([dir, ...a], p.cwd), envFile = join(dir, 'run.env');
+  writeFileSync(envFile, 'CHATS_API_URL=https://api.chat.example/v1\n');
+  const live = data('--data', 'live', '--is', 'the real one'), sneaky = data('--data', 'stand-in', '--is', 'a stand-in', '--env-file', envFile), twin = data('--data', 'test', '--is', 'a test project', '--env-file', envFile, '--owner-words', 'yes that is the test one'), unsure = data('--data', 'test', '--is', 'a test project', '--env-file', envFile);
+  ok('build setup: the live data is refused by name, as a stand-in, as a test project, and when nobody said it is a test one', [live, sneaky, twin, unsure].every(x => x.status === 2) && readJson(join(dir, 'build.json')).data === null && /treat it as live/.test(unsure.stderr) && /counts as live/.test(twin.stderr) && !/api\.chat/.test(twin.stderr + sneaky.stderr), twin.stderr.trim().slice(0, 100));
+}
+
+// ---- 3. The live block --------------------------------------------------------------------------------
+// The fake live API runs on this computer, so the build is told that its port leads to live data.
+export async function liveTests(ok, hasPw) {
+  const seen = [], listen = h => new Promise(done => { const s = createServer(h).listen(0, '127.0.0.1', () => done(s)); });
+  const live = await listen((q, a) => { seen.push(`${q.method} ${q.url}`); a.writeHead(200, { 'access-control-allow-origin': '*' }).end('[{"title":"A real one"}]'); });
+  const sample = await listen((q, a) => { a.writeHead(200, { 'content-type': 'application/json' }).end('[{"title":"Lease agreement, sample"}]'); });
+  const at = s => `127.0.0.1:${s.address().port}`, p = gated(), app = theApp(`CHATS_API_URL=http://${at(live)}/v1\nCHATS_KEY=not-for-anyones-eyes\n`);
+  const dir = buildOf(setup([p.dir, '--app', app], p.cwd)), file = join(dir, 'run.env'), R = join(B, 'run.mjs'), log = () => { try { return readFileSync(join(dir, 'live.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)); } catch { return []; } };
+  setup([dir, '--live-too', at(live)], p.cwd);
+  const early = await runAsync(R, [dir, '--', 'node', '-e', '0']);
+  ok('build run: nothing starts before the data source is named', early.status === 2 && /name the data source first/.test(early.stderr));
+  setup([dir, '--data', 'none', '--is', 'nothing yet'], p.cwd);
+  const start = await runAsync(R, [dir, '--check', 'start']), checks = () => readJson(join(dir, 'checks.json'));
+  ok('build run: the start is written down: build, lint and tests', start.status === 0 && ['build', 'lint', 'test'].every(c => checks().runs[0][c].ok), start.stdout.trim().split('\n')[0]);
+  // The app's own server, started the way SKILL.md says.
+  const serve = async () => { const s = spawn(process.execPath, [R, dir, '--', process.execPath, 'server.mjs'], { cwd: root }); let out = ''; const url = await new Promise(done => { const look = d => { out += d; const m = out.match(/ready (\S+)/); if (m) done(m[1]); }; s.stdout.on('data', look); s.stderr.on('data', look); s.on('exit', () => done(null)); }); return { url, stop: () => new Promise(done => { s.on('exit', done); s.kill(); }) }; };
+  let s = await serve();
+  const get = await fetch(`${s.url}/api/chats`), post = await fetch(`${s.url}/api/chats`, { method: 'POST' });
+  await s.stop();
+  const rows = log();
+  ok('build live block: the app\'s server cannot read or write the live API, and each try is counted', get.status === 502 && post.status === 502 && seen.length === 0 && rows.length === 2 && rows.filter(r => r.write).length === 1 && rows.every(r => r.address === 'the address in CHATS_API_URL'), JSON.stringify(rows.map(r => `${r.method} ${r.address}${r.path}`)));
+
+  // What does not read the env: addresses in the code itself, by fetch, by http, and by a bare connection.
+  const tries = `const u='http://${at(live)}',[h,p]=u.slice(7).split(':');const q=f=>new Promise(d=>f(d));await fetch(u+'/a',{method:'DELETE'}).catch(()=>0);const http=await import('node:http');await q(d=>http.request({host:h,port:p,path:'/b',method:'PUT'}).on('error',d).end());const net=await import('node:net');await q(d=>net.connect(p,h).on('error',d).on('connect',d));await q(d=>http.get(u+'/c').on('error',d));await fetch('https://eu.posthog.com/e',{method:'POST'}).catch(()=>0);`;
+  await runAsync(R, [dir, '--', process.execPath, '--input-type=module', '-e', tries]);
+  const more = log().slice(2);
+  ok('build live block: an address in the code is refused too, by fetch, by http and as a bare connection', seen.length === 0 && more.map(r => `${r.method}${r.write ? '!' : ''}`).join() === 'DELETE!,PUT!,CONNECTION!,GET,POST' && more[4].kind === 'tool', more.map(r => r.method).join());
+  if (hasPw) {
+    // The page itself calls the live API, in a browser that the audit's own code opens.
+    const page = join(tmp('v13-page'), 'look.mjs');
+    writeFileSync(page, `import { loadPlaywright } from ${JSON.stringify(pathToFileURL(join(root, 'skills/shipright-audit/scripts/browser.mjs')).href)};
+const b = await loadPlaywright().chromium.launch(); const c = await b.newContext(); const p = await c.newPage(); await p.goto(process.argv[2]);
+await p.evaluate(async u => { await fetch(u + '/browser', { method: 'POST' }).catch(() => 0); await new Promise(d => { const w = new WebSocket(u.replace('http', 'ws')); w.onclose = w.onerror = d; }); }, process.argv[3]); console.log(await p.title()); await b.close();`);
+    s = await serve();
+    const look = await runAsync(R, [dir, '--', process.execPath, page, s.url, `http://${at(live)}`]);
+    await s.stop();
+    const web = log().filter(r => r.from === 'browser');
+    ok('build live block: the browser is covered too, and the local page still opens', /Quill Chat/.test(look.stdout) && seen.length === 0 && web.some(r => r.method === 'POST' && r.write) && web.some(r => r.method === 'CONNECTION'), look.stderr.trim().slice(0, 200) || web.map(r => r.method).join());
+  }
+  writeFileSync(file, `CHATS_API_URL=http://${at(sample)}/v1\n`);
+  const named = setup([dir, '--data', 'stand-in', '--is', 'a small server with 1 sample chat', '--env-file', file], p.cwd), n = log().length;
+  s = await serve(); const fine = await (await fetch(`${s.url}/api/chats`)).text(); await fetch(`${s.url}/api/chats`, { method: 'POST' }); await s.stop();
+  ok('build run: with a stand-in the app works, and nothing more is refused', named.status === 0 && /sample/.test(fine) && log().length === n && seen.length === 0, fine.slice(0, 60));
+  const solved = await runAsync(R, [dir, '--solved', 'the app uses the stand-in now']), count = await runAsync(R, [dir, '--live']);
+  ok('build run: after a fix the earlier tries stay in the count, and none is open', solved.status === 0 && /write\(s\) and \d+ read\(s\) refused, 0 write\(s\) since the last fix/.test(count.stdout), count.stdout.trim().split('\n')[0]);
+  writeFileSync(join(app, 'pages', 'home.html'), `${readFileSync(join(app, 'pages', 'home.html'), 'utf8')}<!-- TODO <h1 -->`);
+  const bad = await runAsync(R, [dir, '--check', 'Starting a new chat']);
+  ok('build run: a check that got worse since the start is named', bad.status === 1 && /lint: fails now, and passed at the start/.test(bad.stdout) && /test: fails now/.test(bad.stdout) && !/build: fails/.test(bad.stdout), bad.stdout.trim().split('\n').filter(l => /worse/.test(l)).join(' | '));
+  ok('build run: no value of an env file stands in the build folder\'s notes', !['checks.json', 'build.json', 'live.jsonl'].some(f => /not-for-anyones-eyes/.test(readFileSync(join(dir, f), 'utf8'))));
+  live.close(); sample.close();
+}
+
 const PARTS = {
+  setup: async ok => setupTests(ok),
+  live: liveTests,
   improve: async (ok, hasPw) => { improveGate(ok); if (hasPw) await perScreen(ok); },
 };
 export async function run13(ok, { hasPw, only } = {}) {
