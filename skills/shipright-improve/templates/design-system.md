@@ -45,6 +45,16 @@ Worked out with the WCAG formula. Body text 4.5:1 or more, large text and contro
 | `--radius` | <value> | <cards, fields, buttons> |
 | `--shadow` | <value> | <only what floats> |
 
+## Images
+
+Keep one of the two, and take the other out. No pictures: one line, `Images: none, because <reason>`.
+
+Style line: <medium, light, palette, point of view, level of detail. Copied word for word into every prompt>
+
+| File | Job | Where | Desktop | Phone | Text goes | Without it |
+|---|---|---|---|---|---|---|
+| <welcome-shelf.webp> | <what it does for the user> | <screen and place> | <640 x 400> | <390 x 260, left half> | <beside it> | <a plain cream area, the text stays> |
+
 ## Components
 
 Every component on the 3 screens, checked against the audit's `components.md`.

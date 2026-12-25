@@ -12,6 +12,7 @@
     "owner_words": "<what the owner wrote>"
   },
   "rejected": [],
+  "images": [],
   "themes": [
     {
       "theme": "<the theme's name, as in pain-points.md>",

@@ -28,7 +28,7 @@ Improve progress:
 - [ ] 2c, the wait. The owner picked a layout per screen, written in decisions.json. No answer yet: stop and wait
 - [ ] 3. Three directions, Calm, Bold and Wild card, each with a signature and a style tile at 1280 and 390. Gate --step 3
 - [ ] 3b. The owner picked a direction, written in decisions.json. No answer yet: stop and wait. All 3 turned down: a new round
-- [ ] 4. Design system and tokens.css. Gate --step 4
+- [ ] 4. Design system with its image plan, and tokens.css. Gate --step 4
 - [ ] 5. Mockups of the 3 screens: desktop and phone, their states, real copy, live motion, notes
 - [ ] 6. Mockups checked with the audit's own scripts, every lead fixed or explained, 6 pairs made. Gate --step 6
 - [ ] 7. Reply sent with the choice per theme. Then stop and wait
@@ -186,6 +186,9 @@ Copy `<skill>/templates/design-system.md` to `<improve>/design-system.md` and wr
 - **Contrast:** body text 4.5:1 or more, large text and control borders 3:1 or more. Work each ratio out with the WCAG formula in a short script. Never estimate one by eye.
 - **Components:** every component the 3 screens use, with all its states, checked against the audit skill's `references/components.md` (required parts and states). A component with a missing state is not finished.
 - **Motion:** read `<skill>/references/motion-system.md`. It is the default: list each motion with where it is used ("Sliding pill: sidebar, tabs"). When the app already moves in one consistent way that the owner likes, keep that and say so, the way that file describes.
+- **Images:** read `<skill>/references/images.md`. Decide first if they help: they tell things apart, set the feeling of a personal product, or fill an empty state usefully. Not on dense work tables. "Images: none, because <reason>" is a full answer. Otherwise the plan: each image, its job, where it stands, its size on desktop and phone, where the text goes, and what the page shows without it.
+   - In this order: the owner's own pictures, drawn in code, a connected image tool, or a prompt pack (`images/prompts.md`) the owner uses in ChatGPT or another tool.
+   - **Never spend credits without a yes.** Say how many images, which tool and what it costs. End your turn. Write the yes in `decisions.json` under `images`.
 
 ## Step 5: Mockups
 
@@ -198,6 +201,7 @@ One mockup per chosen screen, at 1280 and at 390. Each follows the layout the ow
 - **Every pain on the screen is fixed, or named as left for later with the reason.** Never leave one out in silence.
 - **Phone is its own design:** the main action in reach of a thumb, targets of 44px or more, nothing that scrolls sideways by accident. A row that slides on purpose opens with its first item and the selected one fully in view.
 - **Motion is live,** with the tokens and nothing else: no other curve, no other duration, and a reduced-motion block in every file.
+- **Images** come from `<improve>/images/`, as `../images/<file>`, and each has its row in `images/list.md`. One that is not made yet is a calm drawn placeholder in the right colors with `data-image-placeholder="<file>"`, never a grey box. Alt text on every image, WebP or AVIF, under 200 KB each and 600 KB per screen. Look at each one large.
 - **Notes:** copy `<skill>/templates/mockup-notes.md` to `<improve>/mockups/notes.md`. Per screen: `Change:` in one line (it stands above the before and after pair), `Layout:` with 1, 2 or the mix, the pain table (Fixed or Later), and the Motion table (what moves, on which trigger, with which token).
 - **Moved items must land.** One that is on a mockup of this round now stands in that screen's notes: `Moved here: Tips, from Home`. One that went to a screen with no mockup stands under `## Moved off these screens`, with where it goes. Build works from that list.
 
@@ -227,7 +231,7 @@ In this order, short:
    | Starting a new chat | Home, Chat | One "New" button, model picker inside the box | **Fix in code** or **mockup first** |
 
    **Fix in code:** build makes it straight from the mockup. **Mockup first:** the owner says what to change and you revise the mockup before any code. A theme with no mockup yet (its screens are not among the 3) says so, and "mockup first" is your suggestion.
-4. What is left for later and why, and what you could not verify.
+4. What is left for later and why, which pictures are still placeholders, and what you could not verify.
 5. "These designs are my best prediction. Try the top one with 3 to 5 real users before you build it all."
 6. Last on screen: "Which themes go to code, and which need another look first?"
 

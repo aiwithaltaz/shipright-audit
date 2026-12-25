@@ -25,6 +25,8 @@
 //            file: directions/a-1280.png and a-390.png, 6 pictures for 3 directions
 // --layouts  only shoot layouts/*.html (the grey box layouts) at 1280 and 390, the whole page, next to each
 //            file: layouts/<screen>-1-1280.png. It names a layout of a chosen screen that is not there yet.
+// Pictures: <improve>/images/ is copied next to the pages (mockups/images/, directions/images/), because a page
+// asks for ../images/<file> and the local server that shows it starts at its own folder.
 // It changes nothing in the app or the audit. Exit 0 ran, 2 usage, a missing mockup or no Playwright.
 import { openContext, openTarget, settle, viewportFor } from '../../shipright-audit/scripts/browser.mjs';
 import { readAudit, readImprove, readNotes, readJson, readText, isFile, isDir, stampsOf, WIDTHS } from './read-audit.mjs';
@@ -32,6 +34,7 @@ import { mkdirSync, readdirSync, writeFileSync, rmSync, cpSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
+import { PICTURE } from './images.mjs';
 
 const args = process.argv.slice(2);
 const stop = msg => { console.error(`shoot-mockups: ${msg}`); process.exit(2); };
@@ -51,11 +54,17 @@ const open = async url => openContext({ name: 'shoot-mockups', url, viewport: vi
 // Everything a page loads from another host: a mockup must stand on its own.
 const outside = (page, seen) => page.on('request', r => { const u = r.url(); if (/^https?:/.test(u) && !/^https?:\/\/127\.0\.0\.1[:/]/.test(u)) seen.add(new URL(u).host); });
 
+// The pictures of the run, next to the pages that show them.
+const bringImages = to => {
+  for (const n of isDir(join(dir, 'images')) ? readdirSync(join(dir, 'images')).filter(n => PICTURE.test(n)) : []) cpSync(join(dir, 'images', n), join(to, 'images', n));
+};
+
 // Two sets of single pages that are only shot, never checked: the style tiles and the grey box layouts.
 const set = args.includes('--layouts') ? { folder: 'layouts', what: 'layout', widths: WIDTHS } : args.includes('--tiles') ? { folder: 'directions', what: 'style tile', widths: WIDTHS } : null;
 if (set) {
   const from = join(dir, set.folder), files = (isDir(from) ? readdirSync(from) : []).filter(n => /\.html?$/i.test(n)).sort();
   if (!files.length) stop(`${from} holds no .html ${set.what}.`);
+  if (set.folder === 'directions') bringImages(from);
   const site = await openTarget(join(from, files[0]), 'shoot-mockups'), opened = await open(site.startUrl);
   try {
     for (const w of set.widths) {
@@ -116,6 +125,7 @@ const SLIDING = () => {
 
 // ---- 1. Screenshots -----------------------------------------------------------------------------------
 const noTokens = screens.filter(s => !fillTokens(join(mock, `${s.slug}.html`))).map(s => s.name);
+bringImages(mock);
 const made = stampsOf(dir, screens), NAMES = ['visual', 'components', 'consistency'];
 // What the last run left still holds for a screen whose mockup is the same and whose files are all there.
 const ran = !args.includes('--all') && NAMES.every(n => isFile(join(checks, n, `${n}.json`)));
