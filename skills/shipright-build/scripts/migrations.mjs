@@ -74,6 +74,18 @@ export function checkMigrations(files, { access = [], exists = () => false, rls 
       if (!reads) once(`open ${p.table}`, `anyone may write to ${p.table} (a rule that is always true). Say who may, by their account.`);
       else if (!/\b(everyone|anyone|public|every visitor)\b/i.test((row?.row || []).join(' '))) once(`open ${p.table}`, `anyone may read ${p.table} (a rule that is always true). Say who may, or write in the notes' Access rules that everyone may read it, and why.`);
     }
+    // Doors around those rules. The notes' Access rules may name one, with who may use it.
+    const named = name => access.some(x => bare(x.table) === bare(name)), stranger = /\b(anon|public)\b/i;
+    const shut = name => new RegExp(`\\brevoke\\b[^;]*\\bon\\s+(?:function\\s+|table\\s+)?(?:["\`]?\\w+["\`]?\\.)?["\`]?${bare(name)}\\b[^;]*\\bfrom\\b(?=[^;]*\\bpublic\\b)[^;]*\\banon\\b`, 'i').test(up);
+    for (const m of all(text, 'alter\\s+policy\\s+(?:"[^"]*"|\\S+)\\s+on\\s+NAME([^;]*)')) if (/\((?:\s|\()*true(?:\s|\))*\)/i.test(m[2]) || /\bto\b[^()]*\b(anon|public)\b/i.test(m[2])) once(`alter ${m[1]}`, `it opens an access rule of ${bare(m[1])} that is there already. Leave it as it is.`);
+    for (const m of all(text, '\\bgrant\\s+[^;]*?\\bon\\s+(all\\s+(?:tables|functions|routines|sequences)\\s+in\\s+schema\\s+)?(?:table\\s+|function\\s+)?NAME([^;]*)')) {
+      if (!stranger.test((m[3].match(/\bto\b([^;]*)$/i) || [])[1] || '') || (!m[1] && made.has(bare(m[2]))) || named(m[2])) continue;
+      once(`grant ${m[2]}`, `it lets people who are not signed in use ${m[1] ? 'everything in' : ''} ${bare(m[2])} (grant to ${m[3].match(stranger)[1].toLowerCase()}). Give it to signed-in people only, or say in the notes' Access rules who may, and why.`.replace('  ', ' '));
+    }
+    if (rls) {
+      for (const m of up.matchAll(new RegExp(`create\\s+(?:or\\s+replace\\s+)?function\\s+${SQL_NAME}[\\s\\S]*?(\\$\\w*\\$)[\\s\\S]*?\\2[^;]*`, 'gi'))) if (/\bsecurity\s+definer\b/i.test(m[0]) && !shut(m[1]) && !named(m[1])) once(`definer ${m[1]}`, `the function ${bare(m[1])} skips the access rules (security definer), and every visitor may call it. Take that out, or revoke it from public and anon, or say in the notes' Access rules who may call it and what it checks.`);
+      for (const m of all(text, 'create\\s+(?:or\\s+replace\\s+)?view\\s+NAME([^;]*)')) if (!/security_invoker\s*=\s*['"]?(true|on|1)\b/i.test(m[2].split(/\bas\b/i)[0]) && !named(m[1])) once(`view ${m[1]}`, `the view ${bare(m[1])} skips the access rules of the tables behind it. Make it "with (security_invoker = true)".`);
+    }
     for (const t of made) {
       const on = new RegExp(`alter\\s+table\\s+(?:only\\s+)?(?:if\\s+exists\\s+)?(?:["\`]?\\w+["\`]?\\.)?["\`]?${t}["\`]?\\s+(?:enable|force)\\s+row\\s+level\\s+security`, 'i').test(ups.map(u => u.text).join('\n')), row = access.find(a => bare(a.table) === t), file = (row?.where.match(/[\w@()[\]./-]+\.\w+/) || [])[0];
       if (rls && !on) say(`the new table ${t} has no access rules. The browser reaches this database directly, so turn on row level security and say who can read and write it.`);

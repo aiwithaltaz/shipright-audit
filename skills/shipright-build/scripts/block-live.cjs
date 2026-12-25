@@ -91,12 +91,13 @@ async function guardContext(context) {
   if (context.routeWebSocket) await context.routeWebSocket(url => { const u = live(String(url)); return !!u && refuses(u.hostname, portOf(u), false); }, ws => { const u = live(ws.url()); record('browser', 'connection', u.hostname, portOf(u), u.pathname); ws.close(); });
   return context;
 }
+// No proxy: it would look the live address up by itself, past RULES.
 const RULES = `--host-resolver-rules=${['MAP * ~NOTFOUND', ...['localhost', '*.localhost', '127.0.0.1', '[::1]', ...FONTS, ...allowed].map(h => `EXCLUDE ${h}`)].join(', ')}`;
 function wrap(pw) {
   if (pw.shiprightGuarded) return pw;
   pw.shiprightGuarded = true;
   for (const type of [pw.chromium, pw.webkit, pw.firefox].filter(Boolean)) {
-    const withRules = (o = {}) => (type === pw.chromium ? { ...o, args: [...(o.args || []), RULES] } : o);
+    const withRules = (o = {}) => (type === pw.chromium ? { ...o, args: [...(o.args || []), RULES, '--no-proxy-server'] } : o);
     const launch = type.launch.bind(type), persistent = type.launchPersistentContext.bind(type);
     type.launch = async o => {
       const browser = await launch(withRules(o)), make = browser.newContext.bind(browser);

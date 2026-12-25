@@ -9,12 +9,13 @@ Some themes need a new place for data. The app that is live now keeps running on
 3. **A migration file in the project's own style:** its folder, its naming, its tool. No tool: a plain SQL file in a `migrations/` folder.
 4. **The way back is in it,** in the project's own form, or at the end of the SQL under a line `-- Way back:`.
 5. **Access rules are part of the change:** who can read the new data and who can write it, checked on the server. A new table without them is not done. On a database the browser reaches directly (Supabase), they stand in the database itself.
+   **No door around them.** On such a database, a `security definer` function, a view without `security_invoker = true`, and a `grant` to `anon` or `public` let visitors past every rule. Use none of them, or say in the notes' Access rules who may use it and what it checks.
 6. **Test it on the local or stand-in data only.** Run it, use the new part, run the way back, and see the old version work.
 7. **Never run it on the live database.** Not with a tool, not "just to look". Give the owner the file.
 8. **Until it has run, the new code must not break.** It hides the new part, or says it is not set up yet.
 9. **It needs its own yes** before you write it (kind `needs yes`, with the word "database" in `about`).
 
-`check-build.mjs` reads the migration files in the branch and fails on: something dropped, renamed, retyped or emptied, rows changed, a required column, a new rule on an old table, no way back, a new table without access rules, a rule that lets anyone write, and an old migration that was edited.
+`check-build.mjs` reads the migration files in the branch and fails on: something dropped, renamed, retyped or emptied, rows changed, a required column, a new rule on an old table, no way back, a new table without access rules, a rule that lets anyone write, a door around the rules, and an old migration that was edited.
 
 ## Worked example
 
