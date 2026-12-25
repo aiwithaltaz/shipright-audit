@@ -9,13 +9,14 @@
 //   2 build-plan.md    every "fix in code" theme is in it or skipped with the owner's words, and the owner said go
 //   3 the themes       each with its commit, checks no worse than at the start, a result per pain, pictures at
 //                      both widths, no open difference to the mockup, a yes for a quick mockup and for what needs
-//                      one, safe migrations, and the owner's OK
+//                      one, safe migrations, the mockups' images in the app and no placeholder, and the owner's OK
 //   4 the proof        the end checks, the re-check, no new Blocker or Major, the pairs, a clean diff
 //   5 the hand-over    the going-live steps and the way back stand in build-plan.md
 // --theme  check step 3 up to this theme, before it is shown: its own OK is not asked for yet.
 // Exit 0 pass, 1 fail (fix and run again), 2 usage. It changes nothing.
 import { check as checkImprove } from '../../shipright-improve/scripts/check-improve.mjs';
 import { readAudit, readJson, readText, isFile, isDir, loose, readMd, slugOf, wordsOf, WIDTHS } from '../../shipright-improve/scripts/read-audit.mjs';
+import { imagesIn, placeholdersIn, PICTURE } from '../../shipright-improve/scripts/images.mjs';
 import { findSecrets } from '../../shipright-audit/scripts/surface.mjs';
 import { checkMigrations, isMigration } from './migrations.mjs';
 import { worse, liveLine } from './run.mjs';
@@ -49,7 +50,7 @@ export function factsOf({ dir, info }) {
     pushed: git(app, 'for-each-ref', '--format=%(refname)', 'refs/remotes').out.split('\n').some(r => r.endsWith(`/${info.branch}`)),
     merged: commits.length > 0 && [`refs/heads/${info.main}`, `refs/remotes/origin/${info.main}`].some(m => git(app, 'merge-base', '--is-ancestor', commits[0].hash, m).ok),
     rls: files.some(f => /(^|\/)supabase\//.test(f.path)) || isDir(join(app, 'supabase')) || /@supabase\//.test(readText(join(app, 'package.json'))),
-    exists: f => isFile(join(app, f)),
+    exists: f => isFile(join(app, f)), names: listOf(g('ls-tree', '-r', '--name-only', '-z', tip)),
   };
 }
 
@@ -158,6 +159,21 @@ export function check(dir, info, step, facts, only = null) {
   if (gates.length && !need(/sign|log ?in|permission|access|role/i, when(f => gates.some(x => x.path === f)))) say(`sign-in or permission files changed (${gates.map(f => f.path).slice(0, 3).join(', ')}), and the owner did not say yes to it before. When only the look changed, write the file under "Kept on purpose" in the theme's notes, with that reason.`);
   errors.push(...checkMigrations(facts.files, { access, exists: facts.exists, rls: facts.rls }));
   if (facts.files.some(f => /schema\.prisma$/.test(f.path)) && !migrations.length) say('schema.prisma changed, and there is no migration file for it.');
+
+  // The images of the mockups are in the app, and no drawn placeholder is. An SVG may live on in a component.
+  for (const f of facts.files.filter(x => x.status !== 'deleted' && !TEST.test(x.path))) {
+    if (/data-image-placeholder/.test(f.added.join('\n'))) say(`${f.path}: a placeholder image is in the app. It never ships: put the real picture in its place, or leave it out with the owner's yes.`);
+    else if (f.status === 'added' && PICTURE.test(f.path) && /^placeholder\b/i.test(f.path.split('/').pop()) && !purpose.has(f.path)) say(`${f.path}: a placeholder image is in the app. When the app needs it (a user with no photo), write the file under "Kept on purpose" in the theme's notes, with that reason.`);
+  }
+  const mocks = join(info.improve, 'mockups'), stem = f => loose(f.split('/').pop().replace(/\.\w+$/, '').replace(/@\dx$/, '')).replace(/ /g, ''), extra = new Set();
+  if (isFile(join(info.improve, 'images', 'list.md'))) for (const s of info.screens.filter(x => x.designed && themes.some(t => t.screens.some(n => same(n, x.name))))) {
+    const html = readText(join(mocks, `${s.slug}.html`)), waits = placeholdersIn(html);
+    for (const name of [...waits, ...imagesIn(html, mocks).filter(i => i.kind === 'file').map(i => i.name)]) {
+      if (extra.has(name) || ok('skip', name) || facts.names.some(f => stem(f) === stem(name) && (/\.svg$/i.test(name) || PICTURE.test(f)))) continue;
+      extra.add(name);
+      say(`${s.name}: the mockup shows ${name}, and the app has no picture of that name. ${waits.includes(name) ? 'It is still a placeholder: ask the owner for the picture (its prompt is in images/prompts.md)' : 'Copy it from images/ in the improve folder into the project\'s asset folder'}, or leave it out with their yes (kind "skip").`);
+    }
+  }
   if (step < 4) return errors;
 
   // ---- 4. The proof ----
@@ -239,6 +255,7 @@ function sample() {
     'build-plan.md': '# Build plan\n\n## Themes\n\n| # | Theme | What you will see | Screens | Pains | Size |\n|---|---|---|---|---|---|\n| 1 | Starting a new chat | One box to type in | Home, Chat | P01 | medium |\n| 2 | Finding old work | A search above the list | Library, Help | P02 | small |\n\n## Needs your yes\n\n| What | Theme | Why |\n|---|---|---|\n| Database: a new table for pinned chats | Finding old work | pins |\n| New package: tiny-search | Finding old work | search |\n\n## No mockup yet\n\n| Screen | Theme |\n|---|---|\n| Help | Finding old work |\n\n## Going live\n\n1. Make a backup, then run migrations/002_pins.sql on the database. It adds one table.\n2. Push, look at the preview, merge.\n\nTo undo it: go back to the commit abc1234.\n',
     'themes/starting-a-new-chat.md': note('Starting a new chat', 'aaaaaaa', 'Home, Chat', '| P01 | Fixed | Typed a question and pressed Send at both widths |'),
     'themes/finding-old-work.md': note('Finding old work', 'bbbbbbb', 'Library, Help', '| P02 | Fixed | Searched "lease" and got one chat |', '## Access rules\n\n| Table | Who reads | Who writes | Where it is checked |\n|---|---|---|---|\n| pins | the owner of the chat | the owner of the chat | server/pins.js |\n'),
+    'improve/images/list.md': '| File | How it was made |', 'improve/mockups/home.html': '<img src="../images/welcome-shelf.webp" alt=""><img src="../images/wave-line.svg" alt="">',
     'mockups/help.html': '<h1>Help</h1>',
     'recheck/recheck.json': JSON.stringify({ pains: [{ id: 'P01', verdict: 'Fixed' }, { id: 'P02', verdict: 'Fixed' }, { id: 'P03', verdict: 'Still there' }] }),
     'recheck/pain-map.md': '# Pain map: Demo\n\n## Screens\n\n| Screen | Job |\n|---|---|\n| Home | Start |\n\n## Pains\n\n| ID | What happens | Where | Severity |\n|---|---|---|---|\n| P03 | The model is hard to find | Home | 3 |\n| P04 | The search has no clear button | Home | 2 |\n',
@@ -249,7 +266,7 @@ function sample() {
   const info = { main: 'main', branch: 'shipright/2026-12-20', unsaved_at_start: [], data: { kind: 'stand-in', is: 'a small server with sample chats' }, pairs_from: stamp, screens: ['Home', 'Chat', 'Library', 'Help'].map(n => ({ name: n, slug: n.toLowerCase(), designed: n !== 'Help' })) };
   const table = 'create table pins (id int);\n-- Way back:\n-- drop table pins;';
   const facts = {
-    improve: [], branch: info.branch, stamp, unsaved: [], packages: ['tiny-search'], pushed: false, merged: false, rls: false, exists: f => f === 'server/pins.js',
+    improve: [], branch: info.branch, stamp, unsaved: [], packages: ['tiny-search'], pushed: false, merged: false, rls: false, exists: f => f === 'server/pins.js', names: ['src/home.js', 'src/assets/welcome-shelf.webp', 'src/icons/WaveLine.jsx'],
     commits: [{ hash: 'aaaaaaa111', at: at(10), subject: 'One box to start a chat', files: ['src/home.js'] }, { hash: 'bbbbbbb222', at: at(20), subject: 'Search and pins', files: ['package.json', 'migrations/002_pins.sql', 'src/library.js'] }],
     files: [{ path: 'src/home.js', status: 'changed', added: ['const box = 1;'] }, { path: 'package.json', status: 'changed', added: ['"tiny-search": "1.0.0"'] }, { path: 'migrations/002_pins.sql', status: 'added', added: [table], text: table }, { path: 'src/library.js', status: 'changed', added: [] }],
   };
@@ -332,6 +349,10 @@ function selfTest() {
     ['a migration with no way back', sql('alter table chats add column pinned_at timestamptz;'), /no way back/],
     ['a new table with no access rules', edit(T2, '| pins | the owner', '| other | the owner'), /the new table pins has no access rules/],
     ['a migration that was there is changed', s => { s.facts.files.find(f => /sql$/.test(f.path)).status = 'changed'; }, /a migration that was there already is changed/],
+    ['a placeholder image in the code', added('src/shelf.jsx', '<div data-image-placeholder="welcome-shelf.webp" />'), /src\/shelf\.jsx: a placeholder image is in the app/],
+    ['a placeholder picture as a file', added('public/placeholder-shelf.png'), /public\/placeholder-shelf\.png: a placeholder image is in the app/],
+    ['an image of the mockup that is not in the app', s => { s.facts.names.splice(1, 1); }, /Home: the mockup shows welcome-shelf\.webp, and the app has no picture/],
+    ['a placeholder that never got its picture', edit('improve/mockups/home.html', '<img', '<div data-image-placeholder="tray.webp"></div><img'), /shows tray\.webp, .* It is still a placeholder/],
     ['the end checks are missing', json('checks.json', j => { j.runs.pop(); }), /the end checks were not run/],
     ['commits after the end checks', json('checks.json', j => { j.runs[3].commit = 'aaaaaaa111'; }), /there are commits after the end checks/],
     ['worse at the end', json('checks.json', j => { j.runs[3].build.ok = false; }), /at the end, worse than at the start: build/],
@@ -361,6 +382,8 @@ function selfTest() {
     ['a refused write whose cause is gone', s => { s.files['live.jsonl'] += '{"method":"PUT","address":"a","path":"","kind":"data","write":true}\n{"solved":"uses the stand-in"}\n'; }],
     ['a new column that may be empty, with a way back', sql('alter table chats add column pinned_at timestamptz;\n-- Way back:\n-- alter table chats drop column pinned_at;')],
     ['only words changed on a screen with no mockup', both(edit(T2, '## Pains', 'No mockup needed: Help: only words changed\n\n## Pains'), without('mockup'), s => { s.files['mockups/help.html'] = null; })],
+    ['an image the owner wants left out', both(s => { s.facts.names.splice(1, 1); }, yeses(all => { all.push({ ...all[0], kind: 'skip', about: 'welcome-shelf.webp', owner_words: 'leave it out' }); }))],
+    ['a placeholder picture the app needs', both(added('public/placeholder-user.png'), s => { s.files[T1] += '\n## Kept on purpose\n\n| File | Why |\n|---|---|\n| public/placeholder-user.png | a user with no photo gets it |\n'; })],
     ['--theme, before the owner has seen it', s => { s.files[T2] = null; without('theme')(s); s.facts.unsaved = []; s.facts.files = s.facts.files.slice(0, 1); s.facts.packages = []; }, 3, 'Starting a new chat'],
     ['--step 1 with nothing of the later steps', s => { for (const f of Object.keys(s.files)) if (/^(themes|match|recheck|before-after|mockups)\/|^build-plan/.test(f)) s.files[f] = null; }, 1],
   ];

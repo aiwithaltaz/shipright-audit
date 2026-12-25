@@ -1,3 +1,23 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Calm studio</title><style>body { margin: 0; padding: 64px; background: #f6f6f7; color: #1b1b1f; font: 16px/1.5 system-ui; }</style></head>
-<body><h1>Calm studio</h1><p>Ask your files anything.</p></body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Calm studio</title><style>
+* { box-sizing: border-box; }
+body { margin: 0; }
+nav { display: flex; gap: 8px; }
+nav a { padding: 10px; color: inherit; text-decoration: none; }
+h1, h2, p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+.row { display: flex; gap: 8px; }
+input { flex: 1; min-width: 0; font: inherit; color: inherit; }
+button { font: inherit; border: 0; }
+body { background: #fff; color: #1c211e; font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; }
+nav { padding: 8px 24px; border-bottom: 1px solid #d5dad7; } nav [aria-current] { color: #1f6b4a; font-weight: 600; }
+main { max-width: 720px; margin: 0 auto; padding: 56px 24px; }
+h1 { font-size: 28px; line-height: 1.25; } .lead { margin: 4px 0 32px; color: #56605a; }
+label { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 600; }
+input { height: 48px; padding: 0 16px; border: 1px solid #7d8781; border-radius: 8px; } button { height: 48px; padding: 0 20px; border-radius: 8px; background: #1f6b4a; color: #fff; font-weight: 600; }
+section { margin-top: 48px; } h2 { font-size: 14px; color: #56605a; } li { display: flex; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid #d5dad7; } li b { font-weight: 500; } time { color: #56605a; white-space: nowrap; }
+</style></head>
+<body><nav aria-label="Main"><a href="#" aria-current="page">Home</a><a href="#">Chat</a><a href="#">Library</a></nav>
+<main><h1>Ask your files anything</h1><p class="lead">Every answer shows its page.</p>
+<form onsubmit="return false"><label for="q">Your question</label><div class="row"><input id="q" type="text"><button type="submit">Ask</button></div></form>
+<section><h2>Recent chats</h2><ul><li><b>When can we leave the lease?</b> <time>today</time></li><li><b>Who approved the budget?</b> <time>yesterday</time></li></ul></section></main></body></html>

@@ -31,7 +31,7 @@ const listing = dir => { const out = []; const walk = d => { for (const n of rea
 
 // A plain PNG of one grey, so the fixture audit needs no binary files in the repo.
 const crc32 = buf => { let c = ~0; for (const b of buf) { c ^= b; for (let i = 0; i < 8; i++) c = (c >>> 1) ^ (c & 1 ? 0xEDB88320 : 0); } return ~c >>> 0; };
-function png(width, height, grey = 200) {
+export function png(width, height, grey = 200) {
   const chunk = (type, data) => { const body = Buffer.concat([Buffer.from(type), data]), len = Buffer.alloc(4), crc = Buffer.alloc(4); len.writeUInt32BE(data.length); crc.writeUInt32BE(crc32(body)); return Buffer.concat([len, body, crc]); };
   const head = Buffer.alloc(13); head.writeUInt32BE(width, 0); head.writeUInt32BE(height, 4); head[8] = 8;
   const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width, grey)]);
@@ -105,7 +105,7 @@ export function pickTests(ok) {
   ok('improve pick-screens: a screen the audit does not have, or not 3, is refused by name', wrong.status === 2 && /"Billing" is not in the audit's Screens table.*Home, Chat, Library, Settings, Help/.test(wrong.stderr) && two.status === 2 && /needs 3 different screens/.test(two.stderr), wrong.stderr.trim());
 }
 
-const PLAN = ['pain-points.md', 'ux-plan.md', 'directions.md', 'directions/a.html', 'directions/b.html', 'directions/c.html', 'design-system.md', 'decisions.json'];
+const PLAN = ['pain-points.md', 'ux-plan.md', 'look-hunt.md', 'references/board.html', 'images/list.md', 'images/index-cards.svg', 'directions.md', 'directions/a.html', 'directions/b.html', 'directions/c.html', 'design-system.md', 'decisions.json'];
 const LAYOUTS = ['page-plan.md', ...['home', 'chat', 'library'].flatMap(s => [`layouts/${s}-1.html`, `layouts/${s}-2.html`])]; // since 0.12.1
 // An improve folder with the 3 chosen screens, the fixture's plan files, page plan, layouts, tokens, mockups and notes. change(file, text)
 // may return another text for a file, to plant a problem.
@@ -113,6 +113,9 @@ export function improved(change = (f, t) => t) {
   const p = project(), dir = folderOf(run('setup.mjs', [], { cwd: p.cwd }));
   run('pick-screens.mjs', [dir, '--choose', 'Home, Chat, Library']);
   for (const f of [...PLAN, ...LAYOUTS, 'tokens.css', 'mockups/home.html', 'mockups/chat.html', 'mockups/library.html', 'mockups/notes.md']) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), change(f, readFileSync(join(FIX, f), 'utf8'))); }
+  // Since 0.14: the pictures of the hunt, and stand-ins 1px wide for the shots of the style tiles.
+  for (let n = 1; n <= 7; n++) writeFileSync(join(dir, 'references', `r0${n}.png`), png(320, 200, 20 * n));
+  for (const t of ['a', 'b', 'c']) for (const w of [1280, 390]) writeFileSync(join(dir, 'directions', `${t}-${w}.png`), png(1, 1));
   return { ...p, dir };
 }
 const pngs = dir => (existsSync(dir) ? readdirSync(dir).filter(n => n.endsWith('.png')).sort() : []);
@@ -173,7 +176,7 @@ export function gateTests(ok) {
   const clean = withShots(), linear = withShots(plant('opacity var(--motion-base) linear')), slow = withShots(plant('opacity 900ms var(--ease)'));
   ok('improve gate: the fixture mockups pass up to step 5', clean.status === 0 && /steps 1 to 5 meet the gate/.test(clean.stdout), clean.stdout.trim().slice(0, 300) + clean.stderr);
   // The templates as they ship: nobody can pass with one left unfilled, and each has every section the gate reads.
-  const T = { 'pain-points.md': 'pain-points.md', 'ux-plan.md': 'ux-plan.md', 'directions.md': 'directions.md', 'design-system.md': 'design-system.md', 'mockups/notes.md': 'mockup-notes.md', 'decisions.json': 'decisions.json' };
+  const T = { 'pain-points.md': 'pain-points.md', 'ux-plan.md': 'ux-plan.md', 'look-hunt.md': 'look-hunt.md', 'directions.md': 'directions.md', 'design-system.md': 'design-system.md', 'mockups/notes.md': 'mockup-notes.md', 'decisions.json': 'decisions.json' };
   const raw = improved((f, t) => (T[f] ? readText(join(I, '..', 'templates', T[f])) : t)), empty = run('check-improve.mjs', [raw.dir]).stdout;
   ok('improve gate: the templates hold every section the gate reads, and an unfilled one fails', Object.keys(T).filter(f => f.endsWith('.md')).every(f => empty.includes(`${f}: placeholders`)) && /no direction chosen/.test(empty) && /no choice for the theme/.test(empty) && !/the section "## .*" is missing|needs its map|direction\(s\), and it needs 3|not valid JSON/.test(empty), empty.trim().split('\n')[0]);
   ok('improve gate: a linear transition in a mockup fails the motion rule, and nothing else', linear.status === 1 && /^FAIL: 1 problem/.test(linear.stdout) && /home\.html, motion .*"linear"/.test(linear.stdout), linear.stdout.trim().split('\n').pop().slice(0, 160));
@@ -210,7 +213,7 @@ export function motionTests(ok) {
 export async function wholeTests(ok, good) {
   const [pairs, tiles] = await Promise.all([runAsync('pairs.mjs', [good.dir]), runAsync('shoot-mockups.mjs', [good.dir, '--tiles'])]);
   const g = run('check-improve.mjs', [good.dir]);
-  ok('improve: a folder made by the scripts themselves, start to end, passes the full gate', pairs.status === 0 && tiles.status === 0 && pngs(join(good.dir, 'directions')).join() === 'a.png,b.png,c.png' && g.status === 0, (g.stdout + g.stderr + pairs.stderr + tiles.stderr).trim().slice(0, 400));
+  ok('improve: a folder made by the scripts themselves, start to end, passes the full gate', pairs.status === 0 && tiles.status === 0 && pngs(join(good.dir, 'directions')).join() === 'a-1280.png,a-390.png,b-1280.png,b-390.png,c-1280.png,c-390.png' && pngs(join(good.dir, 'directions')).every(n => pngWidth(join(good.dir, 'directions', n)) === Number(n.match(/(\d+)\.png/)[1])) && g.status === 0, (g.stdout + g.stderr + pairs.stderr + tiles.stderr).trim().slice(0, 400));
 }
 
 export async function run12(ok, { hasPw } = {}) {
