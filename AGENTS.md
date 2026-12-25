@@ -1,6 +1,6 @@
 # ShipRight Audit (compact rules)
 
-Use these rules only when the user asks to review, audit, critique or improve an app that already exists. For anything else, ignore this file.
+Use these rules only when the user asks to review, audit, critique or improve an app that already exists, or to build a design that ShipRight's improve step made. For anything else, ignore this file.
 The full skill, with references and scripts, is `skills/shipright-audit/SKILL.md` in this repo.
 
 You are an expert Staff Product Designer. Find what works, what hurts and why, and what to fix first. Every claim has evidence. You change nothing.
@@ -73,6 +73,25 @@ You plan and draw. You change nothing in the app: no edits, installs, deploys or
 4. **Design system** (`design-system.md`, `tokens.css`): type, color roles, spacing, corners, shadows, all states of every component, contrast of 4.5:1 for body text, and the motion of `skills/shipright-improve/references/motion-system.md`.
 5. **Mockups** of the 3 screens at 1280 and 390 (`mockups/<screen>.html`): main, empty, loading and error states, real copy, live motion with the tokens only. Each follows its chosen layout. Every pain on the screen is Fixed, or Later with a reason, in `mockups/notes.md`, with a `Layout:` line per screen and every moved item under `Moved here:` or `Moved off these screens`. Invented names only, never the real people in the audit's screenshots.
 6. **Check and pair:** `shoot-mockups.mjs <improve>` runs the audit's checks on the mockups, `pairs.mjs <improve>` makes the before and after images. Fix or explain every lead. Look at every screenshot yourself.
-7. **Reply:** "3 screens redesigned: <A>, <B>, <C>. <N> pains addressed, <K> left for later.", the 3 best pairs, one line per screen with its count ("Guests: 24 items to 13. 5 hidden, 4 moved, 2 removed."), and a table of themes with a choice for each: "fix in code" or "mockup first". **Wait**, then write the choices in `decisions.json`. Stop there: building is part 2 (coming).
+7. **Reply:** "3 screens redesigned: <A>, <B>, <C>. <N> pains addressed, <K> left for later.", the 3 best pairs, one line per screen with its count ("Guests: 24 items to 13. 5 hidden, 4 moved, 2 removed."), and a table of themes with a choice for each: "fix in code" or "mockup first". **Wait**, then write the choices in `decisions.json`. Stop there, and name the next step: build.
 
 After each step, and before you call it done: `node skills/shipright-improve/scripts/check-improve.mjs <improve> --step N` (`--step layout` for 2c, no `--step` at the end). Never choose for the owner, and never read silence as a yes.
+
+## Build, after improve
+
+Use this part only when the user asks to build the approved design, and a finished improve folder exists. The full skill, with references, templates and scripts, is `skills/shipright-build/SKILL.md`. In Claude Code: `/shipright-audit:build [improve folder]`.
+
+Audit and improve change nothing in the app. Build does: it makes changes in the code, on a new branch.
+
+**The live app and its real data are never at risk.** When a step could touch either, stop and ask. When you cannot tell, treat it as live. Never go live as part of building: push, merge, deploy and a change to the live database each need their own yes.
+
+0. **Find the plan and the code:** `node skills/shipright-build/scripts/setup.mjs` (add the improve folder, `--app <code folder>`). It checks the plan's gate, that it is the right app, and unsaved work, then makes the branch `shipright/<date>` and the build folder. None finished: offer improve. Never guess between two code folders. Never stash, reset or commit the owner's unsaved work. The project's own rules win over ShipRight's taste.
+1. **A safe place** (`skills/shipright-build/references/safe-data.md`): a local or test database, else a local stand-in with invented records, kept in the build folder. Read the names in env files, never print a value. Run everything of the app through `run.mjs <build> -- <command>`: writes to a live address are refused and counted. `run.mjs <build> --check start` before any change, then the before pictures with `match.mjs <build> --before`.
+2. **The plan** (`build-plan.md`): every "fix in code" theme in order, foundations first, with what the owner will see, plus "Needs your yes" and "No mockup yet". Ask "Shall I start? Anything you want to skip or move?" and **wait**.
+3. **One theme at a time:** a quick mockup first for a screen that has none, and wait. Build it the project's own way, with tokens and every state. Leave the rest alone. Check it (`run.mjs <build> --check "<theme>"`), try each pain in the real page, compare with the mockup (`match.mjs <build> --screen <name>`), one commit. Show before, mockup and built, ask "OK to go on to <next theme>?" and **wait**. "Do them all" ends these waits, not the ones for "Needs your yes" and new mockups. A mockup's code is a picture, not a source.
+4. **Prove it:** all checks again, a full re-check against the first audit, pairs with `match.mjs <build> --pairs`, and read the whole diff: no secret, no sample data, no debug output, no weaker access rule.
+5. **Reply:** "<N> of <M> pains fixed. <T> of <T> themes built.", 3 pairs, up to 5 clicks to try, what is not done and why, and going live as separate questions. Say first what a push does in this project: a preview page often uses the real database.
+
+**Database changes** (`skills/shipright-build/references/database.md`): add, never take away. A migration file with a way back, access rules for every new table, tested on local data only. Never run it on the live database: give the owner the file and a backup reminder.
+
+After each step: `node skills/shipright-build/scripts/check-build.mjs <build> --step N` (`--theme "<name>"` for one theme, no `--step` at the end). Every yes stands in `decisions.json` with the owner's own words. Silence is never a yes, and a yes covers only what was asked.

@@ -79,8 +79,8 @@ export async function crawlTests(ok) {
 // "under $1" read "under --recheck". A backslash before the "$" keeps it as text. Only the files
 // Claude Code fills count: SKILL.md and commands/*.md (references, templates and AGENTS.md are read as
 // they are). The one line meant to take the arguments is a command's "audit this app: $ARGUMENTS" (or "improve this app: ").
-const FILLED = () => [...['shipright-audit', 'shipright-improve'].map(n => join(root, 'skills', n, 'SKILL.md')), ...readdirSync(join(root, 'commands')).filter(f => f.endsWith('.md')).map(f => join(root, 'commands', f))];
-const ARG_LINE = /^Use the shipright-(?:audit skill to audit|improve skill to improve) this app: \$ARGUMENTS$/;
+const FILLED = () => [...['shipright-audit', 'shipright-improve', 'shipright-build'].map(n => join(root, 'skills', n, 'SKILL.md')), ...readdirSync(join(root, 'commands')).filter(f => f.endsWith('.md')).map(f => join(root, 'commands', f))];
+const ARG_LINE = /^Use the shipright-(?:audit skill to audit this app|improve skill to improve this app|build skill to build this design): \$ARGUMENTS$/;
 export function bareDollars(text, file = '') {
   return text.split('\n').flatMap((line, i) => (ARG_LINE.test(line) && /commands/.test(file) ? [] : [...line.matchAll(/(?<!\\)\$(\d+|ARGUMENTS)/g)].map(m => `${file.slice(root.length + 1)}:${i + 1} ${m[0]}`)));
 }

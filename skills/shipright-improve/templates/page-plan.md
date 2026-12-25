@@ -6,13 +6,15 @@ One section per chosen screen, with the screen's name from improve.json as its h
 
 The 5 verdicts, and what goes under "Goes to": **Keep** (nothing), **Shorten** (the short form), **Hide** (the trigger that opens it), **Move** (the screen or step it goes to), **Remove** (nothing, the reason stands under Why).
 
+A Shorten keeps the word the user decides with. Under Why it says "Lost:", then what the short form drops, and why nobody misses it.
+
 ## <Screen>
 
 The one job: <what the user comes here to do, from the Project brief>
 
 | # | Item | Who needs it, and when | Seen elsewhere | Verdict | Goes to | Why |
 |---|---|---|---|---|---|---|
-| 1 | <Invite status pills, 6 per row> | <only when chasing replies> | <Summary, or no> | <Shorten> | <one status line per row> | <P14> |
+| 1 | <Invite status pills, 6 per row> | <only when chasing replies> | <Summary, or no> | <Shorten> | <one status line per row> | <P14. Lost: the 5 states that are not true, they say nothing about this guest> |
 
 Grouped: <which of the audit's actions stand together in one row, and in which row. Take this line out when every action has its own row>
 

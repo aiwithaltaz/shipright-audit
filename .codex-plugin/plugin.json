@@ -1,7 +1,7 @@
 {
   "name": "shipright-audit",
-  "version": "0.12.1-beta.1",
-  "description": "Audits an existing app like an expert Staff Product Designer: a ranked pain map with evidence, Keeps, fixes and tests. Then improve plans a better design and shows 3 redesigned screens as mockups. Changes nothing in the app.",
+  "version": "0.13.0-beta.1",
+  "description": "Three skills for an app you already built. Audit reviews it like an expert Staff Product Designer: a ranked pain map with evidence. Improve designs the better version as mockups. Both change nothing in the app. Build puts the approved design in your code, on a new branch, one theme at a time, with sample data, and goes live only with your yes.",
   "author": {
     "name": "Altaz Lavji",
     "url": "https://github.com/aiwithaltaz"
@@ -19,7 +19,7 @@
   "interface": {
     "displayName": "ShipRight Audit",
     "shortDescription": "Expert UX audit for apps you already built",
-    "longDescription": "Walks every screen and core task, names what works, finds each pain with evidence and cause, and ranks what to fix first. Improve then researches, plans and shows 3 redesigned screens next to the current ones. Changes nothing in your app.",
+    "longDescription": "Walks every screen and core task, names what works, finds each pain with evidence and cause, and ranks what to fix first. Improve then researches, plans and shows 3 redesigned screens next to the current ones. Both change nothing in your app. Build then puts the approved design in your code, on a new branch, with sample data only, and goes live only with your yes.",
     "developerName": "Altaz Lavji",
     "category": "Productivity",
     "capabilities": [
@@ -29,7 +29,8 @@
     "defaultPrompt": [
       "Audit my app and tell me what to fix first.",
       "Review the UX of this project. Don't change anything.",
-      "Improve my app: show me 3 redesigned screens from the audit."
+      "Improve my app: show me 3 redesigned screens from the audit.",
+      "Build the approved design in my app."
     ]
   }
 }

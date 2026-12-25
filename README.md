@@ -1,10 +1,18 @@
 # ShipRight Audit
 
-**Your AI reviews your app like an expert Staff Product Designer.** It walks every screen and core task, names what works, finds what hurts with screenshots and causes, and tells you what to fix first. It changes nothing.
+**Your AI reviews your app like an expert Staff Product Designer.** It walks every screen and core task, names what works, finds what hurts with screenshots and causes, and tells you what to fix first. Then it can design the better version, and build it with you.
 
 Built for apps people already shipped with Cursor, Lovable, Claude Code, Replit and friends: they work, but they feel clunky, and nobody can say exactly why.
 
-> **Status: v0.12 beta.** Benchmark results are not in yet. The benchmark is built and its pass bars were fixed in advance ([PREREGISTRATION.md](benchmarks/PREREGISTRATION.md)). We publish numbers when the runs are graded, including where it loses.
+> **Status: v0.13 beta.** Benchmark results are not in yet. The benchmark is built and its pass bars were fixed in advance ([PREREGISTRATION.md](benchmarks/PREREGISTRATION.md)). We publish numbers when the runs are graded, including where it loses.
+
+## Three steps, and you decide after each one
+
+| Step | What it does | Your code |
+|---|---|---|
+| 1. **Audit** `/shipright-audit:audit <url>` | Finds what hurts, with screenshots, and what to fix first | Changes nothing |
+| 2. **Improve** `/shipright-audit:improve` | Designs a better version and shows 3 screens as mockups. You choose | Changes nothing |
+| 3. **Build** `/shipright-audit:build` | Builds what you approved, one theme at a time, and proves it with a re-check | **Changes your code, on a new branch.** Live only when you say yes |
 
 ## Real example: one audit, then a re-check
 
@@ -103,9 +111,34 @@ Or in plain words, after an audit: "improve my app". It takes your latest audit.
 
 It asks you 4 things and waits for each answer: which 3 screens, which layout for each, which direction, and what to do with each theme. It changes nothing in your app, never signs in to another app, and copies no logos, text or images from one.
 
-**Part 1 (now): plan and mockups. Part 2 (coming): build and re-check.** It needs an audit from 0.11 or later.
+It needs an audit from 0.11 or later. The next step is build.
 
 Everything lands in `docs/shipright/improve/<date>-<site>/`. How it works: [skills/shipright-improve/SKILL.md](skills/shipright-improve/SKILL.md).
+
+## Build: the mockup becomes your app
+
+You approved the design. **Build** puts it in your code:
+
+```
+/shipright-audit:build
+```
+
+Or in plain words, after improve: "build it". Run it in the folder with your app's code, or tell it which folder that is.
+
+**Audit and improve change nothing in your app. Build does: it makes changes in your code, on a new branch.** Your live app stays as it is until you say yes to going live.
+
+1. **A safe place first.** A new branch, sample data, and your app running on your own computer. Calls to your live address are refused and counted. When your app only knows its live database, build makes a small local stand-in with invented records
+2. **A plan in plain words.** What you will see per theme, how big it is, and what needs your yes: a database change, a new package, anything that costs money. It starts when you say go
+3. **One theme at a time.** You get one picture with before, mockup and built, and a local page to click. Then it asks: OK to go on? Say "do them all" to skip that wait
+4. **Compared with the mockup by measuring,** not by eye: order, size, color, type, space and motion. "Fixed" means it was seen working in the page
+5. **Proof at the end.** A full re-check against your first audit: "11 of 12 pains fixed. 5 of 5 themes built.", with before and after pairs
+6. **Going live, one yes at a time:** database change, push, preview, merge. It says first what each one does in your project, and how to undo it
+
+Database changes only add: nothing is dropped, renamed or emptied, every new table has access rules, and the file is yours to run. Build never runs it on your live database.
+
+What it cannot promise: the block covers Node apps and ShipRight's own browser. For a server in another language it checks the code first, and uses a stand-in or asks when it cannot be sure.
+
+Everything lands in `docs/shipright/build/<date>-<site>/`. How it works: [skills/shipright-build/SKILL.md](skills/shipright-build/SKILL.md).
 
 ## What you get
 
@@ -150,9 +183,9 @@ It follows the method expert designers use, one rung at a time:
 9. **Rank** by impact, confidence and effort, then group into themes
 10. **Re-check and gate:** it rereads the screenshot behind every Blocker and Major, then `check-stage.mjs` refuses a pain map with missing evidence, screenshots that do not exist, undecided visual leads, or claims resting on a mid-load screenshot
 
-## What it will not do
+## What the audit will not do
 
-- Edit, install into, deploy or push your app
+- Edit, install into, deploy or push your app. Improve does not either. Only build changes your code, on a new branch, and it never pushes, merges or deploys without your yes
 - Publish, post, send, delete, pay, generate, save, connect or flip a switch in your live app without asking, or type into forms that may autosave. It tells you everything it created and offers to clean up
 - Go on signed out without telling you, or read a file that lists your current complaints before it has finished
 - Take your silence as a no, or as a yes: it waits for your answer before it uses anything

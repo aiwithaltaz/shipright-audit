@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.13.0-beta.1 (2026-12-23)
+
+The audit finds what is wrong and improve designs what is better. 0.13 adds the third skill, **build**: it puts the approved design in the real app, one theme at a time, and proves the result. Audit and improve still change nothing in your app. Build makes changes in your code, on a new branch, and goes live only with your yes.
+
+- **`/shipright-audit:build`.** It takes the latest finished improve folder, finds your code, checks that it is the right app, and stops when you have unsaved work. It never stashes, resets or commits what is yours.
+- **Your live app and its data are never at risk.** The app runs on your computer, on a local or test database or a small stand-in with invented records. `run.mjs` starts everything: it takes the live addresses out of the settings, refuses calls that still try, in Node and in the browser, and counts them. One write to a live address fails the gate until its cause is gone. Settings are read by name, and no value is ever printed.
+- **A plan before any change (`build-plan.md`).** What you will see per theme, the size, and what needs your yes: database changes, new packages, new services, sign-in and anything that costs money. It waits for your go.
+- **Every theme is shown as before, mockup and built (`match.mjs`).** It measures the built page against the mockup at 1280 and 390: the order of the parts, size, type, color, space, corners and motion, within 4px, and says what differs in words. A difference stays only with a reason.
+- **"Fixed" means seen working.** Each pain is tried in the real page. Build, lint and tests may not be worse than before the start, and each rule that changed gets a test.
+- **Database changes only add.** The gate reads the migration files and fails on anything dropped, renamed, retyped, emptied or required, on a missing way back, on a new table without access rules, and on a door around the rules (a grant to visitors, a function or a view that skips them). You get the file and a backup reminder. Build never runs it on the live database.
+- **A full re-check at the end,** against the first audit, with before and after pairs. A new Blocker or Major is fixed before the reply.
+- **Going live is a set of separate questions:** database change, push, preview, merge. It says first what a push does in your project, and how to undo each step.
+- **A gate for every step (`check-build.mjs`),** with `--self-test`: 79 failing cases, each caught by its own message. Every yes stands in `decisions.json` with your own words and the time.
+- **Known limit:** the block covers Node processes and the browsers that ShipRight opens. For a server in another language, only the addresses in its settings are replaced. `references/safe-data.md` says what to do then.
+
+Improve, from its first real run:
+
+- **Pictures of a mockup start where the page starts.** A row that slides sideways is drawn from its first item, not from wherever a check left it.
+- **A shortened text says what is lost.** The page plan's Shorten needs the short form and what the user no longer sees.
+- **No loose controls in a layout.** Every control touches the thing it changes, or stands in a group with a name.
+- **What you asked to keep is checked.** An item under `keep` in `decisions.json` must still stand where it was.
+- **The mockup checks run per screen,** so one changed mockup does not run them all again.
+- **For an improve folder from 0.12:** build asks its gate first, and that gate is stricter now. Add the "Lost" part to each Shorten and run `shoot-mockups.mjs <improve> --all` once.
+
+Nothing changed in what the audit does. `browser.mjs` has one new hook, which only build turns on.
+- **Tests:** `tests/v13.mjs` and the `build-app` fixture.
+
 ## 0.12.1-beta.1 (2026-12-21)
 
 0.12 planned a better structure for the whole app and gave it 3 looks. It skipped the step in between: taking one crowded page, asking of every item "does this belong here?", and laying the page out again. New colors on a crowded page still give a crowded page. Improve now does that work on each of the 3 screens, shows the layout in grey boxes first, and only then talks about style.
