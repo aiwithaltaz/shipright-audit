@@ -27,7 +27,7 @@ Improve progress:
 - [ ] 2c. Page plan: a verdict for every item on the 3 screens, 2 grey box layouts per screen. Gate --step layout
 - [ ] 2c, the wait. The owner picked a layout per screen, written in decisions.json. No answer yet: stop and wait
 - [ ] 3. Three directions, Calm, Bold and Wild card, each with a signature and a style tile at 1280 and 390. Gate --step 3
-- [ ] 3b. The owner picked a direction, written in decisions.json. No answer yet: stop and wait
+- [ ] 3b. The owner picked a direction, written in decisions.json. No answer yet: stop and wait. All 3 turned down: a new round
 - [ ] 4. Design system and tokens.css. Gate --step 4
 - [ ] 5. Mockups of the 3 screens: desktop and phone, their states, real copy, live motion, notes
 - [ ] 6. Mockups checked with the audit's own scripts, every lead fixed or explained, 6 pairs made. Gate --step 6
@@ -170,6 +170,13 @@ Read `<skill>/references/directions.md` first. Copy `<skill>/templates/direction
 6. **The screenshot test,** for each tile: "Would someone screenshot this and send it to a friend?" The honest answer stands in `directions.md`. A bold tile with "no" is redone.
 
 **Wait.** Show the 3 tiles at both widths, one sentence each and your pick with its reason. Add where the board with the references is. Then: "Which one? You can mix: A's colors with B's type. Or tell me none of them is right." End your turn. Write the answer in `<improve>/decisions.json`, with the owner's own words in `owner_words`.
+
+**When none of them is right,** or the owner says "it looks the same", "boring" or "cheap": do not polish. Follow "When the owner turns them down" in `<skill>/references/directions.md`.
+
+1. Ask one question: "What's off: the colors, the feeling, too plain, too busy, or the way it's organized?" End your turn.
+2. Write the round in `decisions.json` under `rejected`: the 3 directions with their signature, type and color, what is off, and the owner's own words. Move the old tiles and `directions.md` to `directions/round-1/`.
+3. **"The way it's organized"** goes back to Step 2c, not to new colors. Anything else: a second look hunt with new places, new words and 5 or more new references kept, then 3 new directions. None has the signature, type and color of a rejected one.
+4. After 3 rejected rounds: ask for 2 or 3 pictures they love, of anything, and start from those.
 
 ## Step 4: Design system
 

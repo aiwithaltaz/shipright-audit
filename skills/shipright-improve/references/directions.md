@@ -2,7 +2,7 @@
 
 Read this in Step 3. The owner can only choose when there is a choice. Three shades of the same page is one direction shown three times. Three safe pages is no direction at all.
 
-**Contents:** Start from the app · The 3 roles · The 8 dials · First ideas are everybody's ideas · The signature and the swap test · What every direction holds · The style tile · The screenshot test · Bold is still easy to use · Avoid · A worked example
+**Contents:** Start from the app · The 3 roles · The 8 dials · First ideas are everybody's ideas · The signature and the swap test · What every direction holds · The style tile · The screenshot test · Bold is still easy to use · Avoid · A worked example · When the owner turns them down
 
 ## Start from the app
 
@@ -136,3 +136,33 @@ Reason: the owner plans the day from the desk and hates scrolling. Signature: th
 **Why these are three directions:** A and B differ in all 8 dials, A and C in 8, B and C in 7. Someone who sees the tiles without names never mixes them up, and each one answers a different question: is this app for the people who already know it, for a glance, or for planning?
 
 **Not three directions:** the same look in teal, in navy and in dark mode. One dial turned three times.
+
+## When the owner turns them down
+
+It counts as a no when they reject all 3, or say things like "it looks the same", "boring" or "cheap".
+
+**Do not polish.** A new blue on a rejected look is the same look. Ask one question, and only one: "What's off: the colors, the feeling, too plain, too busy, or the way it's organized?"
+
+| Their answer | What you do |
+|---|---|
+| The way it's organized | Go back to Step 2c: other layouts. New colors do not fix a page that is in the wrong order |
+| Anything else | A second look hunt, then 3 new directions |
+
+1. **Write it down** in `decisions.json`, under `rejected`, one entry per round:
+
+```json
+{
+  "round": 1,
+  "off": "the feeling",
+  "owner_words": "all three feel like a bank",
+  "directions": [
+    { "name": "Lifeguard board", "signature": "each beach has its flag", "type": "one wide heavy sans", "color": "black on white, one flag color per beach" }
+  ]
+}
+```
+
+   All 3 directions of the round stand in the list. Empty `direction`, so nobody reads the old choice as the new one.
+2. **Put the old round away:** move `directions.md` and its tiles to `directions/round-1/`. Never delete them: the owner may come back to one.
+3. **Hunt again** (`look-hunt.md`, "A second round"): new places, new search words, at least 5 new references kept. Let their answer steer it. "Too plain" looks for pictures and strong color. "Too busy" looks for one thing on a page.
+4. **Draw 3 new directions,** with new roles, new signatures and a new dealt card. None of them has the signature, the type and the color of a rejected one.
+5. **After 3 rejected rounds,** stop guessing. Ask the owner for 2 or 3 pictures they love, of anything: a shop, a poster, a room, an app. Start from those.
