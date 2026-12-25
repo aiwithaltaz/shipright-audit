@@ -21,7 +21,8 @@
 // --explain  a lead that stays, and why. Kept for later runs, for as long as the lead is the same.
 // A row that slides sideways must open with its first item and the selected one fully in view. One that does
 // not is a lead of its own (S01, "hidden-first-item").
-// --tiles    only shoot directions/*.html (the style tiles) at 1280, next to each file
+// --tiles    only shoot directions/*.html (the style tiles) at 1280 and 390, the first screen, next to each
+//            file: directions/a-1280.png and a-390.png, 6 pictures for 3 directions
 // --layouts  only shoot layouts/*.html (the grey box layouts) at 1280 and 390, the whole page, next to each
 //            file: layouts/<screen>-1-1280.png. It names a layout of a chosen screen that is not there yet.
 // It changes nothing in the app or the audit. Exit 0 ran, 2 usage, a missing mockup or no Playwright.
@@ -51,7 +52,7 @@ const open = async url => openContext({ name: 'shoot-mockups', url, viewport: vi
 const outside = (page, seen) => page.on('request', r => { const u = r.url(); if (/^https?:/.test(u) && !/^https?:\/\/127\.0\.0\.1[:/]/.test(u)) seen.add(new URL(u).host); });
 
 // Two sets of single pages that are only shot, never checked: the style tiles and the grey box layouts.
-const set = args.includes('--layouts') ? { folder: 'layouts', what: 'layout', widths: WIDTHS } : args.includes('--tiles') ? { folder: 'directions', what: 'style tile', widths: [1280] } : null;
+const set = args.includes('--layouts') ? { folder: 'layouts', what: 'layout', widths: WIDTHS } : args.includes('--tiles') ? { folder: 'directions', what: 'style tile', widths: WIDTHS } : null;
 if (set) {
   const from = join(dir, set.folder), files = (isDir(from) ? readdirSync(from) : []).filter(n => /\.html?$/i.test(n)).sort();
   if (!files.length) stop(`${from} holds no .html ${set.what}.`);
@@ -62,8 +63,7 @@ if (set) {
       for (const n of files) {
         await opened.page.goto(new URL(encodeURIComponent(n), site.startUrl).href, { waitUntil: 'load' });
         await settle(opened.page);
-        const layout = set.folder === 'layouts';
-        await opened.page.screenshot({ path: join(from, n.replace(/\.html?$/i, layout ? `-${w}.png` : '.png')), fullPage: layout });
+        await opened.page.screenshot({ path: join(from, n.replace(/\.html?$/i, `-${w}.png`)), fullPage: set.folder === 'layouts' });
       }
     }
   } finally { await opened.close(); site.stop(); }
