@@ -103,13 +103,16 @@ Or in plain words, after an audit: "improve my app". It takes your latest audit.
 
 1. **Pain points:** your audit's pains, plus what users of 3 to 5 apps like yours complain about and praise, researched live with links, grouped into themes
 2. **A better structure:** a map of your app now and a new one. Every change names the pain or the finding behind it, and every core job shows its steps now and new
-3. **A cleaned-up page:** every item on your 3 screens gets a verdict (keep, shorten, hide, move or remove) with its reason, so nothing leaves a page in silence. Then 2 layouts per screen in plain grey boxes, and you pick
-4. **3 directions for the look,** each drawn on your most important screen, in the layout you picked. You pick one, or mix. If your own design system is worth keeping, one of them is "Your system, done right"
-5. **3 redesigned screens,** on desktop and phone, with their empty, loading and error states, real copy and live motion. In Claude they are made in Claude Design, everywhere else they are HTML files you open in a browser
-6. **Checked by the audit's own scripts,** then shown as before and after pairs
-7. **You choose per theme:** "fix in code" or "mockup first"
+3. **A look hunt:** first it writes down what your app's world is made of. Then it looks at 15 to 25 designs, most of them outside your category, keeps the 8 best with what each one teaches, and compares them with your app. Seen a design you love? Give it the screenshot or the link, and it starts there
+4. **A cleaned-up page:** every item on your 3 screens gets a verdict (keep, shorten, hide, move or remove) with its reason, so nothing leaves a page in silence. Then 2 layouts per screen in plain grey boxes, and you pick
+5. **3 directions for the look:** one calm, one bold, one wild card. Each has a signature, the one thing people would remember and that belongs only to your app. You see each on your most important screen, on desktop and phone, and pick one, or mix. If your own design system is worth keeping, the calm one is "Your system, done right"
+   - **None of them?** It asks what's off, hunts again in new places and draws 3 new ones. It does not polish what you turned down
+6. **Images, when they help:** your own, drawn in code, or made with an image tool you have connected, and only after your yes to the cost. With no tool you get a ready prompt per picture to paste into ChatGPT
+7. **3 redesigned screens,** on desktop and phone, with their empty, loading and error states, real copy and live motion. In Claude they are made in Claude Design, everywhere else they are HTML files you open in a browser
+8. **Checked by the audit's own scripts,** then shown as before and after pairs
+9. **You choose per theme:** "fix in code" or "mockup first"
 
-It asks you 4 things and waits for each answer: which 3 screens, which layout for each, which direction, and what to do with each theme. It changes nothing in your app, never signs in to another app, and copies no logos, text or images from one.
+It asks you 4 things and waits for each answer: which 3 screens, which layout for each, which direction, and what to do with each theme. Before it makes images with a tool that costs credits, it asks too. It changes nothing in your app, never signs in to another app, and copies no logos, text or images from one: its gate compares the files. It remembers in one line on your computer (`~/.shipright/look-log.md`) which look it made, without any names, so your next app gets another one.
 
 It needs an audit from 0.11 or later. The next step is build.
 
