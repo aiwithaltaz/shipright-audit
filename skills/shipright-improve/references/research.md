@@ -14,7 +14,7 @@ Read this in Step 1. It is live research: open pages today. What you remember ab
 
 ## Layout inspiration, from two places
 
-For Step 2c. Pain points tell you what to fix. This tells you how others lay out a page like yours.
+For Step 2c. Pain points tell you what to fix. This tells you how others lay out a page like yours. The look hunt (`look-hunt.md`) comes before it: what it found about organization belongs in the same table.
 
 1. **Direct competitors:** the apps you picked above. How do they lay out the same job?
 2. **2 or 3 apps from other categories that solve the same kind of page well.** Pick them by the kind of page, not by industry: a list to work through, a dashboard, an editor, a setup flow, a detail page, a chat. A guest list to chase is the same kind of page as an inbox or a sales pipeline. `page-layout.md` lists the kinds.

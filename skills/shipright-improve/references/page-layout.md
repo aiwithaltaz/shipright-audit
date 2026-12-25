@@ -77,6 +77,7 @@ A phone layout is not the desktop one made narrow. Decide again:
 - **The thumb reaches the bottom half.** The main action sits there. What deletes or cannot be undone sits out of the easy reach.
 - **A table becomes rows** with 2 or 3 facts each. Choose the facts the user decides with.
 - **A row that slides sideways opens at its start.** Its first item is fully in view, and so is the selected one. Order the row so that both fit: the most useful item first, the selected one next to it.
+- **3 to 5 main places: tabs at the bottom,** in one of the 2 layouts. They are in view and under the thumb. A reason against it (an editor that needs the height, a chat box that stands there) goes in the page plan. More than 5 places: ask first which of them are main.
 - A detail that opens beside the list on a wide screen is a page of its own here, and Back returns to the same place in the list.
 
 ## Two layouts that differ
