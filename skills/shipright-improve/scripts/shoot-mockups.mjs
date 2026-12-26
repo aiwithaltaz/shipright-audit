@@ -21,9 +21,12 @@
 // --explain  a lead that stays, and why. Kept for later runs, for as long as the lead is the same.
 // A row that slides sideways must open with its first item and the selected one fully in view. One that does
 // not is a lead of its own (S01, "hidden-first-item").
-// --tiles    only shoot directions/*.html (the style tiles) at 1280, next to each file
+// --tiles    only shoot directions/*.html (the style tiles) at 1280 and 390, the first screen, next to each
+//            file: directions/a-1280.png and a-390.png, 6 pictures for 3 directions
 // --layouts  only shoot layouts/*.html (the grey box layouts) at 1280 and 390, the whole page, next to each
 //            file: layouts/<screen>-1-1280.png. It names a layout of a chosen screen that is not there yet.
+// Pictures: <improve>/images/ is copied next to the pages (mockups/images/, directions/images/), because a page
+// asks for ../images/<file> and the local server that shows it starts at its own folder.
 // It changes nothing in the app or the audit. Exit 0 ran, 2 usage, a missing mockup or no Playwright.
 import { openContext, openTarget, settle, viewportFor } from '../../shipright-audit/scripts/browser.mjs';
 import { readAudit, readImprove, readNotes, readJson, readText, isFile, isDir, stampsOf, WIDTHS } from './read-audit.mjs';
@@ -31,6 +34,7 @@ import { mkdirSync, readdirSync, writeFileSync, rmSync, cpSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
+import { PICTURE } from './images.mjs';
 
 const args = process.argv.slice(2);
 const stop = msg => { console.error(`shoot-mockups: ${msg}`); process.exit(2); };
@@ -50,11 +54,17 @@ const open = async url => openContext({ name: 'shoot-mockups', url, viewport: vi
 // Everything a page loads from another host: a mockup must stand on its own.
 const outside = (page, seen) => page.on('request', r => { const u = r.url(); if (/^https?:/.test(u) && !/^https?:\/\/127\.0\.0\.1[:/]/.test(u)) seen.add(new URL(u).host); });
 
+// The pictures of the run, next to the pages that show them.
+const bringImages = to => {
+  for (const n of isDir(join(dir, 'images')) ? readdirSync(join(dir, 'images')).filter(n => PICTURE.test(n)) : []) cpSync(join(dir, 'images', n), join(to, 'images', n));
+};
+
 // Two sets of single pages that are only shot, never checked: the style tiles and the grey box layouts.
-const set = args.includes('--layouts') ? { folder: 'layouts', what: 'layout', widths: WIDTHS } : args.includes('--tiles') ? { folder: 'directions', what: 'style tile', widths: [1280] } : null;
+const set = args.includes('--layouts') ? { folder: 'layouts', what: 'layout', widths: WIDTHS } : args.includes('--tiles') ? { folder: 'directions', what: 'style tile', widths: WIDTHS } : null;
 if (set) {
   const from = join(dir, set.folder), files = (isDir(from) ? readdirSync(from) : []).filter(n => /\.html?$/i.test(n)).sort();
   if (!files.length) stop(`${from} holds no .html ${set.what}.`);
+  if (set.folder === 'directions') bringImages(from);
   const site = await openTarget(join(from, files[0]), 'shoot-mockups'), opened = await open(site.startUrl);
   try {
     for (const w of set.widths) {
@@ -62,8 +72,7 @@ if (set) {
       for (const n of files) {
         await opened.page.goto(new URL(encodeURIComponent(n), site.startUrl).href, { waitUntil: 'load' });
         await settle(opened.page);
-        const layout = set.folder === 'layouts';
-        await opened.page.screenshot({ path: join(from, n.replace(/\.html?$/i, layout ? `-${w}.png` : '.png')), fullPage: layout });
+        await opened.page.screenshot({ path: join(from, n.replace(/\.html?$/i, `-${w}.png`)), fullPage: set.folder === 'layouts' });
       }
     }
   } finally { await opened.close(); site.stop(); }
@@ -116,6 +125,7 @@ const SLIDING = () => {
 
 // ---- 1. Screenshots -----------------------------------------------------------------------------------
 const noTokens = screens.filter(s => !fillTokens(join(mock, `${s.slug}.html`))).map(s => s.name);
+bringImages(mock);
 const made = stampsOf(dir, screens), NAMES = ['visual', 'components', 'consistency'];
 // What the last run left still holds for a screen whose mockup is the same and whose files are all there.
 const ran = !args.includes('--all') && NAMES.every(n => isFile(join(checks, n, `${n}.json`)));

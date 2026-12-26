@@ -13,7 +13,7 @@ flowchart LR
 
 | Problem | Where | Pain or finding |
 |---|---|---|
-| <dead end, hidden feature, one thing in two places> | <screens> | <P01, O02> |
+| <dead end, hidden feature, one thing in two places, two screens with mostly the same rows> | <screens> | <P01, O02> |
 
 ## How the leaders do it
 

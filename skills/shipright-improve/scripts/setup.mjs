@@ -9,7 +9,8 @@
 // Makes docs/shipright/improve/<YYYY-MM-DD>-<site>/ in the current folder. When the current folder is
 // ShipRight's own source, it goes to ~/shipright-audits/docs/shipright/improve/ instead, and one line says so.
 // A folder of that name with work in it is an earlier run: it is never touched, the new one gets -2.
-// Writes improve.json: site, target, audit folder, dates, and whether the audit found a design system worth
+// Makes inspiration/ in it too, where the owner drops designs they love.
+// Writes improve.json: the version that made it (check-improve.mjs asks less of an older folder), site, target, audit folder, dates, and whether the audit found a design system worth
 // keeping. It never writes to the audit folder.
 // Prints the improve folder as the last line. Exit 0 made, 1 no audit found, 2 usage, 4 the audit is old.
 import { auditsHome, shipRightSource, siteSlug } from '../../shipright-audit/scripts/browser.mjs';
@@ -65,15 +66,15 @@ const now = new Date();
 const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 const source = shipRightSource();
 const base = join(source ? auditsHome() : resolve('.'), 'docs', 'shipright', 'improve', `${day}-${site}`);
-// Only a folder that holds nothing but improve.json (setup ran, no work yet) is used again.
-const hasWork = d => isDir(d) && readdirSync(d).some(n => n !== 'improve.json' && n !== '.DS_Store');
+// Only a folder that holds nothing but improve.json and the owner's finds (setup ran, no work yet) is used again.
+const hasWork = d => isDir(d) && readdirSync(d).some(n => !['improve.json', 'inspiration', '.DS_Store'].includes(n));
 let folder = base;
 for (let n = 2; hasWork(folder); n++) folder = `${base}-${n}`;
-mkdirSync(folder, { recursive: true });
+mkdirSync(join(folder, 'inspiration'), { recursive: true });
 
 const system = consistentSystem(read.design_system);
 writeFileSync(join(folder, 'improve.json'), JSON.stringify({
-  site, target: read.target, audit: audit.dir, audit_date: audit.date, date: day,
+  made_by: '0.14', site, target: read.target, audit: audit.dir, audit_date: audit.date, date: day,
   old_audit: read.missing.length > 0, ...(read.missing.length ? { audit_lacks: read.missing } : {}),
   consistent_system: system.consistent, consistent_why: system.why, keep_system: false, screens: [],
 }, null, 2) + '\n');
@@ -81,6 +82,6 @@ writeFileSync(join(folder, 'improve.json'), JSON.stringify({
 console.log(`setup: audit: ${audit.dir} (${audit.date || 'no date'}, ${read.screens.length} screens, ${read.pains.length} pains)`);
 if (others.length) console.log(`setup: audits of other sites here: ${others.join(', ')}. For one of them, pass --site <name>.`);
 if (read.missing.length) console.log(`setup: this audit is old: it lacks ${read.missing.join(' and ')}. Going on because --allow-old was given.`);
-console.log(`setup: design system: ${system.consistent ? `worth keeping (${system.why}), so one direction must be "Your system, done right"` : `not consistent yet (${system.why})`}`);
+console.log(`setup: design system: ${system.consistent ? `worth keeping (${system.why}), so the Calm direction is "Your system, done right"` : `not consistent yet (${system.why})`}`);
 if (source) console.log(`setup: ${source} is ShipRight's own source, so improve writes under ${auditsHome()}`);
 console.log(`setup: improve folder: ${folder}`);

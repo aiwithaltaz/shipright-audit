@@ -438,6 +438,12 @@ if (hasPw) {
   await run13(ok, { hasPw });
 }
 
+// 31. Improve 0.14: the look hunt, 3 roles, rejected rounds and images made for the app (tests/v14.mjs).
+{
+  const { run14 } = await import('./v14.mjs');
+  await run14(ok, { hasPw });
+}
+
 // 12. The gate runs from the command line with a relative path (the Windows bug in 0.3 skipped it silently)
 r = run(['skills/shipright-audit/scripts/check-stage.mjs', 'skills/shipright-audit/templates/pain-map.md']);
 ok('gate runs from the command line and fails an unfilled template', r.status === 1 && /^FAIL/.test(r.stdout), `exit ${r.status}`);

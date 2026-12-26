@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.14.0-beta.1 (2026-12-25)
+
+Improve made pages that were tidy, clear and easy to forget. It looked at a few competitors, drew 3 polite looks, and when the owner did not like them it polished. 0.14 gives it a real look hunt, one bold direction and one from outside the category, a way to start over, and images made for the app. The work on structure stays as it was.
+
+- **A look hunt, between the UX plan and the layouts (`look-hunt.md`).** First the app's world in 8 to 12 concrete words, then 15 to 25 public pages in at least 5 kinds of place, then the 8 best, half of them or more from other categories, each with a picture, a link and what it teaches. They stand on one board for your eyes only, and each idea is taken or left with a reason from your users.
+- **Your own finds come first.** The first message asks for designs you love. Drop screenshots or links in `inspiration/`: at least one direction learns from them.
+- **Three directions with roles: Calm, Bold and Wild card.** Bold differs from your app of today in 5 or more of 8 dials (images are the new one). "Your system, done right" is now the Calm direction: a fair choice, no longer the one that wins.
+- **A signature for each,** the one thing people would remember and that belongs only to this app. The swap test puts a rival's name on it: if it still fits, it was decoration.
+- **First ideas are everybody's ideas.** At most one direction may come from the look that comes to mind first. New `deal-look.mjs` deals a random starting look for the wild card (`--seed` gives the same one again).
+- **Tiles on desktop and phone.** `shoot-mockups.mjs --tiles` now makes 6 pictures, `directions/a-1280.png` and `a-390.png` for each. It made one per direction before (`a.png`). Each tile answers "would someone screenshot this and send it to a friend?", and a bold tile with "no" is redone.
+- **"I don't like it" starts a new round.** One question (the colors, the feeling, too plain, too busy, or the way it's organized), a new hunt in new places, and 3 new directions that repeat none of the old ones. What was turned down is kept under `rejected` in `decisions.json`. "The way it's organized" goes back to the layouts.
+- **Images made for the app (`references/images.md`).** It first decides whether images help: "none, because ..." is a full answer. Then in this order: your own, drawn in code, a connected image tool, or a prompt pack to paste into ChatGPT. One style line holds them together. It never spends credits without your yes to how many, which tool and what it costs.
+- **Another look each time.** One line per finished run in `~/.shipright/look-log.md`, on your computer: date, kind of app, signature, type, color, images. No names, no address. The next bold direction may not repeat one of the last 5.
+- **Structure:** two pages that show the same list are merged or get different jobs. On a phone with 3 to 5 main places, one of the 2 layouts has its tabs at the bottom.
+- **The gate has a step called `hunt`,** and a failing case for each new rule (124 cases in all). It compares the contents of every picture in a tile, layout or mockup with `references/` and `inspiration/`, so a copy under another name fails too. An image from another host, one with no alt text, one that is too heavy, or a paid tool without your yes fails as well. It cannot judge beauty, and does not say it can.
+- **Known limit:** a reference that was cut, resized or saved again has other contents, and the gate does not catch it.
+- **Build:** approved images go into the project's own asset folder, through its own image component. The gate fails on a placeholder, and on a picture of the mockup that is not in the app.
+- **For an improve folder from before 0.14:** when its direction was chosen by then, it keeps the old rules, and only the check for copied pictures is new. When it was not, do the look hunt first, then Step 3 again.
+- **Credit:** some of the ideas (the world of the thing, the signature, the swap test, the dealt look, a log of past looks) come from the author's own landing page skill, one-idea-site. They are written new here, and no file of it is used.
+- **Tests:** `tests/v14.mjs`, and a look hunt, 3 full directions and a drawn image in the `improve-app` fixture. Nothing changed in what the audit does.
+
 ## 0.13.0-beta.1 (2026-12-23)
 
 The audit finds what is wrong and improve designs what is better. 0.13 adds the third skill, **build**: it puts the approved design in the real app, one theme at a time, and proves the result. Audit and improve still change nothing in your app. Build makes changes in your code, on a new branch, and goes live only with your yes.

@@ -5,6 +5,7 @@ import { normUrl } from '../../shipright-audit/scripts/browser.mjs';
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
 import { createHash } from 'node:crypto';
+import { imagesIn } from './images.mjs';
 
 export const readJson = (file, fallback = null) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return fallback; } };
 export const readText = file => { try { return readFileSync(file, 'utf8'); } catch { return ''; } };
@@ -151,8 +152,13 @@ export function readImprove(folder, name) {
   return { dir, info, save: more => { Object.assign(info, more); writeFileSync(join(dir, 'improve.json'), JSON.stringify(info, null, 2) + '\n'); } };
 }
 
-// A stamp per mockup as it is now: another stamp in self-check.json means that screen's check is out of date.
-export const stampsOf = (dir, screens) => Object.fromEntries(screens.map(s => [s.slug, createHash('sha1').update(readText(join(dir, 'mockups', `${s.slug}.html`))).digest('hex')]));
+// A stamp per mockup as it is now, with the pictures it shows: another stamp in self-check.json means that
+// screen's check is out of date.
+export const stampsOf = (dir, screens) => Object.fromEntries(screens.map(s => {
+  const html = readText(join(dir, 'mockups', `${s.slug}.html`)), hash = createHash('sha1').update(html);
+  for (const i of imagesIn(html, join(dir, 'mockups'))) if (i.kind === 'file' && i.bytes) hash.update(i.bytes);
+  return [s.slug, hash.digest('hex')];
+}));
 
 // The section of a file that belongs to a chosen screen: its heading is the screen's name.
 const sectionOf = (sections, s) => Object.keys(sections).find(k => loose(k) === loose(s.name)) || Object.keys(sections).find(k => slugOf(k) === s.slug);
@@ -205,4 +211,67 @@ export function readNotes(dir, screens) {
     out.set(s.name, { found: !!key, change, layout: labelled(main, 'layout') || '', here: labelled(main, 'moved here') || '', text: lines.join('\n'), pains, motion: at < 0 ? [] : table(lines.slice(at)).rows });
   }
   return out;
+}
+
+const LINKS = /https?:\/\/[^\s|)>\]"]+/g;
+const cut = u => u.replace(/&amp;/g, '&').replace(/[.,;#/]+$/, '');
+const linkIn = t => (String(t).match(LINKS) || []).map(cut)[0] || null;
+
+// What the owner dropped into inspiration/: each file, and each link in a text file there.
+export function findsOf(dir) {
+  const place = join(dir, 'inspiration');
+  return (isDir(place) ? readdirSync(place) : []).filter(n => !n.startsWith('.') && isFile(join(place, n))).sort()
+    .flatMap(n => (/\.(md|txt|url|webloc)$/i.test(n) ? [...new Set((readText(join(place, n)).replace(/<!DOCTYPE[^>]*>/i, '').match(LINKS) || []).map(cut))] : [n]));
+}
+
+// look-hunt.md: the app's world, the pages looked at, the ones kept (one list per round), and what they do
+// better than the app.
+export const LESSONS = ['organization', 'first look', 'color', 'type', 'images', 'charts', 'phone'];
+export function readHunt(dir) {
+  const text = readText(join(dir, 'look-hunt.md')), { sections, table, cell, find } = readMd(text), linesOf = re => sections[find(re)] || [];
+  const world = labelled(linesOf(/\bworld\b/i), 'world'), looked = linesOf(/^looked at/i), lt = table(looked), ct = table(linesOf(/^compared/i));
+  const kept = {};
+  for (const key of Object.keys(sections)) {
+    const m = key.match(/^kept\b(?:.*?\bround\s*(\d+))?/i);
+    if (!m) continue;
+    const t = table(sections[key]);
+    kept[m[1] || 1] = t.rows.filter(r => wordsOf(r[1] || r[0])).map(r => {
+      const picture = unmark(cell(t, r, 'picture'));
+      return { id: unmark(r[0]), what: unmark(cell(t, r, 'what', 1)), other: /\bother\b/i.test(cell(t, r, 'category')), picture, file: (picture.match(IMAGE) || [])[0] || null, link: linkIn(cell(t, r, 'link')), lessons: LESSONS.filter(l => wordsOf(cell(t, r, l))) };
+    });
+  }
+  return {
+    text, world: world === null ? null : world.split(/[,;·]/).map(w => w.trim()).filter(wordsOf),
+    seen: lt.rows.map(r => ({ what: unmark(cell(lt, r, 'what', 1)), kind: unmark(cell(lt, r, 'kind')), link: linkIn(cell(lt, r, 'link', r.length - 1)) })).filter(r => wordsOf(r.what) || r.link),
+    closed: labelled(looked, 'would not open'), kept,
+    ideas: ct.rows.filter(r => wordsOf(r[0])).map(r => ({ idea: unmark(r[0]), verdict: unmark(cell(ct, r, 'verdict')), why: unmark(cell(ct, r, 'why')) })),
+  };
+}
+
+// directions.md: the 3 directions with their lines, and the table of dials (how each differs from today).
+export const DIALS = ['density', 'type', 'color', 'surfaces', 'shape', 'emphasis', 'voice', 'images'];
+export function readDirections(dir) {
+  const { sections, table, find } = readMd(readText(join(dir, 'directions.md')));
+  const t = table(sections[find(/\bdials\b/i)] || []), at = re => t.head.findIndex(h => re.test(unmark(h))), today = at(/^(today|now)\b/i);
+  const rowOf = d => t.rows.find(r => loose(unmark(r[0])).startsWith(d.replace(/s$/, '')));
+  const list = Object.keys(sections).map(key => ({ key, m: key.match(/^(?:direction\s+)?([A-C])\s*[:.]\s*(.+)$/i) })).filter(d => d.m).map(d => {
+    const lines = sections[d.key], letter = d.m[1].toUpperCase(), own = at(new RegExp(`^(direction\\s+)?${letter}\\b`, 'i'));
+    // A value may stand on the lines below its label, as a list of its own.
+    const said = label => { const v = labelled(lines, label); if (v === null || wordsOf(v)) return v || ''; const from = lines.findIndex(l => labelled([l], label) !== null) + 1, to = lines.findIndex((l, i) => i >= from && l.trim() && !/^\s/.test(l)); return lines.slice(from, to < 0 ? lines.length : to).map(unmark).join(' ').trim(); };
+    const dials = DIALS.filter(x => { const r = rowOf(x), now = wordsOf(unmark(r?.[today])), next = wordsOf(unmark(r?.[own])); return r && today > 0 && own > 0 && next && next !== now && !/^(as (now|today|is)|same|unchanged|no change|like today)\b/.test(next); });
+    return { letter, name: d.m[2].trim(), text: lines.join('\n'), dials, role: said('role'), signature: said('signature'), swap: said('swap test'), screenshot: said('screenshot test'), type: said('type'), color: said('color roles') || said('colors?') };
+  });
+  return { list, dials: today > 0 ? DIALS.filter(d => wordsOf(unmark(rowOf(d)?.[today]))) : [] };
+}
+
+// The image plan in design-system.md, and images/list.md: which file, how it was made.
+export function readImages(dir) {
+  const ds = readMd(readText(join(dir, 'design-system.md'))), key = ds.find(/^images\b/i), lines = key ? ds.sections[key] : [], t = ds.table(lines);
+  const none = labelled(lines, 'images'), list = readMd(readText(join(dir, 'images', 'list.md'))), nameOf = c => basename(unmark(c));
+  const rows = Object.values(list.sections).flatMap(s => { const lt = list.table(s); return lt.head.some(h => h.includes('file')) ? lt.rows.map(r => ({ file: nameOf(list.cell(lt, r, 'file', 0)), how: unmark(list.cell(lt, r, 'how', 1)), tool: unmark(list.cell(lt, r, 'tool', 2)), day: unmark(list.cell(lt, r, 'day', 3)) })) : []; });
+  return {
+    found: !!key, none: none !== null && /^none\b/i.test(none) ? none.replace(/^none\W*/i, '') : null, style: labelled(lines, 'style line') || '',
+    plan: t.rows.filter(r => wordsOf(r[0])).map(r => ({ file: nameOf(ds.cell(t, r, 'file', 0)), empty: t.head.filter((h, i) => !wordsOf(unmark(r[i]))), lacks: ['job', 'where', 'desktop', 'phone', 'text', 'without'].filter(c => ds.col(t, c) < 0) })),
+    list: rows.filter(r => wordsOf(r.file)),
+  };
 }

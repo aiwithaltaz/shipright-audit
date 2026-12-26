@@ -13,6 +13,9 @@ nav a { color: var(--text); padding: var(--space-1) var(--space-2); text-decorat
 nav a[aria-current] { color: var(--accent); font-weight: 600; }
 main { max-width: 720px; margin: 0 auto; padding: var(--space-5) var(--space-4); }
 h1 { margin: 0 0 var(--space-3); font-size: var(--text-xl); line-height: 1.25; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.top img { flex: none; width: 96px; height: auto; aspect-ratio: 3 / 2; }
+@media (max-width: 480px) { .top img { width: 72px; } }
 p { margin: 0 0 var(--space-3); }
 label { display: block; margin-bottom: var(--space-2); font-size: var(--text-sm); font-weight: 600; }
 .row { display: flex; gap: var(--space-2); }
@@ -30,7 +33,7 @@ li { padding: var(--space-3) 0; border-bottom: 1px solid var(--border); animatio
 <body>
 <nav aria-label="Main"><a href="home.html">Home</a><a href="chat.html">Chat</a><a href="library.html" aria-current="page">Library</a></nav>
 <main>
-<h1>Find an old chat</h1>
+<div class="top"><h1>Find an old chat</h1><img src="../images/index-cards.svg" alt="" width="96" height="64"></div>
 <form onsubmit="return false"><label for="find">Words from the chat</label><div class="row"><input id="find" type="text"><button type="submit">Search</button></div></form>
 <ul><li style="--i:0">When can we leave the lease? Sample</li><li style="--i:1">Who approved the budget? Sample</li></ul>
 </main>

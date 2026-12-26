@@ -5,6 +5,8 @@
     { "screen": "Library", "choice": "1, with the short dates of 2", "keep": [], "owner_words": "1 but with the dates like in 2" }
   ],
   "direction": { "choice": "A", "owner_words": "A please" },
+  "rejected": [],
+  "images": [],
   "themes": [
     { "theme": "Starting a new chat", "choice": "fix in code", "owner_words": "build that one" },
     { "theme": "Finding old work", "choice": "fix in code", "owner_words": "yes, code" },

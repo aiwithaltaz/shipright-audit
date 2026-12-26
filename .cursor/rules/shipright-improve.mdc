@@ -6,4 +6,4 @@ alwaysApply: false
 
 Follow the "Improve, after an audit" part of `AGENTS.md` at the root of the shipright-audit repo (copy it into this project if it is not here).
 For the full version with references, templates and scripts, use `skills/shipright-improve/SKILL.md`. It needs `skills/shipright-audit/` next to it.
-Change nothing in the app. No audit yet: offer to run one first. Wait for the owner's 3 screens, direction and choice per theme.
+Change nothing in the app. No audit yet: offer to run one first. Wait for the owner's 3 screens, the layout of each, the direction and the choice per theme. Never spend credits on images without their yes.
