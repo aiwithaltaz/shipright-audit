@@ -1,6 +1,6 @@
 {
   "name": "shipright-audit",
-  "version": "0.14.0-beta.1",
+  "version": "0.14.1-beta.1",
   "description": "Three skills for an app you already built. Audit reviews it like an expert Staff Product Designer: a ranked pain map with evidence. Improve designs the better version as mockups. Both change nothing in the app. Build puts the approved design in your code, on a new branch, one theme at a time, with sample data, and goes live only with your yes.",
   "author": {
     "name": "Altaz Lavji",
