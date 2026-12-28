@@ -66,7 +66,7 @@ The gate, after each step: `node <skill>/scripts/check-improve.mjs <improve> --s
    > Seen a design you love? Drop screenshots or links here, or in `<improve>/inspiration/`.
 
    Then go on at once with the reading, Steps 1 and 2 and the look hunt: they cover the whole app and do not need the answer.
-4. **Read the audit:** `pain-map.md` from top to bottom (the Project brief, every pain, the Keeps, the taste scores, Components checked, Mode switches, Design system, Missing), the motion leads, the slop count in `visual/visual.json`, `owner-rules.md` when it is there, and the screenshots. Look at the screenshots of the likely 3 screens yourself, at both widths. You cannot redesign what you have not seen.
+4. **Read the audit:** `findings.json` from top to bottom (the brief, every finding, what is good, what was not seen), or `pain-map.md` when the audit is from before 0.15. Then `leads.md`, the slop count in `visual/visual.json`, `owner-rules.md` when it is there, and the screenshots. Look at the screenshots of the likely 3 screens yourself, at both widths. You cannot redesign what you have not seen.
 5. **When the answer comes,** save it: `node <skill>/scripts/pick-screens.mjs <improve> --choose "Home, Chat, Library"` (use ";" between names that hold a comma). It keeps each screen's pains and its "before" screenshots in `improve.json`. This version makes 3 screens. When the owner names more, do the first 3 and say so.
 
 ## Step 1: Pain points

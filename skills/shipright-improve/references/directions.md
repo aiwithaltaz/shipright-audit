@@ -91,7 +91,7 @@ For each tile ask: **would someone screenshot this and send it to a friend?** Wr
 
 ## Avoid
 
-The audit counts these as signs of a generic page (its `references/ai-slop.md`), and the self-check counts them again on your mockups:
+The audit counts these as signs of a generic page (check L29 in its `references/checks.md`), and the self-check counts them again on your mockups:
 
 - a purple-to-blue gradient, glass blur everywhere, blobs
 - emoji as icons

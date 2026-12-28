@@ -13,7 +13,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { samplePainMap, check } from '../skills/shipright-audit/scripts/check-stage.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const S = 'skills/shipright-audit/scripts/';
@@ -115,7 +114,7 @@ const START = { task: 'Start the prompter', steps: [{ do: 'click', text: 'Start'
 const DRAFT = { task: 'Start after a draft', steps: [{ do: 'click', text: 'Save draft' }, { do: 'click', text: 'Start' }] };
 const slugOf = t => t.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 function walkPainMap(rows) {
-  return samplePainMap().replace(/(## Pains\n\|[^\n]*\n\|[^\n]*\n)[\s\S]*?(\n\n## Missing)/, `$1${rows.join('\n')}$2`);
+  return readFileSync(new URL('./fixtures/old-pain-map.md', import.meta.url), 'utf8').replace(/(## Pains\n\|[^\n]*\n\|[^\n]*\n)[\s\S]*?(\n\n## Missing)/, `$1${rows.join('\n')}$2`);
 }
 async function walkInto(dir, page, plan) {
   const file = join(dir, 'walks', `${slugOf(plan.task)}.json`);
@@ -199,16 +198,6 @@ export async function holdTests(ok) {
   ok('holds: a walk step the audit held records held_by "audit", and walk.md names the safety rule',
     step.held === true && step.held_by === 'audit' && step.held_rule === RULE && wmd.includes(`held by the audit's safety rules: ${RULE}`) && !/owner ruled|owner's limit/.test(wmd),
     `${step.held_by || 'no held_by'}: ${step.error || 'not held'}`);
-  mkdirSync(join(gate, 'screens'));
-  for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(gate, f), '');
-  const n = (wj.used_actions || []).length;
-  const map = samplePainMap().replace('Used as a user: no', `Used as a user: yes (${n} actions)`)
-    .replace('- Nothing: no test data was created', '| Where | What I created or changed | Removed? |\n|---|---|---|\n| The app | Pressed Start, then Stop (the prompter opened and closed) | yes, nothing was kept |')
-    .replace('- Screen reader behavior', `- Screen reader behavior\n- Save draft: held by the audit's safety rules: ${RULE}`);
-  const errs = check(map, gate);
-  const limited = check(map.replace(`yes (${n} actions)`, `yes with limits: "Yes, go ahead." (${n} actions)`), gate);
-  ok('holds: with a plain yes and one audit-held action the gate passes with "Used as a user: yes", and refuses "yes with limits"',
-    n === 2 && errs.length === 0 && limited.some(e => e.includes("are the audit's own")), errs.join(' / ').slice(0, 200) || `${n} actions, yes with limits: ${limited.length} error(s)`);
 }
 
 // ---- 5. Reveal fields, never type secrets ----------------------------------------------------------

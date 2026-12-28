@@ -40,21 +40,17 @@ const only = (x, kind) => x.leads.length === 1 && x.leads[0].kind === kind && /^
 export async function motionTests(ok, { hasPw } = {}) {
   {
     const read = f => readFileSync(join(root, f), 'utf8');
-    const skill = read('skills/shipright-audit/SKILL.md'), craft = read('skills/shipright-audit/references/visual-craft.md'), agents = read('AGENTS.md');
-    ok('motion: the skill and the visual-craft lens (V26) name the 6 motion leads, the Motion table and the new rules (700ms or blocking, loops, one piece, no system)',
-      KINDS.every(k => skill.includes(`**${k}**`)) && /`## Motion` table in `explore\.md`/.test(skill) && /over 700ms as the answer to a click, or it blocks the next action: never for length alone/.test(skill) && /loops like a shimmer or a spinner are fine/.test(skill)
-      && /a box that resizes as one piece is fine/.test(skill) && /more than 2 easing curves move things, or the durations follow no system/.test(skill) && /Read `references\/motion\.md`/.test(skill) && /reduce motion/.test(skill) && !/over 500ms/.test(skill)
-      && /## V26\. Motion explains/.test(craft) && KINDS.every(k => craft.includes('`' + k + '`')) && /`references\/motion\.md`/.test(craft) && !/over 500ms/.test(craft)
-      && KINDS.every(k => agents.includes('`' + k + '`')) && /references\/motion\.md/.test(agents) && !/over 500ms/.test(agents), 'SKILL.md Step 5, visual-craft.md V26, AGENTS.md');
+    const checks = read('skills/shipright-audit/references/checks.md');
+    ok('motion: checks.md holds the 6 motion leads', KINDS.every(k => checks.includes(k)), KINDS.filter(k => !checks.includes(k)).join(', ') || 'all 6');
     // references/motion.md: what premium motion looks like, in ShipRight's own words, as a guide.
     const file = join(root, 'skills/shipright-audit/references/motion.md'), guide = existsSync(file) ? readFileSync(file, 'utf8') : '';
     const marks = [/one strong ease-out curve/i, /one spring for presses/i, /hover and selection pills that slide/i, /boxes that resize as one piece/i, /menus that open from where they hang/i, /fades in, drops a few pixels and grows/i, /content swaps with a soft blur fade/i, /staggered rises/i, /about 30ms apart/i, /skeleton shimmer, then reveal/i, /reduced motion respected/i];
     const rows = guide.split('\n').filter(l => /^\| \d \|/.test(l));
     ok('motion.md: the 9 marks of premium motion (ease-out curve, press spring, sliding pills, one-piece resize, menus from their edge, blur-fade swaps, 30ms stagger, skeleton then reveal, reduced motion)',
       marks.every(re => re.test(guide)) && rows.length === 9 && rows.every(l => l.split('|').length === 6 && l.split('|')[2].trim().length > 10 && l.split('|').slice(3, 5).every(c => c.trim().length > 40)), `${marks.filter(re => !re.test(guide)).length} mark(s) missing, ${rows.length} row(s)`);
-    ok('motion.md: it is a guide, not the only correct style, it says what the script measures (all 6 leads and reduced-motion) and a missing mark is not a pain',
+    ok('motion.md: it is a guide, not the only correct style, it says what the script measures (all 6 leads and reduced-motion) and a missing mark is not a finding',
       /\*\*It is a guide, not the only correct style\.\*\*/.test(guide) && [...KINDS, 'reduced-motion'].every(k => guide.includes('| `' + k + '` |')) && /over 700ms/.test(guide) && /blocks the next action/.test(guide) && /Linear is for loops/.test(guide)
-      && /A missing mark is not a pain/.test(guide) && /Do not call another style wrong/.test(guide) && /Do not flag a duration for being long/.test(guide) && (guide.match(/\]\(https:\/\/[^)\s]+\)/g) || []).length >= 5 && /own words/.test(guide) && guide.split('\n').length < 120, `${guide.split('\n').length} lines`);
+      && /A missing mark is not a finding by itself/.test(guide) && /Do not call another style wrong/.test(guide) && /Do not flag a duration for being long/.test(guide) && (guide.match(/\]\(https:\/\/[^)\s]+\)/g) || []).length >= 5 && /own words/.test(guide) && guide.split('\n').length < 120, `${guide.split('\n').length} lines`);
   }
   if (!hasPw) return;
   const F = 'tests/fixtures/motion-app/';

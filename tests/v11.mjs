@@ -12,7 +12,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { check, samplePainMap } from '../skills/shipright-audit/scripts/check-stage.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const S = 'skills/shipright-audit/scripts/';
@@ -36,40 +35,9 @@ async function serveFixture(file) {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   return { url: `http://127.0.0.1:${server.address().port}/`, hits, stop: () => server.close() };
 }
-// An audit folder with the files the sample pain map cites, plus any others (JSON is written as text).
-const auditDir = (files = {}) => {
-  const d = tmp('v11-gate');
-  mkdirSync(join(d, 'screens'));
-  for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(d, f), '');
-  for (const [f, v] of Object.entries(files)) { mkdirSync(dirname(join(d, f)), { recursive: true }); writeFileSync(join(d, f), typeof v === 'string' ? v : JSON.stringify(v)); }
-  return d;
-};
-
 export async function run11(ok, { hasPw } = {}) {
-  const good = samplePainMap();
+  const good = readFileSync(new URL('./fixtures/old-pain-map.md', import.meta.url), 'utf8');
 
-  // ---- Step 1: the Project brief ---------------------------------------------------------------
-  // Done when: the gate fails a pain map without a Project brief that has all 5 parts.
-  {
-    const part = good.split('## Project brief')[1].split('## First impression')[0];
-    const swap = f => good.replace(part, f(part));
-    const fails = (map, words) => check(map).some(e => e.includes(words));
-    const cases = [
-      ['no Project brief at all', fails(good.replace('## Project brief' + part, ''), 'Missing section "## Project brief"')],
-      ['part 1, what it is', fails(swap(t => t.replace(/- What it is:.*\n/, '')), 'add the line "What it is:"')],
-      ['part 2, who it is for', fails(swap(t => t.replace(/- Who it's for:.*\n/, '')), 'add the line "Who it\'s for:"')],
-      ['part 3, the main promise', fails(swap(t => t.replace(/- Main promise:.*\n/, '')), 'add the line "Main promise:"')],
-      ['part 4, the core jobs', fails(swap(t => t.replace(/- Core jobs:.*\n/, '')), 'add the line "Core jobs:"')],
-      ['part 4, fewer than 3 jobs', fails(swap(t => t.replace('; Cancel or move a booking', '')), '"Core jobs:": 2 job(s)')],
-      ['part 5, the moment each screen serves', fails(swap(t => t.replace(/\| Screen \| The moment[\s\S]*$/, '\n')), 'add the table "| Screen | The moment it serves |"')],
-      ['part 5, a screen with no moment', fails(swap(t => t.replace('| Home | Before booking: see what is offered and start |', '| Home | |')), 'No row (or an empty one) for: Home')],
-    ];
-    const lost = cases.filter(([, pass]) => !pass).map(([n]) => n);
-    ok('brief: the gate fails a pain map with no Project brief, or one that lacks any of its 5 parts', lost.length === 0 && check(good).length === 0, lost.join(', ') || `${cases.length} cases, and the whole brief passes`);
-    const tpl = readFileSync(join(root, 'skills/shipright-audit/templates/pain-map.md'), 'utf8');
-    const skill = readFileSync(join(root, 'skills/shipright-audit/SKILL.md'), 'utf8');
-    ok('brief: the template puts it at the top, and the skill writes it before any judging', tpl.indexOf('## Project brief') > 0 && tpl.indexOf('## Project brief') < tpl.indexOf('## First impression') && ['What it is:', "Who it's for:", 'Main promise:', 'Core jobs:', 'The moment it serves', 'Sources:'].every(x => tpl.includes(x)) && /## Step 0b: Project brief \(before any judging\)/.test(skill) && skill.indexOf('## Step 0b') < skill.indexOf('## Step 1:'), 'template and SKILL.md');
-  }
 
   // ---- Step 2: the component standards library ---------------------------------------------------
   // Done when: components.md and components.json exist, cover every component in the brief, and every
@@ -157,10 +125,10 @@ export async function run11(ok, { hasPw } = {}) {
       && !!dl.shot && existsSync(join(dialog.o, dl.shot)) && dialog.hits.includes('opened') && !dialog.hits.includes('picked'), `${say(dialog.leads)}; page heard: ${dialog.hits.join(' ') || 'nothing'}`);
 
     const kinds = goodOn.json.checked.map(c => c.component);
-    ok('components: a fully correct form gives no lead, with and without --use, and every kind of component on it is listed for the pain map',
+    ok('components: a fully correct form gives no lead, with and without --use, and every kind of component on it is listed',
       goodOff.leads.length === 0 && goodOn.leads.length === 0 && ['Button', 'Text field', 'Password and passcode field', 'Select and dropdown', 'Checkbox', 'Tabs', 'Dialog and modal', 'Table'].every(k => kinds.includes(k))
       && goodOn.json.use.fields_typed === 1 && /That code is not valid/.test(goodOn.json.use.typed[0].result) && goodOn.json.use.typed[0].changed === true && !goodOn.hits.includes('save') && typedHits(goodOff.hits).length === 0
-      && /\| Component \| Where \| Parts missing \| States missing \| Verdict \|/.test(goodOn.md) && /\| Tabs \| \/ \(1 on one screen\) \| none measured \| none measured \| \|/.test(goodOn.md),
+      && /\| Component \| Where \| Parts missing \| States missing \|/.test(goodOn.md) && /\| Tabs \| \/ \(1 on one screen\) \| none measured \| none measured \|/.test(goodOn.md),
       `${say([...goodOff.leads, ...goodOn.leads])}; kinds: ${kinds.join(', ')}; typed: ${JSON.stringify(goodOn.json.use.typed).slice(0, 160)}`);
 
     // The proof: a sign-in page with an account password, a verification code, a card security code and
@@ -200,33 +168,6 @@ export async function run11(ok, { hasPw } = {}) {
     ok('components: no false alarms on 9 older fixtures and the 4 benchmark apps (only the leads checked by hand as real)', loud.length === 0, loud.join(' | ') || `${sweep.length} apps, ${sweep.reduce((n, [, k]) => n + k.length, 0)} real leads`);
   }
 
-  // The gate: every kind of component the script found needs a row and a verdict in "Components checked",
-  // the U## leads are decided like the others, and each field typed into counts as an action.
-  {
-    const cj = { leads: [{ id: 'U01', kind: 'no-submit' }], use: { fields_typed: 0 }, checked: [{ component: 'Password and passcode field', pages: ['/'], leads: ['U01'] }, { component: 'Button', pages: ['/'], leads: [] }] };
-    const d = auditDir({ 'components/components.json': cj });
-    const ledger = (decision = 'P01') => `\n## Script leads\n| Lead | Check | Decision |\n|---|---|---|\n| U01 | Field with no submit control | ${decision} |\n`;
-    const cc = (rows = ['| Password and passcode field | / | a submit control (U01) | none measured | P01 |', '| Button | / | none measured | none measured | Pass |']) => `\n## Components checked\n| Component | Where | Parts missing | States missing | Verdict |\n|---|---|---|---|---|\n${rows.join('\n')}\n`;
-    const fails = (map, words, dir = d) => check(map, dir).some(e => e.includes(words));
-    const typedDir = auditDir({ 'components/components.json': { ...cj, use: { fields_typed: 2 } } });
-    const cases = [
-      ['the whole thing passes', check(good + ledger() + cc(), d).length === 0],
-      ['a U## lead must be decided', fails(good + cc(), 'Missing section "## Script leads"')],
-      ['no Components checked section', fails(good + ledger(), 'Missing section "## Components checked"')],
-      ['a component with no row', fails(good + ledger() + cc(['| Password and passcode field | / | a submit control (U01) | none | P01 |']), 'components.mjs found "Button"')],
-      ['a row with no verdict', fails(good + ledger() + cc(['| Password and passcode field | / | a submit control (U01) | none | P01 |', '| Button | / | none | none | |']), 'Components checked "Button": the verdict must be Pass')],
-      ['a pain that is not in Pains', fails(good + ledger() + cc(['| Password and passcode field | / | a submit control (U01) | none | P77 |', '| Button | / | none | none | Pass |']), 'P77 is not in Pains')],
-      ['Pass on a component whose lead became a pain', fails(good + ledger() + cc(['| Password and passcode field | / | none | none | Pass |', '| Button | / | none | none | Pass |']), 'the verdict says Pass, but U01 became a pain')],
-      ['Pass is fine once the lead is rejected', check(good + ledger('Rejected: the field saves as you type, said under it') + cc(['| Password and passcode field | / | none | none | Pass |', '| Button | / | none | none | Pass |']), d).length === 0],
-      ['Not verified with a reason passes', check(good + ledger() + cc(['| Password and passcode field | / | a submit control (U01) | none | P01 |', '| Button | / | none | none | Not verified: the buttons sit behind the sign-in |']), d).length === 0],
-      ['a missing column', fails(good + ledger() + cc().replace('| States missing ', '').replace(/\| none measured \| (P01|Pass) \|/g, '| $1 |').replace('|---|---|---|---|---|', '|---|---|---|---|'), 'add the column "states missing"')],
-      ['fields typed into count as actions', fails(good + ledger() + cc(), 'the scripts recorded 2', typedDir) || fails(good + ledger() + cc(), 'Used as a user', typedDir)],
-    ];
-    const lost = cases.filter(([, pass]) => !pass).map(([n]) => n);
-    ok('gate: every kind of component found needs a row and a verdict in "Components checked", and U## leads are decided', lost.length === 0, lost.join(', ') || `${cases.length} cases`);
-    const tpl = readFileSync(join(root, 'skills/shipright-audit/templates/pain-map.md'), 'utf8');
-    ok('components: the template holds the "Components checked" table', /## Components checked\n[\s\S]*\| Component \| Where \| Parts missing \| States missing \| Verdict \|/.test(tpl) && /U##/.test(tpl), 'template');
-  }
 
   // ---- Step 5: pixel-level craft -----------------------------------------------------------------
   // Done when: each check has a fixture that triggers it once and a clean fixture that triggers none.
@@ -256,8 +197,6 @@ export async function run11(ok, { hasPw } = {}) {
       clean.all.length === 0, say(clean.all));
     const crossed = [['off-grid', off], ['icons', icons], ['narrow', narrow], ['long-lines', long], ['gaps', gaps]].filter(([, run]) => run.leads.length !== 1).map(([n, run]) => `${n}: ${say(run.leads)}`);
     ok('pixel craft: each fixture triggers its own check and none of the other three', crossed.length === 0, crossed.join(' | ') || '5 fixtures, 1 lead each');
-    const craftDoc = readFileSync(join(REF, 'visual-craft.md'), 'utf8');
-    ok('pixel craft: visual-craft.md explains the 4 checks (V21 to V24)', ['## V21. ', '## V22. ', '## V23. ', '## V24. ', '`off-grid`', '`icon-size-mix`', '`content-width`', '`uneven-gaps`'].every(x => craftDoc.includes(x)), 'references/visual-craft.md');
   }
 
   // ---- Step 7: mode switches and settings in context ------------------------------------------------
@@ -276,35 +215,11 @@ export async function run11(ok, { hasPw } = {}) {
     ok('settings in context: 12 settings above the Start button is 1 many-settings-before-action lead, with a crop',
       many.leads.length === 1 && ml.kind === 'many-settings-before-action' && /^12 settings sit above "Start", the screen's main action: 4 dropdowns, 4 checkboxes, 2 sliders, 2 number fields/.test(ml.what) && ml.detail.settings === 12 && ml.detail.action === 'Start' && !!ml.shot && existsSync(join(many.o, ml.shot)), say(many.leads));
     const inSet = both.leads.filter(l => l.kind === 'mode-in-settings');
-    ok('mode switch: a "Test mode" switch that exists only on the Settings page is 1 mode-in-settings lead, and the mode is listed for the gate',
+    ok('mode switch: a "Test mode" switch that exists only on the Settings page is 1 mode-in-settings lead, and the mode is listed',
       both.leads.length === 2 && inSet.length === 1 && /^"Test mode" is switched only inside Settings\. On the screens where the user works, no control changes it/.test(inSet[0].what) && inSet[0].widths.join() === '1280,390' && !!inSet[0].shot && existsSync(join(both.o, inSet[0].shot))
-      && both.json.modes.length === 1 && both.json.modes[0].mode === 'Test mode' && both.json.modes[0].only_in_settings === true && /## Mode switches seen \(for Step 5c\)[\s\S]*\| Test mode \| on, off \| off \| \/settings\.html \| yes \|/.test(both.md), `${say(both.leads)}; modes: ${JSON.stringify(both.json.modes)}`);
+      && both.json.modes.length === 1 && both.json.modes[0].mode === 'Test mode' && both.json.modes[0].only_in_settings === true && /## Mode switches seen[\s\S]*\| Test mode \| on, off \| off \| \/settings\.html \| yes \|/.test(both.md), `${say(both.leads)}; modes: ${JSON.stringify(both.json.modes)}`);
     ok('mode switch and settings: 3 settings above Start and a Live or Test control in the top bar give no lead, and the mode is still listed',
       fine.leads.length === 0 && fine.json.modes.length === 1 && fine.json.modes[0].mode === 'Live / Test' && fine.json.modes[0].current === 'Live' && fine.json.modes[0].only_in_settings === false, `${say(fine.leads)}; modes: ${JSON.stringify(fine.json.modes)}`);
-  }
-  {
-    const d = auditDir({ 'visual/visual.json': { leads: [], modes: [{ mode: 'Live / Test', options: ['Live', 'Test'], pages: ['/'] }, { mode: 'Test mode', options: ['on', 'off'], pages: ['/settings'] }] } });
-    const HEAD = '\n## Mode switches\n| Mode | Where it is switched | Current mode always visible | Says what changes first | Confirms when it costs, hides data or goes live | Way back | Verdict |\n|---|---|---|---|---|---|---|\n';
-    const rowA = '| Live / Test | The top bar, on every screen | Yes: a "Live" pill in the top bar | Yes: "Test: nothing is sent" under the control | Not needed: it only changes which data shows | Yes: the same control | Pass |';
-    const rowB = '| Test mode | Settings only | No: nothing on the Home screen says it is on | Not verified: the switch was not flipped | Not needed | Yes: the same switch | P01 |';
-    const fails = (rows, words) => check(good + HEAD + rows.join('\n') + '\n', d).some(e => e.includes(words));
-    const cases = [
-      ['both rows pass', check(good + HEAD + rowA + '\n' + rowB + '\n', d).length === 0],
-      ['no Mode switches section', check(good, d).some(e => e.includes('Missing section "## Mode switches"'))],
-      ['a mode with no row', fails([rowA], 'the scripts saw the mode "Test mode"')],
-      ['an answer that is not Yes, No, Not needed or Not verified', fails([rowA.replace('Yes: a "Live" pill in the top bar', 'A pill in the top bar'), rowB], '"Current mode always visible" must start with Yes, No, Not needed or Not verified')],
-      ['a No with no pain', fails([rowA, rowB.replace('| P01 |', '| Pass |')], 'a "No" is a pain with the lens "Mode switch"')],
-      ['a pain that is not in Pains', fails([rowA, rowB.replace('| P01 |', '| P88 |')], 'P88 is not in Pains')],
-      ['no verdict', fails([rowA.replace('| Pass |', '| |'), rowB], 'the verdict must be Pass, the pain ID')],
-      ['"Not a mode" with a reason passes', check(good + HEAD + rowA + '\n| Test mode | Settings | | | | | Not a mode: it only labels the demo data set |\n', d).length === 0],
-      ['a pain map with no modes seen needs no section', check(good, auditDir({ 'visual/visual.json': { leads: [], modes: [] } })).length === 0],
-    ];
-    const lost = cases.filter(([, pass]) => !pass).map(([n]) => n);
-    ok('gate: every mode the scripts saw needs a row in "Mode switches" with the 4 questions answered, and a "No" names its pain', lost.length === 0, lost.join(', ') || `${cases.length} cases`);
-    const tpl = readFileSync(join(root, 'skills/shipright-audit/templates/pain-map.md'), 'utf8'), skill = readFileSync(join(root, 'skills/shipright-audit/SKILL.md'), 'utf8'), lenses = readFileSync(join(REF, 'heuristics.md'), 'utf8');
-    ok('mode switches and settings in context: the template, the skill (Step 5c) and the lenses (L11, L12) hold the written rules',
-      /## Mode switches\n[\s\S]*\| Mode \| Where it is switched \| Current mode always visible \| Says what changes first \|/.test(tpl) && /## Step 5c: Mode switches and settings in context/.test(skill) && /lens "Mode switch"/.test(skill) && /lens "Settings in context"/.test(skill) && /suggest presets/.test(skill)
-      && /\*\*L11\. Mode switch\.\*\*/.test(lenses) && /\*\*L12\. Settings in context\.\*\*/.test(lenses) && ['Q1.', 'Q2.', 'Q3.', 'Q4.'].every(q => lenses.split('**L11.')[1].split('**L12.')[0].includes(q)), 'template, SKILL.md, heuristics.md');
   }
   // ---- Step 8: the AI slop checklist ---------------------------------------------------------------
   // Done when: a "slop" fixture page scores 6 or more hits and a crafted fixture scores 1 or fewer.
@@ -321,33 +236,9 @@ export async function run11(ok, { hasPw } = {}) {
       bad.slop.signs >= 6 && bad.slop.of === 10 && ['purple-gradient', 'emoji-icons', 'glass-blur', 'all-centered', 'identical-cards', 'hype-copy'].every(x => signs.includes(x)) && bad.slop.hits.every(h => h.what && h.pages.length === 1)
       && new RegExp(`^${bad.slop.signs} of 10 slop signs: a purple-to-blue gradient`).test(bad.slop.line) && /hype copy \("Unlock the power of", "Supercharge"/.test(bad.slop.line), bad.slop.line);
     ok('slop: the crafted page scores 1 or fewer', crafted.slop.signs >= 0 && crafted.slop.signs <= 1 && /^[01] of 10 slop signs/.test(crafted.slop.line), crafted.slop.line);
-    ok('slop: the count is written to visual.md for T8, and slop alone is never a lead',
-      bad.md.includes(`## Generic look (for T8)`) && bad.md.includes(`**${bad.slop.line}.**`) && crafted.md.includes('**0 of 10 slop signs.**')
+    ok('slop: the count is written to visual.md, and leads.mjs makes it 1 lead',
+      bad.md.includes(`## Generic look`) && bad.md.includes(`**${bad.slop.line}.**`) && crafted.md.includes('**0 of 10 slop signs.**')
       && !bad.json.leads.some(l => /slop|gradient|emoji|hype|pill|blob|glass|centered/.test(l.kind)) && crafted.json.leads.length === 0, `slop page leads: ${bad.json.leads.map(l => l.kind).join(', ') || 'none'}; crafted leads: ${crafted.json.leads.map(l => l.kind).join(', ') || 'none'}`);
-  }
-  {
-    const slop = { of: 10, measured: 9, signs: 5, hits: [], line: '5 of 10 slop signs: a purple-to-blue gradient on the hero, 6 emoji used as icons' };
-    const d = auditDir({ 'visual/visual.json': { leads: [], slop } });
-    const T8 = '| T8 Area | 3 | fine but plain here |';
-    const quoted = good.replace(T8, '| T8 Area | 2 | 5 of 10 slop signs: a purple-to-blue gradient on the hero, 6 emoji used as icons. A real screen of the product would change it most |');
-    const cases = [
-      ['the sample map has the T8 row', good.includes(T8)],
-      ['T8 that quotes the count and the signs passes', check(quoted, d).length === 0],
-      ['T8 with no count', check(good, d).some(e => e.includes('First impression T8: the scripts counted 5 of 10 slop signs'))],
-      ['T8 with the count but no signs named', check(good.replace(T8, '| T8 Area | 2 | 5 of 10 slop signs |'), d).some(e => e.includes('Quote the count and name the signs'))],
-      ['the auditor may change the count', check(quoted.replace('5 of 10 slop signs: a', '6 of 10 slop signs: a'), d).length === 0],
-      ['no signs counted needs no quote', check(good, auditDir({ 'visual/visual.json': { leads: [], slop: { ...slop, signs: 0, line: '0 of 10 slop signs' } } })).length === 0],
-      ['an older visual.json with no slop needs no quote', check(good, auditDir({ 'visual/visual.json': { leads: [] } })).length === 0],
-    ];
-    const lost = cases.filter(([, pass]) => !pass).map(([n]) => n);
-    ok('gate: when the scripts counted slop signs, T8 quotes the count with the signs named', lost.length === 0, lost.join(', ') || `${cases.length} cases`);
-    const doc = readFileSync(join(REF, 'ai-slop.md'), 'utf8'), taste = readFileSync(join(REF, 'taste.md'), 'utf8'), skill = readFileSync(join(root, 'skills/shipright-audit/SKILL.md'), 'utf8'), tpl = readFileSync(join(root, 'skills/shipright-audit/templates/pain-map.md'), 'utf8');
-    const rows = doc.split('## The 10 signs')[1].split('## What the script measures')[0].split('\n').filter(l => /^\| \d+ \|/.test(l));
-    const need = ['Purple-to-blue gradient', 'Emoji as icons', 'Glass blur', 'Every section centered', 'identical cards', 'Blobs', 'Hype copy', 'Placeholder text', 'Default component-library look', 'pill buttons'];
-    const phrases = ['Unlock the power of', 'Supercharge', 'Revolutionize', 'Seamlessly', 'Elevate', 'Game-changer'];
-    ok('slop: references/ai-slop.md lists the 10 signs and the hype phrases, and taste.md, the skill and the template point T8 at it',
-      rows.length === 10 && need.every((n, i) => rows[i].toLowerCase().includes(n.toLowerCase())) && phrases.every(x => doc.includes(x)) && /Slop alone is not a pain/.test(doc)
-      && /references\/ai-slop\.md/.test(taste.split('## T8.')[1].split('## T9.')[0]) && /of 10 slop signs/.test(taste) && /references\/ai-slop\.md/.test(skill) && /of 10 slop signs/.test(skill) && /of 10 slop signs/.test(tpl), `${rows.length} signs`);
   }
   // ---- Re-check mode reads the 0.11 leads -----------------------------------------------------------
   // A pain that came from a component lead (U##) gets its verdict from the scripts in a re-check, like

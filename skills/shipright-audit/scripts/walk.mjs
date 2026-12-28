@@ -36,7 +36,7 @@
 //   - Those steps run once, at 1280. The 390 walk stops there, so the app gets one test message, not two.
 //   - After an owner-approved click or key press it waits for the result to settle (a streaming answer
 //     included), then checks the result at 1280 and at 390: media that never loaded, clipped text, and
-//     action buttons with no name. Each problem is a lead (W-...) to decide in the pain map's Script leads.
+//     action buttons with no name. Each problem is a lead (W-...). leads.mjs lists them all.
 //   - walk.json and walk.md list every owner-approved action under "used_actions": copy them into
 //     Left behind and count them in the header's "Used as a user: yes (N actions)".
 //   - The owner's limits: when the owner said "yes, but ...", the audit writes <audit>/use-limits.json
@@ -56,7 +56,7 @@
 // re-check can walk to the same screen again) and walk.md (summary table).
 // Needs Node 18+ and Playwright with Chromium. Exit 0 walk finished at both widths, 1 a width broke, 2 usage.
 import { createRequire } from 'node:module';
-import { openContext, signInFlags, settle, normUrl, analyzeScript, mergeLeads, useLimits, heldBy, holdText, holdFields, auditFolder, landedOn, DANGER, CHANGES, CLICK_KIND, COST_TEXT, COST_TEXT_AT_CURSOR, costCheck, spendLimit, askCost, SPENDS, outsideSource, guardOutside, guardReady, notFollowedList, notFollowedNote } from './browser.mjs';
+import { openContext, signInFlags, settle, viewsOn, normUrl, analyzeScript, mergeLeads, useLimits, heldBy, holdText, holdFields, auditFolder, landedOn, DANGER, CHANGES, CLICK_KIND, COST_TEXT, COST_TEXT_AT_CURSOR, costCheck, spendLimit, askCost, SPENDS, outsideSource, guardOutside, guardReady, notFollowedList, notFollowedNote } from './browser.mjs';
 import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, statSync, readdirSync } from 'node:fs';
 import { resolve, join, dirname, extname, sep, basename } from 'node:path';
@@ -180,7 +180,7 @@ async function checkResult(page, n, width) {
 async function walkAt(opened, startUrl, width) {
   const viewport = { width, height: width === 390 ? 844 : 800 };
   const own = opened.mode === 'profile' ? null : await opened.browser.newContext({ viewport, ...(opened.mode === 'session' ? { storageState: carried || await opened.context.storageState() } : {}) });
-  if (own) await guardOutside(own, startUrl, 'walk');
+  if (own) { viewsOn(own); await guardOutside(own, startUrl, 'walk'); }
   const page = await (own || opened.context).newPage();
   await guardReady(page);
   await page.setViewportSize(viewport);

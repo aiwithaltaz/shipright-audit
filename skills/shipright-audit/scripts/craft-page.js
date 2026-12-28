@@ -11,7 +11,7 @@ var SHIPRIGHT_CRAFT = (opts = {}) => {
   const vis = el => { const r = box(el), s = cs(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05 && r.right > 0 && r.left < innerWidth; };
   const clean = t => String(t || '').replace(/\s+/g, ' ').trim();
   const text = el => clean(el.innerText);
-  const label = el => el.tagName === 'SELECT' ? clean(el.getAttribute('aria-label') || (el.labels && el.labels[0] && el.labels[0].innerText) || (el.selectedOptions[0] || {}).text).slice(0, 40) : (text(el) || clean(el.getAttribute('aria-label') || el.getAttribute('title') || el.value || el.getAttribute('placeholder'))).slice(0, 40);
+  const label = el => el.tagName === 'SELECT' ? clean(el.getAttribute('aria-label') || [...((el.labels || [])[0] || { childNodes: [] }).childNodes].filter(n => n.nodeName !== 'SELECT').map(n => n.textContent).join(' ').trim() || (el.selectedOptions[0] || {}).text).slice(0, 40) : (text(el) || clean(el.getAttribute('aria-label') || el.getAttribute('title') || el.value || el.getAttribute('placeholder'))).slice(0, 40);
   const sig = el => el.tagName.toLowerCase() + '.' + (typeof el.className === 'string' ? el.className : (el.getAttribute('class') || '')).split(/\s+/).filter(c => c && !/^(active|selected|current|open|is-|has-)/.test(c)).sort().join('.');
   const num = v => parseFloat(v) || 0;
   const say = n => Math.round(n * 10) / 10;
@@ -48,6 +48,17 @@ var SHIPRIGHT_CRAFT = (opts = {}) => {
   if (phone) for (const el of worded) {
     const tops = [...new Set(textRects(el).map(r => Math.round(r.top / 6)))];
     if (tops.length > 1 && box(el).height > num(cs(el).fontSize) * 2.2 && !el.closest(NAV) && !el.querySelector('br, small')) add('button-wraps', el, `The button "${label(el)}" breaks over ${tops.length} lines at ${vw} wide`, { detail: { lines: tops.length } });
+  }
+
+  // ---- Too small to tap ----------------------------------------------------------------------------
+  // Not a link inside a sentence, and not a box whose label takes the tap too.
+  if (phone && !opts.quick) for (const el of shown) {
+    if (!el.matches('button, [role=button], a[href], select, input:not([type=hidden]):not([type=range]), [role=tab], [role=switch], [role=checkbox]') || el.disabled || (el.labels && el.labels.length) || el.closest('label')) continue;
+    if (el.tagName === 'A' && (cs(el).display === 'inline' || el.closest('p, li p, footer'))) continue;
+    const r = box(el), side = Math.min(r.width, r.height);
+    if (side < 4) continue; // a skip link that shows on focus
+    const wide = (k, v) => Math.max(v, num(getComputedStyle(el, k).width) && getComputedStyle(el, k).content !== 'none' && cs(el).position !== 'static' ? Math.min(num(getComputedStyle(el, k).width), num(getComputedStyle(el, k).height)) || 0 : 0);
+    if (wide('::before', wide('::after', side)) < 32) add('small-target', el, `"${label(el)}" is ${Math.round(r.width)} by ${Math.round(r.height)}px to tap on a phone, 44px is easy to hit`, { detail: { width: Math.round(r.width), height: Math.round(r.height) } });
   }
 
   // ---- Too narrow, too wide ------------------------------------------------------------------------
@@ -245,6 +256,25 @@ var SHIPRIGHT_CRAFT = (opts = {}) => {
     const scale = rs[0].height / (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent); if (scale < 0.9 || scale > 1.1) continue;
     const base = rs[0].top + m.fontBoundingBoxAscent * scale, off = base - m.actualBoundingBoxAscent / 2 - (r.top + r.height / 2);
     if (Math.abs(off) > 1.5) add('text-off-middle', el, `The words in "${label(el)}" sit ${say(Math.abs(off))}px too ${off > 0 ? 'low' : 'high'}`, { detail: { off: say(off) } });
+  }
+
+  // ---- Text too faint to read ---------------------------------------------------------------------------
+  // A canvas turns any CSS color into numbers. Text over a picture or a gradient cannot be measured: skipped.
+  const px = document.createElement('canvas'); px.width = px.height = 1;
+  const pc = px.getContext('2d', { willReadFrequently: true }), known = new Map();
+  const rgbaOf = c => { if (!known.has(c)) { pc.clearRect(0, 0, 1, 1); pc.fillStyle = '#000'; pc.fillStyle = c; pc.fillRect(0, 0, 1, 1); const d = pc.getImageData(0, 0, 1, 1).data; known.set(c, [d[0], d[1], d[2], d[3] / 255]); } return known.get(c); };
+  const lum = c => { const [x, y, z] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * x + 0.7152 * y + 0.0722 * z; };
+  const over = (a, b) => [0, 1, 2].map(i => a[i] * a[3] + b[i] * (1 - a[3]));
+  const surface = el => { const stack = []; for (let p = el; p; p = p.parentElement) { const s = cs(p); if (s.backgroundImage !== 'none' || (s.backdropFilter && s.backdropFilter !== 'none')) return null; const c = rgbaOf(s.backgroundColor); if (c[3] > 0) stack.push(c); if (c[3] > 0.99) break; } return stack.reverse().reduce((b, c) => over(c, b), [255, 255, 255]); };
+  for (const el of shown) {
+    if (![...el.childNodes].some(n => n.nodeType === 3 && /[\p{L}\p{N}]{2}/u.test(n.textContent)) || el.closest('[disabled], [aria-disabled=true], [aria-hidden=true], fieldset:disabled') || el.matches('option')) continue;
+    const s = cs(el); let o = 1, floats = false; for (let p = el; p; p = p.parentElement) { o *= Number(cs(p).opacity); if (/absolute|fixed/.test(cs(p).position)) floats = true; }
+    // Words placed on top of something else: what is behind them is not their parent.
+    if (floats && !el.closest('nav, header, footer, aside, [role=dialog], dialog, [role=menu]')) continue;
+    const bg = surface(el); if (!bg || (s.webkitTextFillColor && alpha(s.webkitTextFillColor) === 0)) continue;
+    const c = rgbaOf(s.color), a = lum(over([c[0], c[1], c[2], c[3] * o], bg)), b = lum(bg), ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const size = num(s.fontSize), need = size >= 24 || (size >= 18.66 && num(s.fontWeight) >= 700) ? 3 : 4.5;
+    if (ratio < need - 0.05) add('faint-text', el, `"${text(el).slice(0, 40)}" is hard to read: contrast ${ratio.toFixed(1)} to 1, and ${need} to 1 is the least`, { detail: { ratio: say(ratio), need, color: s.color } });
   }
 
   // ---- Too much text, and the page named twice -----------------------------------------------------------

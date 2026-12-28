@@ -48,6 +48,8 @@ const V = {
   'delete-loose': w => `<h1>Beds</h1><div class="row"><button>Rename</button><button style="${w ? '' : 'color:#a32020;border-color:transparent;margin-left:auto'}">Delete bed</button></div>`,
   'text-off-middle': w => `<h1>Beds</h1><button style="${w ? 'align-items:flex-start;padding-top:12.5px' : ''}">Water beds</button>`,
   'bar-covers-last': w => `<h1>Beds</h1>${items(16, i => `<p style="padding:12px 0">Bed number ${i + 1}</p>`)}<div style="height:${w ? 0 : 90}px"></div><div style="position:fixed;left:0;right:0;bottom:0;height:72px;background:#fff;border-top:1px solid #b9c4bd;display:flex;align-items:center;justify-content:center"><button class="main">Water all</button></div>`,
+  'faint-text': w => `<h1>Beds</h1><p style="color:${w ? '#a9b3ad' : '#55605a'}">Watered this morning</p>`,
+  'small-target': w => `<h1>Beds</h1><button aria-label="Next bed" style="padding:0;width:${w ? 22 : 44}px;height:${w ? 22 : 44}px">${arrow}</button>`,
   'too-much-text': w => `<h1>Beds</h1><div class="stack">${plants.slice(0, 6).map((p, i) => `<section><h2>${p}</h2>${w || i === 0 ? `<p style="font-size:14px">Here you can see what grows and when to pick it</p>` : `<p style="font-size:14px">${i + 2} plants</p>`}</section>`).join('')}</div>`,
   'subtitle-repeats': w => `<h1>Water schedule</h1><p style="font-size:14px">${w ? 'Your water schedule is here' : 'Next: Tuesday at 7:00, north bed'}</p>`,
   'page-name-twice': w => `</main><header style="height:56px;padding:16px 24px;border-bottom:1px solid #d5ddd8"><span>${w ? 'Beds' : 'Green Patch'}</span></header><main><h1>Beds</h1><p>Six beds</p>`,

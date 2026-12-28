@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-// Audit 0.15 (BRIEF-audit-0.15.md): views without an address, every control accounted for.
+// Audit 0.15 (BRIEF-audit-0.15.md): views without an address, every control accounted for,
+// the list of checks, and the fix pack with its report.
 // Run one part alone: node tests/v15.mjs views
-import { readFileSync, existsSync, mkdtempSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, existsSync, mkdtempSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 
@@ -79,6 +81,70 @@ if (want('craft-frame')) {
     ok(`${kind}: the mistake is found`, wrong.some(l => l.kind === kind), wrong.map(l => `${l.kind}: ${l.what}`).join(' | ').slice(0, 400));
     ok(`${kind}: the same screens done right give no lead`, !right.some(l => l.kind === kind), right.map(l => l.what).join(' | ').slice(0, 300));
   }
+}
+
+// Parts 2 and 5. The list of checks is whole: every rule of ui-rules.md, and every lead a script can raise.
+if (want('checks')) {
+  const { readChecks } = await import('../skills/shipright-audit/scripts/leads.mjs');
+  const checks = readChecks(), text = f => readFileSync(join(root, f), 'utf8'), rules = text('ui-rules.md');
+  const from = new Set(checks.flatMap(c => [...c.from.matchAll(/ui ([\d, -]+)/g)].flatMap(m => m[1].split(',').flatMap(x => { const [a, b] = x.trim().split('-').map(Number); return a ? Array.from({ length: (b || a) - a + 1 }, (_, i) => a + i) : []; }))));
+  const numbers = [...rules.matchAll(/^(\d+)\. /gm)].map(m => Number(m[1])), lost = numbers.filter(x => !from.has(x));
+  ok('checks.md: all 59 rules of ui-rules.md have a check', numbers.length === 59 && !lost.length, lost.join(', ') || `${checks.length} checks`);
+  const kinds = new Set(readdirSync(join(root, S)).flatMap(f => [...text(S + f).matchAll(/(?:kind: |add\(|lead\(|push\()'([a-z]+(?:-[a-z0-9]+)+)'/g)].map(m => m[1]))), known = new Set(checks.flatMap(c => c.kinds)), stray = [...kinds].filter(k => !known.has(k));
+  ok('checks.md: every lead a script can raise has a row, with its exception and its fix', kinds.size > 90 && !stray.length && checks.every(c => c.not && c.fix), stray.join(', ') || `${kinds.size} kinds`);
+  ok('checks.md: no check stands there twice', new Set(checks.map(c => c.id)).size === checks.length && new Set(checks.map(c => c.rule)).size === checks.length);
+  ok('ui-rules.md: the copy inside the skill is the same as the free one', rules === text('skills/shipright-audit/references/ui-rules.md'));
+  const skill = text('skills/shipright-audit/SKILL.md'), words = skill.split(/\s+/).length, refs = [...skill.matchAll(/(?:references|templates)\/[\w-]+\.\w+/g)].map(m => m[0]);
+  ok('SKILL.md: at most 4,000 words, and every file it names is there', words <= 4000 && refs.every(r => existsSync(join(root, 'skills/shipright-audit', r))), `${words} words`);
+}
+
+// Part 6. A whole audit of an app with planted people: the fix pack and the report hide them, in words and in pictures.
+if (want('report')) {
+  const audit = tmp('people'), SECRETS = /Marta|Oduya|Tobias|Lindqvist|Ines|Carvalho|@example\.org|014-\d{4}|a8Kd93LmQz71|9fKq27LmTx4Rb8Yc3NdW/;
+  const scan = await run(S + 'scan.mjs', 'tests/fixtures/people-app/index.html', '--audit', audit);
+  const { leads = [] } = read(audit, 'leads.json') || {}, screens = read(audit, 'screens.json') || [], sheets = read(audit, 'sheets', 'sheets.json') || {};
+  const accounted = (read(audit, 'explore', 'explore.json') || {}).accounted || [];
+  ok('controls: those of the first view are still tried after a tab replaced the page', ['All roles', 'Print'].every(n => accounted.some(a => a.control === n && a.status === 'opened')), JSON.stringify(accounted.map(a => [a.control, a.status])).slice(0, 300));
+  ok('scan: one command finds both views and writes leads.md with a contact sheet per screen', scan.code === 0 && screens.length === 2 && screens.every(s => existsSync(join(audit, 'sheets', `${s.id}.png`))) && leads.length > 3, scan.out.trim().split('\n').pop().slice(0, 200));
+  const sheet = sheets.s01?.[0] || { x: 0, y: 0 }, make = (i, o) => ({ id: `P${String(i + 1).padStart(2, '0')}`, kind: 'Looks unfinished', severity: 2, screens: ['s01'], problem: `Problem ${i + 1} on this screen.`, do: ['Use 12px here.'], keep: 'The words.', check: 'Open People and look.', evidence: { note: 'Seen on the sheet.' }, ...o });
+  const all = leads.map((l, i) => make(i, { evidence: { leads: [l.lead] }, problem: `Marta Oduya sees "${l.lead}" and calls 555-014-2201.` }));
+  const WORDS = ['title', 'tabs', 'table head', 'first row', 'second row', 'last row', 'role list', 'print button', 'page edge', 'phone column', 'email column', 'name column', 'row lines', 'intro line', 'empty side', 'tab text', 'arrow', 'top space'];
+  while (all.length < 18) all.push(make(all.length, { problem: `The ${WORDS[all.length]} looks loose.`, do: [`Line up the ${WORDS[all.length]} with the left edge.`], component: WORDS[all.length], evidence: { note: 'Tobias was the name in the first row.' }, picture: { sheet: 's01', box: [sheet.x + 40, sheet.y + 150, 200, 60] } }));
+  Object.assign(all[17], { screens: ['s02'] });
+  const f = { app: 'Helping Hands', date: '2026-12-28', summary: 'A short list of helpers. Marta Oduya is on top.', good: ['One list', 'Clear words', 'Two tabs'], brief: { what: 'A list of helpers', who: 'Organizers', promise: 'Find help fast', jobs: [{ job: 'Reach a helper', why: 'There is no button for it.' }] }, use: { answer: 'no' }, findings: all, rejected: [], replace: [], not_seen: ['The empty list'], left_behind: [] };
+  const save = j => writeFileSync(join(audit, 'findings.json'), JSON.stringify(j));
+  save({ ...f, findings: all.map((p, i) => (i ? p : { ...p, do: [] })) });
+  const refused = await run(S + 'report.mjs', '--audit', audit);
+  ok('report: a finding without a fix is refused, and nothing is written', refused.code === 1 && /P01: do/.test(refused.out) && !existsSync(join(audit, 'fix-pack.md')), refused.out.slice(0, 160));
+  save(f);
+  const made = await run(S + 'report.mjs', '--audit', audit), file = n => { try { return readFileSync(join(audit, n), 'utf8'); } catch { return ''; } };
+  const pack = file('fix-pack.md'), page = file('report.html'), parts = pack.split(/^## Paste \d+ of \d+/m).slice(1), fixes = parts.map(p => (p.match(/^### P\d+/gm) || []).length);
+  ok('fix-pack.md: parts of at most 8 fixes, and every finding has where, wrong, do, keep and check', made.code === 0 && fixes.length === Math.ceil(all.length / 8) && fixes.every(x => x > 0 && x <= 8) && fixes.reduce((a, b) => a + b, 0) === all.length
+    && parts.flatMap(p => p.split(/^### /m).slice(1)).every(x => ['- Where: ', '- Wrong: ', '- Do:\n  1. ', '- Keep: ', '- Check: '].every(w => x.includes(w))), `${fixes.join(' + ')} · ${made.out.slice(0, 200)}`);
+  ok('fix pack and report: planted names, emails, phone numbers, the private link and the key are gone from the words', pack.length > 500 && page.length > 5000 && !SECRETS.test(pack) && !SECRETS.test(page.replace(/data:image\/[^"]+/g, '')) && /\(name hidden\)/.test(page), (pack.match(SECRETS) || page.replace(/data:image\/[^"]+/g, '').match(SECRETS) || ['none left'])[0]);
+  ok('report: one file, nothing loaded from the internet, a copy of ui-rules.md, a do-not-share note by the raw pictures', !/(?:src|href)="(?:https?:)?\/\//.test(page.replace(/<a [^>]+>/g, '')) && existsSync(join(audit, 'ui-rules.md')) && existsSync(join(audit, 'screens', 'DO-NOT-SHARE.txt')));
+  // Everything private is purple in this app, so a picture that still shows it has purple in it.
+  const { chromium } = createRequire(join(root, 'package.json'))('playwright'), b = await chromium.launch(), pg = await b.newPage();
+  const purple = src => pg.evaluate(async u => { const i = new Image(); i.src = u; await i.decode(); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const g = c.getContext('2d'); g.drawImage(i, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k + 2] - d[k + 1] > 110 && d[k] - d[k + 1] > 50) n++; return n; }, src);
+  const raw = await purple(`data:image/png;base64,${readFileSync(join(audit, 'screens', screens[0].shots.desktop)).toString('base64')}`), pics = [...page.matchAll(/src="(data:image\/[^"]+)"/g)].map(m => m[1]), shown = [];
+  for (const u of pics) shown.push(await purple(u));
+  ok('report: in the pictures they are covered too', raw > 200 && pics.length >= 10 && shown.every(x => x < 5), `purple dots: ${raw} in the raw screenshot, ${Math.max(0, ...shown)} at most in ${pics.length} pictures`);
+  await pg.goto(pathToFileURL(join(audit, 'report.html')).href);
+  const shows = () => pg.evaluate(() => document.querySelectorAll('.card:not([hidden])').length), before = await shows();
+  await pg.click('[data-copy="part1"]'); await pg.waitForFunction(() => document.querySelector('[data-copy="part1"]').textContent !== 'Copy part 1'); const said = await pg.textContent('[data-copy="part1"]');
+  await pg.click('.pick button'); await pg.click('.pick li:last-child'); const after = await shows();
+  ok('report: a card per finding, the copy button copies, and the screen filter filters', before === all.length && said === 'Copied' && after < before && after > 0, `${before} cards, "${said}", ${after} on the last screen`);
+  await b.close();
+  // The re-check and improve read it like any audit.
+  const { readAudit } = await import('../skills/shipright-improve/scripts/read-audit.mjs').catch(() => ({}));
+  if (readAudit) { const a = readAudit(audit); ok('improve reads the new audit', JSON.stringify(a).includes('P01')); }
+}
+// The report is a page like any other: the audit's own checks find nothing on it.
+if (want('own-medicine')) {
+  const { sample } = await import('../skills/shipright-audit/scripts/findings.mjs'), audit = tmp('own'), own = tmp('own-scan');
+  sample(audit);
+  const made = await run(S + 'report.mjs', '--audit', audit), scan = await run(S + 'scan.mjs', join(audit, 'report.html'), '--audit', own), { leads } = read(own, 'leads.json') || {};
+  ok('report.html passes every script check with 0 leads', made.code === 0 && scan.code === 0 && Array.isArray(leads) && !leads.length, (leads || []).map(l => l.lead).join(', ') || made.out.slice(0, 200));
 }
 
 console.log(`\n${n - bad} of ${n} checks pass`);

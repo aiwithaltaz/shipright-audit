@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Step 0 of improve: find the audit to improve on, check it is new enough, and make this run's own folder.
 // Usage: node <skill>/scripts/setup.mjs [<audit folder>] [--site <url|name>] [--allow-old]
-//   <audit folder>  the audit to use. Left out: the latest finished audit (one with a pain-map.md) in
+//   <audit folder>  the audit to use. Left out: the latest finished audit (one with a findings.json, or a pain-map.md from before 0.15) in
 //                   ./docs/shipright/audits/, else in ~/shipright-audits/docs/shipright/audits/
 //                   (SHIPRIGHT_AUDITS_HOME replaces ~/shipright-audits). With --site both are searched.
 //   --site          only audits of this site: a URL, or the name in the folder ("app-example-com")
@@ -14,7 +14,7 @@
 // keeping. It never writes to the audit folder.
 // Prints the improve folder as the last line. Exit 0 made, 1 no audit found, 2 usage, 4 the audit is old.
 import { auditsHome, shipRightSource, siteSlug } from '../../shipright-audit/scripts/browser.mjs';
-import { readAudit, consistentSystem, isDir, isFile } from './read-audit.mjs';
+import { readAudit, auditFile, consistentSystem, isDir } from './read-audit.mjs';
 import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
 
@@ -39,8 +39,8 @@ function named(name, siblings) {
 }
 const auditsIn = place => {
   const all = isDir(place) ? readdirSync(place) : [];
-  return all.map(n => ({ ...named(n, all), dir: join(place, n) })).filter(a => a.date && isFile(join(a.dir, 'pain-map.md')) && (!wantedSite || a.site === wantedSite))
-    .map(a => ({ ...a, at: statSync(join(a.dir, 'pain-map.md')).mtimeMs }));
+  return all.map(n => ({ ...named(n, all), dir: join(place, n) })).filter(a => a.date && auditFile(a.dir) && (!wantedSite || a.site === wantedSite))
+    .map(a => ({ ...a, at: statSync(auditFile(a.dir)).mtimeMs }));
 };
 
 const places = [resolve('docs', 'shipright', 'audits'), join(auditsHome(), 'docs', 'shipright', 'audits')];
@@ -48,7 +48,7 @@ let audit, others = [];
 if (given) {
   const dir = resolve(given);
   if (!isDir(dir)) stop(2, `the audit folder ${dir} does not exist.`);
-  if (!isFile(join(dir, 'pain-map.md'))) stop(1, `${dir} has no pain-map.md, so that audit was never finished. Run /shipright-audit:audit first.`);
+  if (!auditFile(dir)) stop(1, `${dir} has no findings.json (and no pain-map.md), so that audit was never finished. Run /shipright-audit:audit first.`);
   audit = { ...(named(basename(dir), readdirSync(join(dir, '..'))) || { date: null, site: null }), dir };
 } else {
   const here = auditsIn(places[0]), home = places[0] === places[1] ? [] : auditsIn(places[1]);

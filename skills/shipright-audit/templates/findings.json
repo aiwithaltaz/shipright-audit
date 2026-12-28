@@ -1,0 +1,127 @@
+{
+  "app": "Green Patch",
+  "summary": "A calm garden planner whose dropdowns look unfinished and whose print button does nothing.",
+  "good": [
+    "A new bed takes 2 steps.",
+    "Every plant says when it needs water next.",
+    "Nothing moves without a reason."
+  ],
+  "brief": {
+    "what": "A garden planner",
+    "who": "Home gardeners",
+    "promise": "Never miss a watering",
+    "jobs": [
+      {
+        "job": "Plan a bed",
+        "walk": "plan-a-bed"
+      },
+      {
+        "job": "Share a bed",
+        "why": "The share button sends an email, and the owner did not say yes to that."
+      }
+    ]
+  },
+  "use": {
+    "answer": "yes with limits",
+    "words": "yes, but don't email anyone"
+  },
+  "owner_width": "1728",
+  "findings": [
+    {
+      "id": "P01",
+      "kind": "Broken",
+      "severity": 3,
+      "screens": [
+        "s01"
+      ],
+      "problem": "The Print button does nothing.",
+      "do": [
+        "Open the browser's print window from Print.",
+        "Hide the menu and the buttons on paper."
+      ],
+      "keep": "The place and the word of the button.",
+      "check": "Open Beds and press Print: the print window opens with only the bed on it.",
+      "evidence": {
+        "leads": [
+          "dead-control"
+        ]
+      }
+    },
+    {
+      "id": "P02",
+      "kind": "Looks unfinished",
+      "severity": 2,
+      "screens": "all",
+      "component": "Dropdown",
+      "problem": "The arrow of every dropdown sits on the edge.",
+      "do": [
+        "Put the arrow 12px from the right edge.",
+        "Keep 8px between the text and the arrow."
+      ],
+      "keep": "The height of 40px and the list it opens.",
+      "check": "Open Beds: the Season dropdown has 12px of room right of the arrow.",
+      "evidence": {
+        "leads": [
+          "arrow-on-edge"
+        ]
+      }
+    },
+    {
+      "id": "P03",
+      "kind": "Hard to use",
+      "severity": 3,
+      "screens": [
+        "s02"
+      ],
+      "problem": "What needs water today stands below the finished tasks.",
+      "do": [
+        "Move \"Water today\" to the top of the page, under the title.",
+        "Show it in 20px, the size of the other section titles."
+      ],
+      "keep": "The list of finished tasks, now below.",
+      "check": "Open Plants at 390: \"Water today\" shows without scrolling.",
+      "evidence": {
+        "note": "On a phone the list starts 2 screens down."
+      },
+      "picture": {
+        "sheet": "s02",
+        "box": [
+          908,
+          840,
+          300,
+          120
+        ]
+      },
+      "compare": {
+        "app": "Planta",
+        "does": "Opens on what needs care today",
+        "link": "https://getplanta.com"
+      }
+    }
+  ],
+  "rejected": [
+    {
+      "lead": "sentence-pill",
+      "why": "The pill shows the filter the user picked."
+    }
+  ],
+  "replace": [
+    {
+      "what": "spacing in cards",
+      "from": "14px",
+      "to": "16px"
+    }
+  ],
+  "questions": [
+    "Is the name \"Patch notes\" for the garden diary on purpose?"
+  ],
+  "not_seen": [
+    "The empty garden: seeing it means deleting plants."
+  ],
+  "left_behind": [
+    "1 test bed called \"ShipRight test\""
+  ],
+  "private": [
+    "Priya"
+  ]
+}

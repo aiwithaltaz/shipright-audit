@@ -84,7 +84,7 @@ function noteError(text) {
 // ---- Device features: what only a real phone can prove ------------------------------------------
 // Camera resolution and frame rate, the microphone, speech recognition, saving a file, push
 // notifications and payments depend on the device. No emulator proves them, so the crawl lists where
-// the app uses them, ready for the pain map's Not verified section. Read-only: nothing is clicked.
+// the app uses them, ready for "not_seen" in findings.json. Read-only: nothing is clicked.
 // A feature needs a control (a button, a link that downloads, a file field, a payment frame) or a call
 // in the page's own script. Words in body text are not a feature ("Download our brochure by mail").
 const FEATURES = ['camera', 'microphone', 'speech recognition', 'downloads', 'notifications', 'payments'];
@@ -629,6 +629,9 @@ try {
         await page.goto(viewUrl(want.url, want.clicks), { waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => {});
         settled = await settle(page);
       }
+      // "/" and "/#/orders" are one screen when the app opens on orders: the same page, word for word.
+      const bare = u => u.split('#')[0], lines = /#\//.test(next) ? await page.evaluate(MAIN_LINES).catch(() => []) : [];
+      if (lines.length > 2 && screens.some(s => !s.url.includes('#') && bare(s.url) === bare(next) && s.lines && [...s.lines].sort().join('\n') === [...lines].sort().join('\n'))) continue;
       n += 1;
       const shot = { ...(await snapshot(page, `s${String(n).padStart(2, '0')}`, true)), settled, ...(want ? { name: want.clicks[want.clicks.length - 1] } : {}) };
       screens.push(shot);
@@ -745,7 +748,7 @@ const sideways = screens.filter(s => s.sideways_scroll).map(s => s.id);
 if (sideways.length) md.push(`Wider than the ${PHONE} screen (scrolls sideways): ${sideways.join(', ')}.`);
 const phoneNotes = [...phone.notes, ...(phone.console_errors ? [`Console errors seen only on the phone: ${phone.console_errors.map(e => e.slice(0, 120)).join(' · ')}`] : [])];
 if (phoneNotes.length) md.push('', ...phoneNotes.map(n => `- ${n}`));
-if (features.length) md.push('', '## Test on a real phone', '', 'No emulator proves these. Copy each line into the Not verified section of the pain map.', '', ...features.map(deviceLine));
+if (features.length) md.push('', '## Test on a real phone', '', 'No emulator proves these. Put what matters here in `not_seen` of findings.json.', '', ...features.map(deviceLine));
 if (labelDrift.length) {
   md.push('', '## Label drift (same destination, different words)', '', '| Goes to | Labels used | Screens |', '| --- | --- | --- |');
   for (const d of labelDrift) md.push(`| ${d.target.replace(/^https?:\/\/[^/]+/, '')} | ${d.labels.join(' / ')} | ${Object.entries(d.where).map(([l, ss]) => `${l}: ${ss.join(', ')}`).join('; ')} |`);

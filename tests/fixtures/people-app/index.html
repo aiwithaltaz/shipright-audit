@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Helping Hands</title>
+<!-- For the fix pack test: everything private is purple (.p), so a picture that still shows it is easy to spot. All of it is invented. -->
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif;color:#1b1f24;background:#fff}main{max-width:960px;margin:0 auto;padding:24px}
+h1{font-size:28px;margin:0 0 16px}.p{color:#8000ff}nav{display:flex;gap:16px;margin-bottom:24px}button{font:inherit;height:40px;padding:0 16px;border:1px solid #868e99;border-radius:8px;background:#fff}
+nav [aria-selected=true]{background:#1f5fbf;color:#fff}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:12px 8px;border-bottom:1px solid #d5dade}
+.wrap{overflow-x:auto}.arrow{position:relative;width:200px;text-align:left}.arrow svg{position:absolute;right:1px;top:14px}.faint{color:#c4c8cd}.card{border:1px solid #d5dade;border-radius:12px;padding:16px;margin-top:16px}
+</style></head><body><main>
+<h1>Helping Hands</h1>
+<nav role="tablist"><button role="tab" aria-selected="true">People</button><button role="tab" aria-selected="false">Messages</button></nav>
+<div id="view"></div></main>
+<script>
+const people = [['Marta Oduya', 'marta.oduya@example.org', '+1 (555) 014-7788'], ['Tobias Lindqvist', 'tobias@example.org', '555-014-2201'], ['Ines Carvalho', 'ines.c@example.org', '(555) 014-9031']];
+const key = ['sk', 'live', '9fKq27LmTx4Rb8Yc3NdW'].join('_');
+const arrow = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#1b1f24" stroke-width="2"><path d="M2 4l4 4 4-4"/></svg>';
+const views = {
+  People: `<p>Who can help this week.</p><p><button class="arrow" id="role">All roles${arrow}</button> <button id="print">Print</button></p>
+    <div class="wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th></tr></thead><tbody>${people.map(r => `<tr>${r.map(c => `<td class="p">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`,
+  Messages: `<div class="card"><p>From: <span class="p">Marta Oduya</span></p><p>Hi <span class="p">Tobias</span>, call me on <span class="p">+1 (555) 014-7788</span> before noon.</p><p class="faint">Sent today</p></div>
+    <div class="card"><p>Invite link: <span class="p">https://hands.example.org/join/a8Kd93LmQz71</span></p><p>Key: <span class="p">${key}</span></p><p><button id="send">Copy invite</button></p></div>`,
+};
+const show = name => { view.innerHTML = views[name]; for (const t of document.querySelectorAll('[role=tab]')) t.setAttribute('aria-selected', t.textContent === name); };
+document.querySelector('nav').addEventListener('click', e => { if (e.target.matches('[role=tab]')) show(e.target.textContent); });
+show('People');
+</script></body></html>

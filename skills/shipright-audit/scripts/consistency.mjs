@@ -27,8 +27,8 @@
 //                     one of the same kind on another: one "native-custom-mix" lead per kind.
 // Nothing is clicked, so a dialog is only counted when it is open as the page loads.
 // Writes consistency.json (leads, inventory and design_system), consistency.md and K##-*.png to --out (the
-// skill passes <audit>/consistency). consistency.md starts with a "Design system" section whose summary line
-// goes in the pain map. Leads are C##: decide each one in the pain map's Script leads.
+// skill passes <audit>/consistency). consistency.md starts with a "Design system" section. report.mjs puts
+// the measured values in the fix pack. Leads are C##: leads.mjs lists them all.
 // Exit 0 ran, 2 usage, 3 the app signed us out.
 //
 // Without --out (a quick check of one page, for a build): prints pass or fail and exits 0 or 1.
@@ -623,7 +623,7 @@ try {
     // C## in one sequence, whatever the kind.
     leads.forEach((l, i) => { leads[i] = { id: `C${String(i + 1).padStart(2, '0')}`, ...l }; });
 
-    // ---- The inventory, and its one-line summary for the pain map ------------------------------------
+    // ---- The inventory, and its one-line summary for the report ------------------------------------
     const some = (n, word, many = word + 's') => `${n} ${n === 1 ? word : many}`;
     const offValues = token => new Set(off.filter(o => o.token === token).map(o => o.value)).size;
     const valuesOf = token => (tally.get(token) || new Map()).size;
@@ -648,9 +648,8 @@ try {
     const about = l => l.kind === 'off-system-value' ? l.token : l.component;
     const md = ['# Design-system drift', '',
       `${urls.length} screen(s) at 1280 wide${opened.mode !== 'none' ? `, signed in with ${opened.label}` : ''}, ${leads.length} lead(s).`, '',
-      'The same kind of component should look the same on every screen. Every lead below goes in the pain map\'s **Script leads** table (C##): a pain ID (lens "L5 Consistency"), or Rejected with what you saw on the crops. A different look can be on purpose (a search box on a dark panel): look before you decide.', '',
+      'The same kind of component should look the same on every screen. `leads.md` lists every lead below, with its fix. A different look can be on purpose (a search box on a dark panel): look before you decide.', '',
       '## Design system', '',
-      'Copy this line into the pain map\'s **Design system** section:', '',
       `> ${design_system.summary}`, '',
       'Counts are elements that use the value. An element that is on every screen counts once. Browser defaults the author did not set are left out.', '',
       '| Token | Values in use | Most used (count) |', '| --- | --- | --- |',

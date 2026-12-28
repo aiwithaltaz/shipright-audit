@@ -48,7 +48,7 @@ const ok = (name, pass, note = '') => results.push({ name, pass, note });
 const run = (args) => spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8' });
 
 // 1. Offline self-tests
-let r = run(['skills/shipright-audit/scripts/check-stage.mjs', '--self-test']);
+let r = run(['skills/shipright-audit/scripts/findings.mjs', '--self-test']);
 ok('gate script self-test', r.status === 0, r.stdout.trim().split('\n').pop());
 r = run(['skills/shipright-improve/scripts/check-improve.mjs', '--self-test']);
 ok('improve gate script self-test', r.status === 0, r.stdout.trim().split('\n').pop());
@@ -312,16 +312,6 @@ if (hasPw) {
   const rules = existsSync(rulesOut) ? readFileSync(rulesOut, 'utf8') : '';
   ok('owner-rules.mjs quotes the rule and the decision with file and line', or.status === 0 && /"Cards always sit 16px apart, on every screen\." \| DESIGN\.md:5/.test(rules) && /\| decision \| "The greeting is blunt on purpose\. Keep it: "Back again\? Fine\."" \| DESIGN\.md:10/.test(rules) && /We decided against a friendlier one.*CHANGELOG\.md:5/.test(rules), or.stdout.trim().slice(0, 90));
   ok('owner-rules.mjs never opens a complaints file, and says it skipped it', /- current-complaints\.md: its name says/.test(rules) && !/too far apart|Search is slow/i.test(rules + or.stdout), 'current-complaints.md');
-  // The gate, on the real owner-rules.md: the rule break is a pain with an Owner rule lens, the decision
-  // sits under Owner decisions respected, and the section is required.
-  const { check, samplePainMap } = await import('../skills/shipright-audit/scripts/check-stage.mjs');
-  mkdirSync(join(adir, 'screens'));
-  for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(adir, f), '');
-  const map = samplePainMap().replace('Context used: none given', 'Context used: DESIGN.md and CHANGELOG.md (owner rules); skipped current-complaints.md (may list current complaints)')
-    .replace('| P01 | Rule shown late | Book step 4, screens/book-1280.png | Owners | H5 |', '| P01 | The home cards sit 28px apart | Home, screens/home-1280.png | Owners | Owner rule: "Cards always sit 16px apart, on every screen." |');
-  const respected = '\n## Owner decisions respected\n| What the app does | Owner\'s words (quoted) | File and line | What it differs from |\n|---|---|---|---|\n| Greets with "Back again? Fine." | "The greeting is blunt on purpose. Keep it: "Back again? Fine."" | DESIGN.md:10 | Leaders greet warmly |\n';
-  const without = check(map, adir), withIt = check(map + respected, adir);
-  ok('gate: a rule break is a pain with an Owner rule lens, a kept decision is respected, the section is required', without.some(e => e.includes('Missing section "## Owner decisions respected"')) && withIt.length === 0, withIt.join(' | ') || `${without.length} problem(s) without the section, 0 with it`);
   // The fixture is what the design doc says it is: the cards sit 28px apart, and the greeting is the blunt one.
   if (hasPw) {
     const { chromium } = createRequire(join(root, 'package.json'))('playwright');
@@ -380,9 +370,6 @@ if (hasPw) {
   ok('drift, layout shift, reduced motion and the 0.9, 0.10 and 0.11 checks: no false alarms on the other fixtures or a busy app', loud.length === 0, loud.join(' | ') || '7 fixtures and 7 busy screens');
 }
 
-// 12. The gate runs from the command line with a relative path (the Windows bug in 0.3 skipped it silently)
-r = run(['skills/shipright-audit/scripts/check-stage.mjs', 'skills/shipright-audit/templates/pain-map.md']);
-ok('gate runs from the command line and fails an unfilled template', r.status === 1 && /^FAIL/.test(r.stdout), `exit ${r.status}`);
 // 13. version.mjs --fetch refreshes a stale saved copy of the marketplace, so the Update button works
 {
   const home = mkdtempSync(join(tmpdir(), 'home-')), copy = join(home, '.claude', 'plugins', 'marketplaces', 'shipright-audit');

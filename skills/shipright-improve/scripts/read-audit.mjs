@@ -1,6 +1,6 @@
 // Shared by the improve scripts: read a finished audit folder and the improve folder. No browser, no writes
 // to the audit. Not a command.
-import { parse } from '../../shipright-audit/scripts/check-stage.mjs';
+import { parse, auditText, auditFile } from '../../shipright-audit/scripts/findings.mjs';
 import { normUrl } from '../../shipright-audit/scripts/browser.mjs';
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve, basename } from 'node:path';
@@ -19,7 +19,7 @@ export const WIDTHS = [1280, 390];
 export const SEVERITY = { 4: 'Blocker', 3: 'Major', 2: 'Minor', 1: 'Polish' };
 const IMAGE = /[\w./-]+\.(?:png|jpe?g|webp)\b/gi;
 
-// A markdown file as "## Heading" sections, read the way the audit's gate reads a pain map.
+// A markdown file as "## Heading" sections, read the way the audit reads them.
 export function readMd(text) {
   const { sections, table, header } = parse(text);
   const col = (t, name) => t.head.findIndex(h => h.includes(name));
@@ -35,6 +35,7 @@ const names = (text, name) => !!name && ` ${loose(text)} `.includes(` ${name} `)
 const widthOf = path => (/iphone/i.test(path) ? null : /(?:^|[^0-9])390(?:[^0-9]|$)|phone/i.test(basename(path)) ? 390 : /(?:^|[^0-9])1280(?:[^0-9]|$)|desktop/i.test(basename(path)) ? 1280 : null);
 const pathOf = u => { try { const x = new URL(normUrl(new URL(String(u), 'http://local').href)); return x.pathname.replace(/\/index\.html?$/i, '/').replace(/(.)\/+$/, '$1') + x.search + x.hash.replace(/^#\/?$/, ''); } catch { return String(u); } };
 
+export { auditFile };
 export function severityOf(text) {
   const n = (String(text).match(/\b[1-4]\b/) || [])[0];
   if (n) return Number(n);
@@ -81,7 +82,8 @@ export function consistentSystem(summary) {
 }
 
 export function readAudit(dir) {
-  const md = readText(join(dir, 'pain-map.md'));
+  // findings.json of a new audit, or pain-map.md of one before 0.15: the same sections either way.
+  const md = auditText(dir);
   const { sections, table, cell } = readMd(md);
   const crawl = readJson(join(dir, 'screens', 'crawl.json'), {}), visual = readJson(join(dir, 'visual', 'visual.json'), {}), consistency = readJson(join(dir, 'consistency', 'consistency.json'), {});
   const crawled = (crawl.screens || []).map(s => ({ id: s.id, url: s.url, path: pathOf(s.url), h1: s.h1 || '', shots: { 1280: s.shots?.desktop, 390: s.shots?.phone } }));
@@ -148,7 +150,7 @@ export function readImprove(folder, name) {
   const dir = resolve(folder || '.');
   const info = readJson(join(dir, 'improve.json'));
   if (!info) { console.error(`${name}: ${dir} holds no improve.json. Run setup.mjs first, and pass the improve folder it prints.`); process.exit(2); }
-  if (!info.audit || !isFile(join(info.audit, 'pain-map.md'))) { console.error(`${name}: the audit ${info.audit || '(none)'} named in improve.json has no pain-map.md. Run setup.mjs again.`); process.exit(2); }
+  if (!info.audit || !auditFile(info.audit)) { console.error(`${name}: the audit ${info.audit || '(none)'} named in improve.json has no findings.json (and no pain-map.md). Run setup.mjs again.`); process.exit(2); }
   return { dir, info, save: more => { Object.assign(info, more); writeFileSync(join(dir, 'improve.json'), JSON.stringify(info, null, 2) + '\n'); } };
 }
 

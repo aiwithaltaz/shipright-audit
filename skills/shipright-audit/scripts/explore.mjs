@@ -379,6 +379,8 @@ const SURFACE = (layers) => {
   return { url: location.href, items: out, hasBox: !!box };
 };
 
+// How many of the controls marked on this page can be seen right now.
+const MARKED = () => [...document.querySelectorAll('[data-sre]')].filter(e => e.getClientRects().length).length;
 // Flip every allowed switch in scope. reopen() brings the layer back when flipping closed it.
 async function flipToggles({ url, width, routeId, opener, reopen }) {
   const inLayer = !!opener;
@@ -2013,7 +2015,7 @@ try {
         }
         if (clicked >= MAX) { row.result = 'not clicked: page limit reached'; rows.push(row); continue; }
         clicked++;
-        const before = await page.evaluate(STATE);
+        const before = await page.evaluate(STATE), marked = await page.evaluate(MARKED).catch(() => 0);
         errs = []; picker = false;
         await page.evaluate(() => { window.__srShiftFrom = performance.now(); }).catch(() => {});
         // Motion is recorded at the first width: the page watches itself from just before the click.
@@ -2085,7 +2087,8 @@ try {
           motionLeads(m, opening, shut, !!(read && read.input), url, width, row.shot);
         }
         const now = await page.evaluate(STATE).catch(() => before);
-        if (now.url !== before.url || now.open.some(o => !before.open.includes(o))) {
+        // A tab that swaps the page keeps the address, but the controls that were here are gone.
+        if (now.url !== before.url || now.open.some(o => !before.open.includes(o)) || await page.evaluate(MARKED).catch(() => 0) < marked) {
           await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => null);
           await settle(page, { timeout: 6000 });
           await markControls(); // data-sre marks are gone after a reload: mark again in the same order
@@ -2284,7 +2287,7 @@ const md = ['# Explore: every safe control', '',
   `${totals.controls} control(s) at ${widths.join(' and ')} wide: ${totals.opened_something} opened something, ${totals.did_nothing} did nothing visible, ${totals.not_clicked} not clicked, ${totals.caused_errors} caused errors.`, '',
   `**${coverageLine}**`, '',
   ...(count('held') + count('could not') ? ['Held or could not be opened:', '', ...[...new Set(accounted.filter(e => /^(held|could not)$/.test(e.status)).map(e => `- "${e.control}" on ${e.page}: ${e.status}, ${e.why}`))], ''] : []),
-  'Open what you can of the **not clicked** list by hand when its name makes the effect clear and it cannot save, send or spend. Every lead below goes in the pain map\'s **Script leads** table.', '',
+  'Open what you can of the **not clicked** list by hand when its name makes the effect clear and it cannot save, send or spend. `leads.md` lists every lead below, with its fix.', '',
   '## Leads', '', '| Lead | Check | What it found | Widths | Pages |', '| --- | --- | --- | --- | --- |',
   ...(merged.length ? merged.map(l => `| ${l.id} | ${l.kind} | ${l.what.replace(/\|/g, '/')} | ${l.widths.join(', ')} | ${l.pages.join(', ')} |`) : ['| none | | | | |']),
   ...(USE ? ['', '## Used as a user: switches flipped and turned back', '',

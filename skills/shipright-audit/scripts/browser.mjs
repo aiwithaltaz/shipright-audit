@@ -6,6 +6,7 @@
 // Browsers, in order: SHIPRIGHT_BROWSER if set, Playwright's Chromium, the installed Microsoft Edge,
 // the installed Google Chrome, then Playwright's WebKit (Safari's engine). It says which one it used
 // when it had to fall back. SHIPRIGHT_BROWSER: chromium | msedge | chrome | webkit
+import { watchShots } from './privacy.mjs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -226,6 +227,7 @@ const noHash = u => u.replace(/#$/, '');
 export function withViews(page) {
   if (viewOf.has(page)) return;
   viewOf.set(page, null);
+  watchShots(page);
   const go = page.goto.bind(page), again = page.reload.bind(page), where = page.url.bind(page);
   const enter = async (real, clicks) => {
     for (const [i, c] of clicks.entries()) { if (i) await settle(page, { timeout: 6000, step: 150 }); await clickView(page, c, clicks); }

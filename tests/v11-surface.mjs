@@ -11,7 +11,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { startSurfaceApp } from './fixtures/surface-app/server.mjs';
-import { check, samplePainMap } from '../skills/shipright-audit/scripts/check-stage.mjs';
 import { makeLookOnly, findSecrets, mask, scrub, sameData, looksLikeUserData, looksLikeAnAction, LOOK_ONLY } from '../skills/shipright-audit/scripts/surface.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -40,42 +39,6 @@ const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const token = claims => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64(claims)}.${['q7Lm2Pk5', 's1Gn4tu9'].join('')}`;
 
 export async function surfaceTests(ok, { hasPw } = {}) {
-  // The gate and the written rules (no browser needed).
-  {
-    const dir = leads => { const d = tmp('v11-surface-gate'); for (const sub of ['screens', 'surface']) mkdirSync(join(d, sub)); for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(d, f), ''); if (leads) writeFileSync(join(d, 'surface/surface.json'), JSON.stringify({ look_only: LOOK_ONLY, leads })); return d; };
-    const good = samplePainMap();
-    const leads = [{ id: 'B01', kind: 'secret-in-page' }, { id: 'B02', kind: 'missing-security-headers' }];
-    const d = dir(leads);
-    const withLeads = good + '\n## Script leads\n| Lead | Check | Decision |\n|---|---|---|\n| B01 | secret-in-page | P01 |\n| B02 | missing-security-headers | Rejected: the host adds the header on the live site |\n';
-    const HEAD = '\n## Backend and security (look only)\n\n';
-    const TABLE = '| Check | What was seen | Verdict |\n|---|---|---|\n';
-    const rows = ['| Secrets in the page | B01: a live payment secret key in /app.js, value ****6HcY | P01 |', '| Security headers | B02: no Content-Security-Policy on the main page | Fine: the host adds it on the live site |', '| Cookies | The session cookie has HttpOnly, Secure and SameSite | Fine |'];
-    const sec = (line, list) => HEAD + (line ? LOOK_ONLY + '\n\n' : '') + TABLE + list.join('\n') + '\n';
-    const fails = (map, words) => check(map, d).some(e => e.includes(words));
-    const fake = ['sk', 'live', 'Zx8Kq2Lm9Tv4Rb7Yc3Nd6HcY'].join('_');
-    const cases = [
-      ['the section with the line, a row per check and both leads named passes', check(withLeads + sec(true, rows), d).length === 0],
-      ['no section', fails(withLeads, 'Missing section "## Backend and security (look only)"')],
-      ['the line is missing', fails(withLeads + sec(false, rows), `keep the line "${LOOK_ONLY}"`)],
-      ['no table', fails(withLeads + HEAD + LOOK_ONLY + '\n', 'add the table (Check, What was seen, Verdict)')],
-      ['a lead that is not named', fails(withLeads + sec(true, [rows[0], rows[2]]), 'the lead B02 (missing-security-headers) is not named')],
-      ['a row with no verdict', fails(withLeads + sec(true, [rows[0], rows[1], '| Cookies | The session cookie has HttpOnly | |']), 'the verdict must be Fine, the pain ID')],
-      ['a pain that is not in Pains', fails(withLeads + sec(true, [rows[0].replace('| P01 |', '| P77 |'), rows[1], rows[2]]), 'P77 is not in Pains')],
-      ['a B## lead with no decision in Script leads', check(good + sec(true, rows), d).some(e => e.includes('Missing section "## Script leads"')) && check(withLeads.replace('| B02 | missing-security-headers | Rejected: the host adds the header on the live site |\n', '') + sec(true, rows), d).some(e => e.includes('Script leads: B02 not decided'))],
-      ['a key written in full fails, and the message shows only 4 characters', (() => { const e = check(withLeads + sec(true, [rows[0].replace('****6HcY', fake), rows[1], rows[2]]), d).filter(x => x.includes('A key or token stands in full')); return e.length === 1 && e[0].includes('****6HcY') && !e.join(' ').includes(fake); })()],
-      ['a full key fails in any pain map, with or without surface.json', check(good.replace('Rule shown late', `Rule shown late ${fake}`), null).some(e => e.includes('A key or token stands in full'))],
-      ['no surface.json needs no section', check(good, dir(null)).length === 0],
-    ];
-    const lost = cases.filter(([, pass]) => !pass).map(([n]) => n);
-    ok('gate: when surface.mjs ran, "Backend and security (look only)" has the line, a verdict per check and every B## lead, and no key stands in full', lost.length === 0, lost.join(', ') || `${cases.length} cases`);
-    const tpl = readFileSync(join(root, 'skills/shipright-audit/templates/pain-map.md'), 'utf8'), skill = readFileSync(join(root, 'skills/shipright-audit/SKILL.md'), 'utf8');
-    const never = skill.split('## Never')[1] || '';
-    ok('backend and security: the template has the section with the line, and the skill (Step 5d) says look only: GET only, nothing changed, no sign-in tried, keys masked',
-      new RegExp(`## Backend and security \\(look only\\)\\n[\\s\\S]*\\n${LOOK_ONLY.replace(/\./g, '\\.')}\\n[\\s\\S]*\\| Check \\| What was seen \\| Verdict \\|`).test(tpl) && /surface\/surface\.md` \(B##\)/.test(tpl)
-      && /## Step 5d: Backend and security \(look only\)/.test(skill) && skill.includes(`**${LOOK_ONLY}**`) && /never sends POST, PUT, PATCH or DELETE, never changes an ID or a parameter, never tries a sign-in and never scans ports or other hosts/.test(skill)
-      && /only its last 4 characters/.test(skill) && /Send POST, PUT, PATCH or DELETE/.test(never) && /Write a key, token or secret in full anywhere/.test(never)
-      && ['secret-in-page', 'public-source-map', 'missing-security-headers', 'weak-cookie', 'leaky-error', 'api-no-auth', 'open-cors'].every(k => skill.includes(`**${k}:**`)), 'pain-map.md, SKILL.md');
-  }
   {
     const acts = ['/api/logout', '/api/session/sign-out', '/api/items/41/delete', '/api/export.csv', '/api/invoices/7/send', '/api/billing/checkout', '/unsubscribe', '/api/keys/revoke', '/api/track'].filter(p => !looksLikeAnAction('https://app.example.test' + p));
     const reads = ['/api/me', '/api/orders', '/api/items/41', '/api/senders', '/api/payments', '/api/exports-list', '/api/reports/sharedWithMe', '/api/tracks'].filter(p => looksLikeAnAction('https://app.example.test' + p));
@@ -166,7 +129,7 @@ export async function surfaceTests(ok, { hasPw } = {}) {
   // (g) Both files say what this is not.
   ok('surface: surface.md and surface.json carry the line "This is not a penetration test. Nothing was attacked."',
     LOOK_ONLY === 'This is not a penetration test. Nothing was attacked.' && bad.json.look_only === LOOK_ONLY && bad.md.split('\n')[2] === LOOK_ONLY && good.json.look_only === LOOK_ONLY && good.md.includes(LOOK_ONLY)
-    && /sent no POST, PUT, PATCH or DELETE, changed no ID or parameter, tried no login and touched no other host/.test(bad.md) && /asked 2 of the app's own GET URLs once more without the sign-in/.test(bad.md) && bad.md.includes('**Backend and security (look only)**'),
+    && /sent no POST, PUT, PATCH or DELETE, changed no ID or parameter, tried no login and touched no other host/.test(bad.md) && /asked 2 of the app's own GET URLs once more without the sign-in/.test(bad.md),
     `surface.md line 3: ${bad.md.split('\n')[2] || 'missing'}`);
 
   // The sign-in is left as it was found: on an app that swaps its sign-in token on every page load, the

@@ -1,8 +1,8 @@
 # Component standards
 
-The standard a senior product designer carries in their head for 37 common components, in 8 groups. Use it in the component pass, next to `visual-craft.md` and `heuristics.md`.
+The standard a senior product designer carries in their head for 37 common components, in 8 groups. Read only the part about the component you judge. With `--deep`, read it all.
 `components.mjs` finds each component on the page and checks the parts listed in `components.json` (a label, a submit control, a way out, a picked option, table headers). Everything else is judged by eye with this file.
-A finding from this file uses the lens "Component: <name>", for example "Component: Password and passcode field".
+A finding from this file names the component in its `component` field.
 Every entry is a summary in ShipRight's own words. No text is copied from the design systems: the Sources line links the pages each summary rests on.
 Numbers used throughout: a target of at least 44 by 44px on touch screens and never under 24 by 24 CSS px; text contrast 4.5:1; the outline of a control and its focus ring 3:1; feedback within 1 second; transitions of about 150 to 300ms.
 "Focus" always means a ring or outline that shows on keyboard focus, at least 2px thick, on every control that can be tabbed to.

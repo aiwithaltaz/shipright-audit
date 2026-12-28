@@ -3,7 +3,7 @@
 // Usage: node <skill>/scripts/pick-screens.mjs <improve folder>
 //        node <skill>/scripts/pick-screens.mjs <improve folder> --choose "Home, Chat, Library"
 //        node <skill>/scripts/pick-screens.mjs --audit <audit folder>      (look only, writes nothing)
-// Reads the audit's pain map (Screens, Task walks, Pains) and every walk.json.
+// Reads the audit (screens, task walks, findings) and every walk.json.
 //   steps  how many times a core job has the user on this screen (each recorded step of a walk, start
 //          included). A job walked by hand has no walk.json: each screen its Task walks row names is 1 step.
 //   pains  Blocker 8, Major 4, Minor 1, Polish 0.25
@@ -11,7 +11,7 @@
 // --choose writes the owner's 3 screens into improve.json, each with its audit screenshots and its pains:
 // the scripts after this one work from that list. The names are the ones in the audit's Screens table.
 // Exit 0 ran, 2 usage.
-import { readAudit, readImprove, loose, isFile, SEVERITY } from './read-audit.mjs';
+import { readAudit, auditFile, readImprove, loose, SEVERITY } from './read-audit.mjs';
 import { join, resolve } from 'node:path';
 
 const args = process.argv.slice(2);
@@ -20,10 +20,10 @@ const stop = msg => { console.error(`pick-screens: ${msg}`); process.exit(2); };
 const folder = args.find((a, i) => !a.startsWith('--') && !['--choose', '--audit'].includes(args[i - 1]));
 const auditOnly = flag('--audit');
 if (!folder && !auditOnly) stop('usage: node <skill>/scripts/pick-screens.mjs <improve folder> [--choose "Home, Chat, Library"] | --audit <audit folder>');
-if (auditOnly && !isFile(join(resolve(auditOnly), 'pain-map.md'))) stop(`${auditOnly} has no pain-map.md.`);
+if (auditOnly && !auditFile(resolve(auditOnly))) stop(`${auditOnly} has no findings.json (and no pain-map.md).`);
 const improve = folder ? readImprove(folder, 'pick-screens') : null;
 const audit = readAudit(improve ? improve.info.audit : resolve(auditOnly));
-if (!audit.screens.length) stop(`the Screens table of ${audit.dir}/pain-map.md has no rows.`);
+if (!audit.screens.length) stop(`the audit ${audit.dir} lists no screens.`);
 
 const WEIGHT = { 4: 8, 3: 4, 2: 1, 1: 0.25 };
 const stats = new Map(audit.screens.map(s => [s.name, { screen: s, steps: 0, jobs: new Set(), pains: audit.pains.filter(p => p.screens.includes(s.name)) }]));

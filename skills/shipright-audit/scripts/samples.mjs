@@ -27,7 +27,7 @@
 // look risky (delete, sign out, export... see DANGER in browser.mjs).
 // --profile / --session: stay signed in (see crawl.mjs). It stops with exit 3 if the app no longer knows us.
 // Writes samples.json, samples.md, R-<list>-<item>-<width>.png page screenshots and R##-*.png crops to
-// --out (the skill passes <audit>/samples). Leads are R##: decide each one in the pain map's Script leads.
+// --out (the skill passes <audit>/samples). Leads are R##: leads.mjs lists them all.
 // Exit 0 ran, 2 usage or missing Playwright, 3 the app signed us out.
 import { openContext, signInFlags, openTarget, pagesToVisit, widthsFlag, viewportFor, analyzeScript, mergeLeads, linkPattern, settle, normUrl, auditPaths, landedOn, shootFinding, checkLayers, uncover, dialogList, dialogNote, notFollowedList, notFollowedNote, DANGER } from './browser.mjs';
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
@@ -289,7 +289,7 @@ const byButton = outItems.filter(i => i.via_button);
 writeFileSync(join(outDir, 'samples.json'), JSON.stringify({ target, widths, samples_per_list: N, signed_in_with: opened.mode !== 'none' ? opened.label : null, lists, items: outItems, dialogs_closed: dialogList(local), not_followed: notFollowedList(local), leads }, null, 2) + '\n');
 const md = ['# Existing results, opened read-only', '',
   `${lists.length} item list(s), ${items.length} item(s) opened at ${widths.join(' and ')} wide${opened.mode !== 'none' ? `, signed in with ${opened.label}` : ''}, ${leads.length} lead(s).`, '',
-  (byButton.length ? `Nothing was typed. ${outItems.length - byButton.length} item(s) were opened by their address and scrolled. ${byButton.length} item(s) have no link, so each was opened through the read-only button on its card (${[...new Set(byButton.map(i => `"${i.via_button}"`))].join(', ')}), then closed. No Edit button and no risky word was clicked.` : 'Nothing was clicked or typed: each item was opened by its address and scrolled.') + ' Every lead below goes in the pain map\'s **Script leads** table (R##): a pain ID, or Rejected with what you saw. Look at each page screenshot too: the scripts cannot judge whether a result looks right.', ''];
+  (byButton.length ? `Nothing was typed. ${outItems.length - byButton.length} item(s) were opened by their address and scrolled. ${byButton.length} item(s) have no link, so each was opened through the read-only button on its card (${[...new Set(byButton.map(i => `"${i.via_button}"`))].join(', ')}), then closed. No Edit button and no risky word was clicked.` : 'Nothing was clicked or typed: each item was opened by its address and scrolled.') + ' `leads.md` lists every lead below, with its fix. Look at each page screenshot too: the scripts cannot judge whether a result looks right.', ''];
 if (!lists.length) md.push('> **No item lists found.** No links in a navigation, side panel, list or table share a pattern like "/chat/*", and no repeated cards hold a View, Open, Preview, Details, Review or Watch button. If past items open another way, open 3 to 5 of them by hand at 1280 and 390, run the page checks there, and say so in the header.', '');
 const unsettled = outItems.filter(i => !i.settled).map(i => i.url);
 if (unsettled.length) md.push(`> **Still loading:** ${unsettled.join(', ')} kept changing for 10 seconds. Leads there may describe the loading state.`, '');
