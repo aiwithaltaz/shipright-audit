@@ -62,12 +62,26 @@ async function pairOf(names, extra = []) {
   }
 }
 // These look at each kind of button once in the whole app, or at the app's habit, so each gets a run of its own.
-const ALONE = ['ring-on-click', 'no-focus-ring', 'no-press-state', 'message-jumps'];
+const ALONE = ['ring-on-click', 'no-focus-ring', 'no-press-state', 'message-jumps', 'phone-not-formatted'];
 const third = i => VIEWS.filter(v => !ALONE.includes(v)).filter((v, n) => n % 3 === i);
 if (want('craft-one')) await pairOf(third(0));
 if (want('craft-two')) await pairOf(third(1));
 if (want('craft-three')) await pairOf(third(2));
-if (want('craft-alone')) for (const v of ALONE) await pairOf([v], v === 'message-jumps' ? ['--use', '--quick'] : ['--quick']);
+if (want('craft-alone')) for (const v of ALONE) await pairOf([v], /^(message-jumps|phone-not-formatted)$/.test(v) ? ['--use', '--quick'] : ['--quick']);
+if (want('craft-fields')) {
+  // The form sits in a dialog: explore.mjs opens it, and behave.mjs looks at its fields and tries the phone number.
+  const app = 'tests/fixtures/behave-app/fields.html', [seen, used] = [tmp('fields'), tmp('fields-use')];
+  await Promise.all([seen, used].map(async audit => { await run(S + 'explore.mjs', app, '--audit', audit, '--widths', '1280'); await run(S + 'behave.mjs', app, '--audit', audit, '--quick', ...(audit === used ? ['--use'] : [])); }));
+  const at = a => read(a, 'behave', 'behave.json') || { leads: [], phones: {} }, kinds = a => at(a).leads.map(l => l.kind);
+  ok('fields: a form inside a dialog is looked at too', kinds(seen).includes('wrong-keyboard') && at(seen).leads.some(l => l.what.includes('(in "Add helper")')), at(seen).leads.map(l => l.what).join(' | ').slice(0, 300));
+  ok('fields: without the owner\'s yes nothing is typed', at(seen).phones.tried === 0 && !kinds(seen).includes('phone-not-formatted'), JSON.stringify(at(seen).phones));
+  ok('fields: with it a made-up number is typed once and taken out, and an app that saved it is named', at(used).phones.tried === 1 && kinds(used).includes('phone-not-formatted') && /the app sent something/.test((at(used).phones.left_behind || []).join()), JSON.stringify(at(used).phones));
+  // The same form in the middle of a job: walk.mjs looks at the fields on each step, and at what the plan typed.
+  const job = tmp('fields-walk'), plan = join(job, 'add.json');
+  writeFileSync(plan, JSON.stringify({ task: 'Add a helper', steps: [{ do: 'click', text: 'Add helper' }, { do: 'fill', field: 'Phone number', value: '2025550142' }, { do: 'fill', field: 'Name', value: 'Test helper' }] }));
+  const w = await run(S + 'walk.mjs', app, plan, '--out', join(job, 'add')), steps = read(job, 'add', 'walk.json') || { leads: [] };
+  ok('fields: a walk finds them on the step where they show up, once each', w.code === 0 && steps.leads.map(l => l.kind).sort().join() === 'phone-not-formatted,wrong-keyboard' && steps.leads.every(l => l.widths.length === 2), `${steps.leads.map(l => `${l.kind} at ${l.widths}`).join(' | ')} ${w.out.trim().slice(-200)}`);
+}
 if (want('craft-frame')) {
   const [wrong, right] = await Promise.all(['frame.html?wrong', 'frame.html'].map(async file => {
     const audit = tmp('frame'), srv = await serve('tests/fixtures/behave-app');
@@ -89,7 +103,7 @@ if (want('checks')) {
   const checks = readChecks(), text = f => readFileSync(join(root, f), 'utf8'), rules = text('ui-rules.md');
   const from = new Set(checks.flatMap(c => [...c.from.matchAll(/ui ([\d, -]+)/g)].flatMap(m => m[1].split(',').flatMap(x => { const [a, b] = x.trim().split('-').map(Number); return a ? Array.from({ length: (b || a) - a + 1 }, (_, i) => a + i) : []; }))));
   const numbers = [...rules.matchAll(/^(\d+)\. /gm)].map(m => Number(m[1])), lost = numbers.filter(x => !from.has(x));
-  ok('checks.md: all 59 rules of ui-rules.md have a check', numbers.length === 59 && !lost.length, lost.join(', ') || `${checks.length} checks`);
+  ok('checks.md: all 61 rules of ui-rules.md have a check', numbers.length === 61 && !lost.length, lost.join(', ') || `${checks.length} checks`);
   const kinds = new Set(readdirSync(join(root, S)).flatMap(f => [...text(S + f).matchAll(/(?:kind: |add\(|lead\(|push\()'([a-z]+(?:-[a-z0-9]+)+)'/g)].map(m => m[1]))), known = new Set(checks.flatMap(c => c.kinds)), stray = [...kinds].filter(k => !known.has(k));
   ok('checks.md: every lead a script can raise has a row, with its exception and its fix', kinds.size > 90 && !stray.length && checks.every(c => c.not && c.fix), stray.join(', ') || `${kinds.size} kinds`);
   ok('checks.md: no check stands there twice', new Set(checks.map(c => c.id)).size === checks.length && new Set(checks.map(c => c.rule)).size === checks.length);

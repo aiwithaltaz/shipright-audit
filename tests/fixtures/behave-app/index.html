@@ -62,6 +62,9 @@ const V = {
   'false-empty': w => `<h1>Plants</h1><div id="list">${w ? '<p>No plants yet</p>' : '<p role="status">Loading plants</p>'}</div><p>Pick what to water</p>`,
   'no-error-state': w => `<h1>Plants</h1><div id="list"><p role="status">Loading plants</p></div><p>Pick what to water</p>`,
   'no-busy-look': w => `<h1>Plants</h1><button>Show plants</button><p id="list" style="margin-top:16px">Press to see them</p>`,
+  'wrong-keyboard': w => `<h1>Add a helper</h1><div class="stack">${[['Phone number', 'type="tel"'], ['Email', 'type="email"'], ['ZIP code', 'inputmode="numeric"'], ['Price', 'inputmode="decimal"'], ['Email or phone', ''], ['Phone type', ''], ['Email subject', ''], ['Promo code', '']].map(([n, good]) => `<label>${n}<br><input ${w ? '' : good}></label>`).join('')}</div>`,
+  'number-arrows': w => `<h1>Add a helper</h1><div class="stack"><label>ZIP code<br><input ${w ? 'type="number"' : 'inputmode="numeric"'}></label><label>Price<br><input type="number"></label><label>How many plants<br><input type="number"></label></div>`,
+  'phone-not-formatted': w => `<h1>Add a helper</h1><label>Phone number<br><input id="tel" type="tel"></label>`,
   'message-jumps': w => `<style>.sent{${w ? '' : 'animation:come .3s'}}</style><h1>Chat</h1><div id="log" class="stack"></div><form class="row" style="margin-top:16px"><textarea aria-label="Message" placeholder="Write a message" rows="1" style="font:16px/20px system-ui;height:40px;padding:9px 12px;border-radius:8px;border:1px solid #b9c4bd"></textarea></form>`,
 };
 const load = async () => { const r = await fetch('plants.json?' + Math.random()); return (await r.json()); };
@@ -70,6 +73,7 @@ for (const name of ['no-loading-state', 'false-empty', 'no-error-state']) after[
 after['no-busy-look'] = w => { const b = document.querySelector('main button'); b.onclick = async () => { if (!w) { b.disabled = true; b.textContent = 'Getting plants'; } const all = await load(); b.disabled = false; b.textContent = 'Show plants'; document.querySelector('#list').textContent = all.join(', ') + ' grow here'; }; };
 after['highlight-jumps'] = () => { const [a, b] = document.querySelectorAll('[role=tab]'), bar = document.querySelector('.bar'); b.onclick = () => { a.setAttribute('aria-selected', 'false'); b.setAttribute('aria-selected', 'true'); bar.style.transform = 'translateX(90px)'; }; };
 after['box-jumps'] = () => { const b = document.querySelector('button'); b.onclick = () => { const open = document.querySelector('.fold').classList.toggle('open'); b.setAttribute('aria-expanded', String(open)); }; };
+after['phone-not-formatted'] = w => { const t = document.querySelector('#tel'); if (!w) t.oninput = () => { const d = t.value.replace(/\D/g, '').slice(0, 10); t.value = d.length > 6 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : d; }; };
 after['message-jumps'] = () => { const t = document.querySelector('textarea'); t.onkeydown = e => { if (e.key !== 'Enter') return; e.preventDefault(); const p = document.createElement('p'); p.className = 'sent'; p.textContent = t.value; document.querySelector('#log').append(p); t.value = ''; }; };
 function show() {
   const [, name, which] = location.hash.split('/'), w = which === 'wrong';

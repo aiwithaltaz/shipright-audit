@@ -1,6 +1,6 @@
 // The in-page half of behave.mjs (new in 0.15): craft problems that can be measured on a page as it stands.
 // Plain browser code, run through page.evaluate. It changes nothing on the page, except data-srh marks for the crops.
-// SHIPRIGHT_CRAFT({ quick }) returns { findings, frame, facts }. quick: the pass at 320 and 1920, only the
+// SHIPRIGHT_CRAFT({ quick, fields }) returns { findings, frame, facts }. quick: the pass at 320 and 1920, only the
 // checks that depend on the width. Each finding: { kind, what, mark, sig, group, detail }. sig says which
 // component it is (tag and classes), so 14 places of one dropdown are reported as 1 component.
 // The rule behind each kind, and what is not a problem, is in references/checks.md.
@@ -60,6 +60,37 @@ var SHIPRIGHT_CRAFT = (opts = {}) => {
     const wide = (k, v) => Math.max(v, num(getComputedStyle(el, k).width) && getComputedStyle(el, k).content !== 'none' && cs(el).position !== 'static' ? Math.min(num(getComputedStyle(el, k).width), num(getComputedStyle(el, k).height)) || 0 : 0);
     if (wide('::before', wide('::after', side)) < 32) add('small-target', el, `"${label(el)}" is ${Math.round(r.width)} by ${Math.round(r.height)}px to tap on a phone, 44px is easy to hit`, { detail: { width: Math.round(r.width), height: Math.round(r.height) } });
   }
+
+  // ---- Fields that do not fit what goes in them ----------------------------------------------------
+  // Only when the words say one clear thing: "email or phone" takes both, "phone type" is not a number.
+  const FIELD = {
+    phone: { is: /\b(phone|mobile|cell|telephone|tel|whatsapp)\b/i, not: /\b(name|type|model|notes?|label|case|brand|e-?mail|username|extension|or)\b/i, ok: 'tel', modes: ['tel', 'numeric'], says: 'the number pad', name: 'phone number' },
+    email: { is: /\be-?mail\b|\w@\w+\.\w/i, not: /\b(name|subject|title|notes?|template|body|label|phone|username|or|separated|commas?)\b/i, ok: 'email', modes: ['email'], says: 'the keyboard with @', name: 'email' },
+    code: { is: /\b(verification|security|one[- ]time|sms|\d[- ]digit) code\b|\botp\b|\bpin( code| number)?$/i, not: /\b(name|or|promo|coupon|letters?)\b/i, ok: null, modes: ['numeric', 'tel', 'decimal'], says: 'the number pad', name: 'code' },
+    card: { is: /\b(credit |debit )?card number\b/i, not: /\b(gift|loyalty|member\w*|library|or)\b/i, ok: 'tel', modes: ['numeric', 'tel'], says: 'the number pad', name: 'card number' },
+    zip: { is: /\bzip( code)?\b/i, not: /\b(file|folder|postal|postcode|city|or)\b/i, ok: 'tel', modes: ['numeric', 'tel'], says: 'the number pad', name: 'ZIP code' },
+    money: { is: /\b(amount|price|budget|salary)\b/i, not: /\b(name|type|notes?|currency|reason|label|range|or)\b/i, ok: 'number', modes: ['decimal', 'numeric'], says: 'the number pad', name: 'amount of money' },
+  };
+  if (!opts.quick || opts.fields) for (const el of shown) {
+    if (!el.matches('input') || !/^(text|number|tel|email|)$/.test(el.getAttribute('type') || '') || el.disabled || el.readOnly || el.closest('[role=search]') || /^(combobox|searchbox)$/.test(el.getAttribute('role') || '')) continue;
+    const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => id && document.getElementById(id)).filter(Boolean).map(text).join(' ');
+    const named = clean(el.getAttribute('aria-label') || by || [...(el.labels || [])].map(text).join(' ')), hint = clean(el.getAttribute('placeholder'));
+    const code = `${el.name || ''} ${el.id || ''}`.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ');
+    // The words people see decide. The name in the code counts only when there are none.
+    const words = clean(`${named} ${hint}`).replace(/[*:]+/g, ' ').trim() || clean(code);
+    if (!words || words.length > 80 || /\b(search|filter|find)\b/i.test(words)) continue;
+    const hit = Object.entries(FIELD).filter(([, f]) => f.is.test(named) || f.is.test(words)), one = hit.length === 1 && !hit[0][1].not.test(words) ? hit[0] : null;
+    if (!one) continue;
+    const [what, f] = one, type = el.type, mode = (el.getAttribute('inputmode') || '').toLowerCase(), shows = (named || hint || code).slice(0, 40);
+    if (what === 'phone' && !el.value) el.dataset.srphone = '1';
+    // A number that stands there as bare digits, after the field was left: nothing formats it.
+    if (what === 'phone' && /^\d{10,11}$/.test(el.value) && document.activeElement !== el) add('phone-not-formatted', el, `"${shows}" shows a phone number as bare digits, not (202) 555-0142`, { detail: { digits: el.value.length } });
+    if (type === 'number' && what !== 'money') { add('number-arrows', el, `"${shows}" is a counting field: it has up and down arrows and drops a zero at the front, wrong for a ${f.name}`, { detail: { field: what, type } }); continue; }
+    if (type !== f.ok && !f.modes.includes(mode)) add('wrong-keyboard', el, `"${shows}" opens the full keyboard on a phone, not ${f.says}`, { detail: { field: what, type, inputmode: mode || null } });
+  }
+
+  // walk.mjs asks for the fields alone, on each step of a job.
+  if (opts.fields) return { findings: findings.filter(f => /^(wrong-keyboard|number-arrows|phone-not-formatted)$/.test(f.kind)) };
 
   // ---- Too narrow, too wide ------------------------------------------------------------------------
   for (const el of worded) {

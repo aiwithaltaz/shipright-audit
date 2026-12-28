@@ -44,7 +44,7 @@ Names, emails, phone numbers, private links and keys are hidden in both files, i
 
 **Want it deeper?** Add `--deep`: 3 more looks at every screen, more comparisons, and every component held against its standard. It takes longer and costs more.
 
-## Free: 59 UI rules for your AI coding tool
+## Free: 61 UI rules for your AI coding tool
 
 AI-built apps keep making the same mistakes: a dropdown arrow stuck to the edge, two dividers next to each other, content that jumps when you switch tabs, button text piled up on a phone. [ui-rules.md](ui-rules.md) tells your tool how to avoid them.
 

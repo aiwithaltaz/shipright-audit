@@ -97,6 +97,11 @@ Follow these every time you build or change a screen. Reuse the app's existing c
 58. Every list and page has a loading, empty and error look. The loading look has the same shape as the content, so nothing jumps.
 59. Test with long names, no data and a lot of data, at 390, 1280 and 1920 wide.
 
+## Input fields
+
+60. Every field fits what goes in it, so a phone opens the right keyboard. Phone number: `type="tel"`. Email: `type="email"`. Web address: `type="url"`. Money: `inputmode="decimal"`. Codes, PIN, card number and US ZIP: `inputmode="numeric"`. A date gets a date picker. Never `type="number"` for a phone number, code, card or ZIP: it adds up and down arrows and drops a zero at the front. Add `autocomplete` when people fill in their own details.
+61. A field formats while people type: a phone number becomes (555) 010-1234, a card number gets groups of 4, money gets commas. Follow the country's own format, and accept a number that starts with +. Pasting, deleting and typing in the middle keep working, and the cursor stays in place. Save the plain value. Never show an error for spaces, dashes or brackets: clean them up.
+
 ## Before you say it's done
 
 Open each changed screen at 390, 1280 and 1920 wide, with real data, and check:
@@ -107,5 +112,6 @@ Open each changed screen at 390, 1280 and 1920 wide, with real data, and check:
 - Look for double lines, sharp corners and text nobody needs.
 - Go down to 320 wide: does any button text break into two lines, or anything get squeezed?
 - Open a long list: did the scrollbar push the content?
+- Type in every field: does a phone show the right keyboard, and does a phone number format itself?
 
 Fix what you find, then list what you changed.

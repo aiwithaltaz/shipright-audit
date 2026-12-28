@@ -19,6 +19,8 @@
 //   - Slow network and blocked network: the page's own GET requests are held back, then blocked, in this
 //     browser only. Nothing is sent that the page would not send. Sign-in requests are never touched.
 //   - All screens together: do the title and the first block start at the same place on each?
+//   - Fields in the dialogs explore.mjs opened: does each one open the right keyboard on a phone?
+//   - With --use: a made-up number is typed into an empty phone field and taken out again. Nothing is sent.
 //   - With --use, and only when the owner said yes to test messages: one message, does it move to its bubble?
 // Never pressed: anything with a risky word, a submit button, a switch. Read-only like the other scripts.
 // The rule behind each check is in references/checks.md. Exit 0 ran, 2 usage or missing Playwright.
@@ -44,7 +46,7 @@ const craftSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'cra
 const craft = opts => `(() => { ${craftSrc}\n return SHIPRIGHT_CRAFT(${JSON.stringify(opts)}); })()`;
 
 // The words for a lead that gathers many places.
-const NAME = { 'arrow-on-edge': 'Dropdown arrow or icon on the edge', 'icon-label-gap': 'Icon and label too close, or unevenly spaced', 'native-list': "The browser's own dropdown list", 'sharp-control': 'Square corners among round ones', 'inner-corner': 'Inner corner rounder than its frame', 'content-jump': 'Content jumps between screens', 'scrollbar-push': 'The scrollbar pushes the content', 'dialog-push': 'Opening a dialog moves the page', 'double-scroll': 'Two scrollbars, one inside the other', 'ring-on-click': 'A focus ring after a mouse click', 'no-focus-ring': 'No focus ring from the keyboard', 'double-line': 'Double lines', 'uneven-inside': 'Uneven space inside a box', 'button-wraps': 'Button text on 2 lines', 'button-narrow': 'Button too narrow for its words', 'button-wide': 'Button far too wide', stretched: 'Content stretched over a wide screen', 'button-heights': 'Too many button heights', 'row-heights': 'Different heights in one row of controls', 'too-many-actions': 'Too many actions in every row', 'two-primary': 'Two main buttons side by side', 'flat-actions': 'Actions that all look the same', 'delete-loose': 'Delete looks like its neighbors', 'text-off-middle': 'Words off the middle of the button', 'bar-covers-last': 'A fixed bar covers the last item', 'faint-text': 'Text too faint to read', 'small-target': 'Too small to tap', 'too-much-text': 'Every heading explained', 'subtitle-repeats': 'Subtitle repeats the heading', 'page-name-twice': 'Page name written twice', 'back-and-menu': 'Side menu and Back together', 'no-press-state': 'No change while pressed', 'no-busy-look': 'No sign of work after a slow click', 'highlight-jumps': 'Tab highlight jumps', 'box-jumps': 'Box changes size at once', 'card-row': 'Cards in one row do not line up', 'no-loading-state': 'Nothing shown while loading', 'false-empty': 'Says empty while loading', 'no-error-state': 'No message when loading fails', 'message-jumps': 'Sent message jumps' };
+const NAME = { 'arrow-on-edge': 'Dropdown arrow or icon on the edge', 'icon-label-gap': 'Icon and label too close, or unevenly spaced', 'native-list': "The browser's own dropdown list", 'sharp-control': 'Square corners among round ones', 'inner-corner': 'Inner corner rounder than its frame', 'content-jump': 'Content jumps between screens', 'scrollbar-push': 'The scrollbar pushes the content', 'dialog-push': 'Opening a dialog moves the page', 'double-scroll': 'Two scrollbars, one inside the other', 'ring-on-click': 'A focus ring after a mouse click', 'no-focus-ring': 'No focus ring from the keyboard', 'double-line': 'Double lines', 'uneven-inside': 'Uneven space inside a box', 'button-wraps': 'Button text on 2 lines', 'button-narrow': 'Button too narrow for its words', 'button-wide': 'Button far too wide', stretched: 'Content stretched over a wide screen', 'button-heights': 'Too many button heights', 'row-heights': 'Different heights in one row of controls', 'too-many-actions': 'Too many actions in every row', 'two-primary': 'Two main buttons side by side', 'flat-actions': 'Actions that all look the same', 'delete-loose': 'Delete looks like its neighbors', 'text-off-middle': 'Words off the middle of the button', 'bar-covers-last': 'A fixed bar covers the last item', 'wrong-keyboard': 'Field opens the wrong keyboard on a phone', 'number-arrows': 'Counting field for a number nobody counts with', 'phone-not-formatted': 'Phone number stays unformatted', 'faint-text': 'Text too faint to read', 'small-target': 'Too small to tap', 'too-much-text': 'Every heading explained', 'subtitle-repeats': 'Subtitle repeats the heading', 'page-name-twice': 'Page name written twice', 'back-and-menu': 'Side menu and Back together', 'no-press-state': 'No change while pressed', 'no-busy-look': 'No sign of work after a slow click', 'highlight-jumps': 'Tab highlight jumps', 'box-jumps': 'Box changes size at once', 'card-row': 'Cards in one row do not line up', 'no-loading-state': 'Nothing shown while loading', 'false-empty': 'Says empty while loading', 'no-error-state': 'No message when loading fails', 'message-jumps': 'Sent message jumps' };
 
 const site = await openTarget(target, 'behave');
 const ctx = await openContext({ session, profile, name: 'behave', url: landedOn(landed, site.startUrl) || site.startUrl, viewport: viewportFor(widths[0]), scrollbars: true });
@@ -291,6 +293,52 @@ async function busyPass() {
   }
 }
 
+// ---- Fields ------------------------------------------------------------------------------------------------
+// The forms people fill in mostly sit in a dialog, so the ones explore.mjs opened are opened once more.
+const FIELD_KINDS = ['wrong-keyboard', 'number-arrows', 'phone-not-formatted'];
+let phones = { tried: 0, why: USE ? 'no empty phone field was found' : 'needs the owner\'s yes (--use)' };
+const phonesDone = new Set(), dialogsDone = new Set();
+async function phonePass(url, width) {
+  if (!USE) return;
+  const ruled = heldBy(limits, 'type a phone number');
+  if (ruled) { phones.why = `held: ${ruled.action}`; return; }
+  const list = await page.evaluate(never => [...document.querySelectorAll('[data-srphone]')].filter(el => !el.value && el.getBoundingClientRect().height > 0 && !(el.closest('form') && el.closest('form').querySelector('[type=password], [autocomplete^=cc-]')) && !(never && el.closest(never)))
+    .map((el, i) => { el.dataset.srphone = `p${i}`; if (!el.dataset.srh) el.dataset.srh = `phone${i}`; return { i, mark: el.dataset.srh, name: (el.getAttribute('aria-label') || (el.labels && el.labels[0] && el.labels[0].innerText) || el.getAttribute('placeholder') || 'Phone').replace(/\s+/g, ' ').trim().slice(0, 40), sig: `${el.name}|${el.className}` }; }), '').catch(() => []);
+  for (const f of list) {
+    if (phones.tried >= 4 || phonesDone.has(f.sig + f.name) || neverTouch(f.name)) continue;
+    phonesDone.add(f.sig + f.name);
+    const el = page.locator(`[data-srphone="p${f.i}"]`).first(), typed = '2025550142', sent = [];
+    const watch = r => { if (r.method() !== 'GET' && r.method() !== 'OPTIONS') sent.push(r.method()); };
+    page.on('request', watch);
+    try {
+      await el.click({ timeout: 2500 }); await page.keyboard.type(typed, { delay: 25 }); await page.waitForTimeout(120);
+      const during = await el.inputValue(); await el.blur(); await page.waitForTimeout(150);
+      const after = await el.inputValue();
+      phones.tried++;
+      if (after === typed && during === typed) await record({ kind: 'phone-not-formatted', what: `"${f.name}" leaves a phone number as you type it: ${typed}, not (202) 555-0142`, sig: f.sig, mark: f.mark, detail: { typed, shows: after } }, url, width);
+    } catch {} finally {
+      await el.fill('', { timeout: 2500 }).catch(() => {});
+      const back = await el.inputValue({ timeout: 1000 }).then(v => !v.replace(/^\+\d{0,3}\s?$/, '')).catch(() => false);
+      await page.waitForTimeout(150); page.off('request', watch);
+      if (!back || sent.length) (phones.left_behind = phones.left_behind || []).push(`${local(url)}: "${f.name}" ${back ? 'is empty again, but the app sent something while it was typed in: check it' : 'may still hold the made-up number 202-555-0142'}`);
+    }
+  }
+}
+async function dialogFields(url, width) {
+  const openers = explored.filter(r => r.page === local(url) && r.width === width && /^opened (dialog|alertdialog)/.test(r.result || '') && !dialogsDone.has(r.control)).slice(0, 4);
+  for (const o of openers) {
+    dialogsDone.add(o.control);
+    const name = o.control.replace(/["\\]/g, '');
+    const btn = page.locator('button, [role=button], [aria-haspopup]', { hasText: o.icon_only ? undefined : o.control }).or(page.locator(`[aria-label="${name}"]`)).first();
+    if (!await btn.click({ timeout: 2500 }).then(() => true).catch(() => false)) continue;
+    await settle(page, { timeout: 3000, step: 200 });
+    const res = await page.evaluate(craft({})).catch(() => null);
+    for (const f of res ? res.findings.filter(f => FIELD_KINDS.includes(f.kind)) : []) await record({ ...f, what: `${f.what} (in "${o.control}")` }, url, width);
+    await phonePass(url, width);
+    await open(url);
+  }
+}
+
 // One test message, only with the owner's yes (--use) and never over the cost limit.
 let chat = { tried: false, why: USE ? 'no message box was found' : 'needs the owner\'s yes to test messages (--use)' };
 async function chatPass() {
@@ -351,6 +399,8 @@ try {
       if (desktop) await scrollbarPass(url, width);
       await pressPass(url, width);
       await moverPass(url, width);
+      if (await page.locator('input:visible').count().catch(() => 0) && USE) { await open(url); await page.evaluate(craft({})).catch(() => null); await phonePass(url, width); }
+      await dialogFields(url, width);
       const st = QUICK || !normal ? { page: local(url), loading: 'not tried', error: 'not tried' } : await statePass(url, width, normal, loads);
       const n = res.facts.items;
       states.push({ ...st, empty: res.facts.empty ? 'seen' : 'not seen', one_item: n === 1 ? 'seen' : 'not seen', many_items: n !== null && n >= 8 ? 'seen' : 'not seen', long_text: res.facts.long_text ? 'seen' : 'not seen' });
@@ -403,13 +453,14 @@ const leads = [...groups.entries()].map(([key, list]) => {
   return { kind: first.kind, what: (places === 1 ? first.what : `${NAME[first.kind]}: ${places} places, ${components} component${components === 1 ? '' : 's'}. For example: ${first.what}`) + only, detail: { ...first.detail, places, components, all: [...new Set(list.map(f => f.what))].slice(0, 12) }, pages: [...new Set(list.map(f => local(f.page)))], widths: ws, shots: shot ? [shot.shot] : first.detail.shot ? [first.detail.shot] : [], shot: shot ? shot.shot : first.detail.shot || null, ...(shot ? { box: shot.box, box_width: shot.width } : {}) };
 }).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
 leads.forEach((l, i) => { l.id = `H${String(i + 1).padStart(2, '0')}`; });
-writeFileSync(join(outDir, 'behave.json'), JSON.stringify({ target, widths: QUICK ? widths : [...widths, 1920, 320], signed_in_with: ctx.mode !== 'none' ? ctx.label : null, leads, states, chat, frames: frames.map(f => ({ ...f, url: local(f.url) })), dialogs_closed: dialogList(local), not_followed: notFollowedList(local) }, null, 2) + '\n');
+writeFileSync(join(outDir, 'behave.json'), JSON.stringify({ target, widths: QUICK ? widths : [...widths, 1920, 320], signed_in_with: ctx.mode !== 'none' ? ctx.label : null, leads, states, chat, phones, frames: frames.map(f => ({ ...f, url: local(f.url) })), dialogs_closed: dialogList(local), not_followed: notFollowedList(local) }, null, 2) + '\n');
 const cell = t => String(t).replace(/\|/g, '/');
 const md = ['# Craft and behavior', '', `${urls.length} screen(s) at ${widths.join(' and ')} wide${QUICK ? '' : ', with a quick look at 1920 and 320'}, ${leads.length} lead(s). The rule behind each check: \`references/checks.md\`.`, '',
   '| Lead | Check | What it found | Widths | Screens | Picture |', '| --- | --- | --- | --- | --- | --- |',
   ...(leads.length ? leads.map(l => `| ${l.id} | ${l.kind} | ${cell(l.what)} | ${l.widths.join(', ')} | ${l.pages.join(', ')} | ${l.shot || 'none'} |`) : ['| none | | | | | |']),
   '', '## States seen', '', '| Screen | Loading | Error | Empty | One item | Many items | Long text |', '| --- | --- | --- | --- | --- | --- | --- |',
   ...states.map(s => `| ${s.page} | ${s.loading} | ${s.error} | ${s.empty} | ${s.one_item} | ${s.many_items} | ${s.long_text} |`),
-  '', chat.tried ? `Test message sent on ${chat.page}. **Say so in Left behind.**` : `Chat not tried: ${chat.why}.`];
+  '', chat.tried ? `Test message sent on ${chat.page}. **Say so in Left behind.**` : `Chat not tried: ${chat.why}.`,
+  '', phones.tried ? `A made-up phone number was typed into ${phones.tried} empty field(s) and taken out again.${phones.left_behind ? ` **Say so in Left behind:** ${phones.left_behind.join('; ')}` : ''}` : `Typing a phone number not tried: ${phones.why}.`];
 writeFileSync(join(outDir, 'behave.md'), md.join('\n') + '\n');
 console.log(`behave: ${urls.length} screen(s), ${leads.length} lead(s) · ${outDir}`);

@@ -26,6 +26,7 @@ Write `<audit>/use-limits.json` before you use anything. Keep the owner's own wo
 - **Options:** they pick each option once and put the first one back.
 - **Code fields:** they type one fake value ("shipright-test") once. Never into an account password, a sign-in code, a card field or an API key.
 - **Chat:** one test message, to see whether it moves to its bubble or jumps.
+- **Phone fields:** they type a made-up number into an empty one, see whether it formats itself, and empty it again. They never press Enter or Save there.
 - **They never touch:** delete or close account; payment, billing or plan; API keys, tokens, secrets, passwords or two-step sign-in; the email address; connecting or disconnecting an integration; sharing; roles or permissions; exporting or deleting data. A switch that acts for other people the moment it is on (it publishes, sends or replies) is left alone too.
 
 ## Steps in a walk

@@ -108,7 +108,9 @@ The one list of what the audit checks. `leads.md` already carries the rule, the 
 | B15 | An empty screen says what belongs here and how to start | eye | A search with no hits, if it says so | One line and one button | ui 58; Nielsen H10 |
 | B16 | The page holds with one item, many items, long names and at 390, 1280 and 1920 wide | eye | A state nobody could reach today: say so | Wrap or shorten long names, plan for 1 and for 100 | ui 59; Vercel |
 | B17 | Nothing jumps while the page loads | script: layout-shift | A move the person asked for | Keep room for what comes later | Vercel; Core Web Vitals |
-| B18 | A form helps: the right keyboard, names the browser can fill in, no field that resets | eye | A field for a code or a puzzle | `type`, `inputmode` and `autocomplete` on each field | WCAG 1.3.5; Vercel |
+| B18 | A form helps: details the browser can fill in, no field that resets, a date picker for a date, money and card numbers in groups | eye | A field for a puzzle, a form about someone else | `autocomplete` on each field about the person, a date picker for a date | ui 60; WCAG 1.3.5; Vercel |
+| B20 | Each field opens the right keyboard on a phone | script: wrong-keyboard, number-arrows | A field that takes two kinds, like "email or phone". A code with letters | `type="tel"`, `type="email"`, `inputmode="numeric"` or `"decimal"`. Never `type="number"` for a phone number, code, card or ZIP | ui 60; Vercel; Apple HIG |
+| B21 | A phone number formats itself while people type | script: phone-not-formatted | A field that formats when you leave it. A part nobody could type in: say so | Format on each key in the country's own way, accept + and pasted numbers, keep the cursor in place, save the plain value | ui 61; Nielsen H5 |
 | B19 | The app answers fast and without errors | script: failed-call, slow-call, repeated-call, dead-endpoint, console-error | One slow call in the background | See the call named in the lead | Doherty threshold |
 
 ## Words
