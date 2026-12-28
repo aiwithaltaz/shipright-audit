@@ -15,7 +15,7 @@ The one list of what the audit checks. `leads.md` already carries the rule, the 
 | U3 | Every control does something | script: dead-control, error-on-click, nothing-opened | A control that is already on | Make it work or take it away | Nielsen H1 |
 | U4 | The next step is always clear, also when a task is done or half done | eye | A screen that is only for reading | Offer one next step, and a way back into unfinished work | Nielsen H1; Zeigarnik effect |
 | U5 | No dead ends: every flow, dialog and error has a way out | script: no-dialog-exit, toast-no-dismiss | A step that must finish first and says so | Add Cancel, Close or Back | Nielsen H3 |
-| U6 | An action that is hard to reverse can be undone, or asks first | eye | A change that is one click to put back | Undo for small things, a confirm that names the thing for big ones | Nielsen H3; Apple HIG |
+| U6 | An action that is hard to reverse can be undone, or asks first | eye | A change that is one click to put back | Undo for small things, a confirm that names the thing and what is lost for big ones. Never press Delete to find out: read the code when you have it, else put it in `questions` | ui 66; Nielsen H3; Apple HIG |
 | U7 | Nothing risky happens by default | script: risky-default | A form that shows a preview of what goes live | Off by default, or 2 buttons: "Save and turn on", "Save as paused" | Nielsen H5 |
 | U8 | Wrong input is stopped before it is sent, and limits are shown up front | eye | A limit nobody reaches | Disable what can't be chosen, show the limit next to the field | Nielsen H5; Vercel |
 | U9 | What must be ready (an account, a key, a fee) is said before people start | eye | It is optional and the page says so | Say it on the first screen of the task | Nielsen H5; WCAG 3.3.2 |
@@ -79,7 +79,7 @@ The one list of what the audit checks. `leads.md` already carries the rule, the 
 | L21 | 1 or 2 fonts, 5 to 7 sizes, 2 weights. One kind of text, one size | eye | A code font for code | Map each odd size to the nearest step | ui 47 |
 | L22 | Icons come from one set, in one weight and one size per place. No emoji as icons | script: icon-size-mix | A logo, an avatar | Take the icon from the set in use | ui 49; Apple HIG |
 | L23 | Icons and field borders can be seen | script: faint-icon, faint-border | A disabled control | 3:1 against what is behind them | WCAG 1.4.11 |
-| L24 | One look per component in the whole app | script: component-versions, component-drift, native-custom-mix | A red button for deleting | Name the version to keep, use it everywhere | Nielsen H4 |
+| L24 | One look per component in the whole app | script: component-versions, component-drift, native-custom-mix | A red button for deleting | Name the version to keep, move it to one shared part, use it everywhere | ui 64, 65; Nielsen H4 |
 | L25 | What is selected looks the same everywhere, and is clear at a glance | script: no-selected-state | A row that opens at once | One selected style for tabs, switches and menus | ui 45 |
 | L26 | Nothing sticks out, is cut off or prints over something else | script: overflow-box, clipped-text, see-through-layer | A small badge on a corner, a fade, a strong blur | Let it wrap or shrink, give the bar a solid background | Vercel |
 | L27 | A pill holds a word, not a sentence | script: sentence-pill | A filter that shows what was picked | Plain text, or a shorter word | Nielsen H8 |
@@ -111,6 +111,8 @@ The one list of what the audit checks. `leads.md` already carries the rule, the 
 | B18 | A form helps: details the browser can fill in, no field that resets, a date picker for a date, money and card numbers in groups | eye | A field for a puzzle, a form about someone else | `autocomplete` on each field about the person, a date picker for a date | ui 60; WCAG 1.3.5; Vercel |
 | B20 | Each field opens the right keyboard on a phone | script: wrong-keyboard, number-arrows | A field that takes two kinds, like "email or phone". A code with letters | `type="tel"`, `type="email"`, `inputmode="numeric"` or `"decimal"`. Never `type="number"` for a phone number, code, card or ZIP | ui 60; Vercel; Apple HIG |
 | B21 | A phone number formats itself while people type | script: phone-not-formatted | A field that formats when you leave it. A part nobody could type in: say so | Format on each key in the country's own way, accept + and pasted numbers, keep the cursor in place, save the plain value | ui 61; Nielsen H5 |
+| B22 | A password is hidden, with an eye icon in the field to show it | script: password-no-eye, password-shown | A short code from a message. A key the app shows once | `type="password"`, and a button with a name that switches it to text and back | ui 62; GOV.UK |
+| B23 | A new password shows live which rules are met and whether both fields match | eye | Signing in with a password that exists. No second field, but an eye icon: severity 1 at most | A second field, the rules listed before typing, a check mark on each as it is met. Never type a password to find out: read the code when you have it, else put it in `questions` | ui 63; Nielsen H5, H9 |
 | B19 | The app answers fast and without errors | script: failed-call, slow-call, repeated-call, dead-endpoint, console-error | One slow call in the background | See the call named in the lead | Doherty threshold |
 
 ## Words

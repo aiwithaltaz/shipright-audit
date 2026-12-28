@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.1-beta.1 (2026-12-28)
+
+- **Passwords.** A password field with no way to see what was typed, and one that shows the password to everybody, are leads now. Nothing is ever typed into them.
+- **5 more rules in `ui-rules.md`,** 66 in all: an eye icon on passwords, a second field with live feedback for a new one, make the design system and the shared parts before the screens, no one-off styles, and a second step before anything that can't be undone.
+
 ## 0.15.0-beta.1 (2026-12-28)
 
 "Audit your app, get a fix pack, paste it in." The audit is the main product now. It sees more, asks less, and ends in something you can use the same minute.
@@ -10,7 +15,7 @@
 - **One list of checks** (`references/checks.md`). Every rule of `ui-rules.md` is in it. New ones that scripts measure: the arrow on the edge, uneven padding, buttons that don't line up, a grey line around a clicked button, content that jumps, a message that says "nothing here" while it is still loading, menus the bar covers, and more.
 - **Craft problems are findings.** Four kinds: Broken, Hard to use, Looks unfinished, Missing. One finding per cause, no limit on the number. A craft problem on every screen is never "polish".
 - **A table that sticks out of its card** is a lead from the first few pixels. Before, only buttons and chips were measured.
-- **Fields that fit.** A phone number field that opens the full keyboard, a code or ZIP field with up and down arrows, and a phone number that stays 2025550142 instead of (202) 555-0142 are leads now, also in dialogs. `ui-rules.md` got 2 rules for it, 61 in all.
+- **Fields that fit.** A phone number field that opens the full keyboard, a code or ZIP field with up and down arrows, and a phone number that stays 2025550142 instead of (202) 555-0142 are leads now, also in dialogs. `ui-rules.md` got 2 rules for it.
 - **Private data stays private.** Names, emails, phone numbers, private links and keys are hidden in the text and covered in the pictures. The folders with raw screenshots say: do not share.
 - **One question, in the first message.** After that it only stops for a sign-in, a cost over your limit, or a danger.
 - **Less to read for the AI.** The skill went from about 14,000 words to under 3,000, the scripts run side by side, and one ranked list replaces a report per script.
