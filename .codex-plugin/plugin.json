@@ -1,7 +1,7 @@
 {
   "name": "shipright-audit",
-  "version": "0.14.1-beta.1",
-  "description": "Three skills for an app you already built. Audit reviews it like an expert Staff Product Designer: a ranked pain map with evidence. Improve designs the better version as mockups. Both change nothing in the app. Build puts the approved design in your code, on a new branch, one theme at a time, with sample data, and goes live only with your yes.",
+  "version": "0.15.0-beta.1",
+  "description": "Audit your app, get a fix pack, paste it in. The audit opens every screen like an expert Staff Product Designer, tries every safe control, and writes the fixes as text for your coding tool. Improve, when you want more, designs the better version as mockups. Both change nothing in your app.",
   "author": {
     "name": "Altaz Lavji",
     "url": "https://github.com/aiwithaltaz"
@@ -19,7 +19,7 @@
   "interface": {
     "displayName": "ShipRight Audit",
     "shortDescription": "Expert UX audit for apps you already built",
-    "longDescription": "Walks every screen and core task, names what works, finds each pain with evidence and cause, and ranks what to fix first. Improve then researches, plans and shows 3 redesigned screens next to the current ones. Both change nothing in your app. Build then puts the approved design in your code, on a new branch, with sample data only, and goes live only with your yes.",
+    "longDescription": "Opens every screen, tries every safe control and walks every core task. Finds what is broken, hard to use, unfinished or missing, and gives you a report with a Copy button per fix and a fix pack to paste into your coding tool. Improve then researches, plans and shows 3 redesigned screens next to the current ones. Both change nothing in your app.",
     "developerName": "Altaz Lavji",
     "category": "Productivity",
     "capabilities": [
@@ -29,8 +29,7 @@
     "defaultPrompt": [
       "Audit my app and tell me what to fix first.",
       "Review the UX of this project. Don't change anything.",
-      "Improve my app: show me 3 redesigned screens from the audit.",
-      "Build the approved design in my app."
+      "Improve my app: show me 3 redesigned screens from the audit."
     ]
   }
 }
