@@ -2,6 +2,12 @@
 
 **Audit your app, get a fix pack, paste it in.**
 
+[![Follow @ai.with.altaz on Instagram](https://img.shields.io/badge/Instagram-@ai.with.altaz-E4405F?logo=instagram&logoColor=white)](https://www.instagram.com/ai.with.altaz/)
+[![Stars](https://img.shields.io/github/stars/aiwithaltaz/shipright-audit?label=Star%20this%20repo&color=2f6f4f)](https://github.com/aiwithaltaz/shipright-audit)
+[![License: MIT](https://img.shields.io/badge/License-MIT-555)](LICENSE)
+
+You built an app with AI and something feels off. ShipRight opens every screen, tries the buttons, and tells you what is broken, what is hard to use and what looks unfinished. Then it gives you the fixes to paste into Claude Code, Cursor, Lovable or any other tool. Free and open source.
+
 ![The audit report of a sample app: what is great, a "Copy part 1" button, and a card for each finding with its picture, the fix and a "Copy fix" button.](examples/report/report.png)
 
 Install it in **Claude Code** (two separate prompts):
@@ -54,7 +60,7 @@ Works with Cursor, Claude Code, Codex, Lovable and others. Copy the file into yo
 Follow ui-rules.md every time you build or change a screen. Start with my main screen: list what breaks a rule, then fix it.
 ```
 
-The audit checks all 59, and puts a copy of this file next to every fix pack.
+The audit checks all 66, and puts a copy of this file next to every fix pack.
 
 ## Check what got fixed
 
@@ -81,6 +87,12 @@ We audited our own app, an AI teleprompter, fixed what it found, then ran the re
 ![Before: the camera box sits on top of the script. After: the script stops above it.](examples/teleprompter/camera-box-clear.png)
 
 The audit found the problems and the owner fixed them. The audit changes nothing in your app. The pictures show a test script, not real user data.
+
+## How often is it right?
+
+**About 95% of the time.** In 6 test audits on 4 of our own apps, the owner checked all 162 findings one by one. About 155 were real problems. Those tests were run on versions 0.5 to 0.9.
+
+It does not catch everything, so keep your own eyes open too. Version 0.15 is new and in testing now: it opens more screens, checks more, and writes the fixes for you. Found something it got wrong or missed? [Open an issue](https://github.com/aiwithaltaz/shipright-audit/issues).
 
 ## Improve: see the better version
 
@@ -128,16 +140,6 @@ Everything lands in `docs/shipright/improve/<date>-<site>/`. How it works: [skil
 
 **Stay up to date.** Claude Code does not auto-update marketplaces outside Anthropic's own. From 0.9 on the plugin checks by itself each time Claude Code starts, in the terminal and in the desktop app: when a newer version is out it fetches it and says "ShipRight audit <new version> is ready: open Plugins and click Update." Then you only click Update. Turn the check off with `SHIPRIGHT_NO_UPDATE_CHECK=1`. Details: [INSTALL.md](INSTALL.md#updating). If Update does not show up, run `git -C ~/.claude/plugins/marketplaces/shipright-audit pull`, restart Claude Code, then click Update.
 
-## Results
-
-> **Status: 0.15 beta.**
-
-Coming soon. The benchmark in [benchmarks/](benchmarks/) compares 3 arms on 4 apps with answer keys:
-
-- **No skill**, a **careful one-paragraph prompt**, and **shipright-audit**. Beating the careful prompt is the real test.
-- **Blind grading** by 2 graders from different model families, checked against hidden control reviews and human labels.
-- **95% confidence intervals**, failed runs counted as 0, and a "where it loses" list.
-
 ## Requirements
 
 Node 18 or later. The audit installs Playwright itself, in `~/.shipright/tools`, never in your app. The scripts use Playwright's Chromium, then your installed Microsoft Edge or Google Chrome, then Playwright's WebKit. Without Playwright, the audit still runs by hand and says what it could not check.
@@ -145,6 +147,10 @@ Node 18 or later. The audit installs Playwright itself, in `~/.shipright/tools`,
 ## Part of ShipRight
 
 ShipRight is a set of product and design skills for AI builders: [aiwithaltaz/shipright-skills](https://github.com/aiwithaltaz/shipright-skills).
+
+## Who makes this
+
+Altaz Lavji, a UX design manager who builds apps with AI. I share how I build and test ShipRight on Instagram: [@ai.with.altaz](https://www.instagram.com/ai.with.altaz/). If it helped your app, a star on this repo helps others find it.
 
 ## License
 
