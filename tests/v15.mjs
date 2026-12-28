@@ -102,6 +102,8 @@ if (want('checks')) {
 if (want('report')) {
   const audit = tmp('people'), SECRETS = /Marta|Oduya|Tobias|Lindqvist|Ines|Carvalho|@example\.org|014-\d{4}|a8Kd93LmQz71|9fKq27LmTx4Rb8Yc3NdW/;
   const scan = await run(S + 'scan.mjs', 'tests/fixtures/people-app/index.html', '--audit', audit);
+  const nowhere = await run(S + 'scan.mjs', 'no-such-app/index.html', '--audit', tmp('nowhere'));
+  ok('scan: an app that is not there is an error, not a finding', nowhere.code === 1 && /not found/.test(nowhere.out), nowhere.out.trim().slice(0, 200));
   const { leads = [] } = read(audit, 'leads.json') || {}, screens = read(audit, 'screens.json') || [], sheets = read(audit, 'sheets', 'sheets.json') || {};
   const accounted = (read(audit, 'explore', 'explore.json') || {}).accounted || [];
   ok('controls: those of the first view are still tried after a tab replaced the page', ['All roles', 'Print'].every(n => accounted.some(a => a.control === n && a.status === 'opened')), JSON.stringify(accounted.map(a => [a.control, a.status])).slice(0, 300));

@@ -59,6 +59,7 @@ const { session, profile, landed } = signInFlags(args, 'crawl');
 const audit = auditFolder(args);
 const remote = /^https?:/.test(target);
 const pagePath = remote ? null : resolve(target);
+if (pagePath && !existsSync(pagePath)) { console.error(`crawl: ${target} not found`); process.exit(2); }
 const root = remote ? null : (existsSync(pagePath) && statSync(pagePath).isDirectory() ? pagePath : dirname(pagePath));
 const outDir = resolve(flag('--out') || (audit ? join(audit, args.includes('--signed-out') ? 'screens-signed-out' : 'screens') : join(root || '.', 'crawl-out')));
 mkdirSync(outDir, { recursive: true });
