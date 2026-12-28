@@ -395,7 +395,7 @@ export function check(dir, info, step = 7) {
     }
   }
   // Every moved item lands: on another screen of this round, in another step of its own screen ("Moved here:"),
-  // or in the list build works from.
+  // or in the list the coding tool works from.
   const notesMd = readMd(readText(join(dir, 'mockups', 'notes.md'))), offKey = notesMd.find(/^moved off these screens/i);
   const off = offKey ? notesMd.table(notesMd.sections[offKey]) : { head: [], rows: [] };
   for (const s of screens) for (const i of plan.screens.get(s.name).items.filter(x => loose(x.verdict) === 'move')) {

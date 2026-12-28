@@ -12,14 +12,18 @@ import { createRequire } from 'node:module';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
+// This file's own tests, in parts that don't need each other.
+const CORE = ['base', 'explore', 'signin', 'results', 'use', 'drift'];
+const part = x => process.argv[3] === x;
+
 // Every test file is a process of its own, a few at a time (new in 0.15: one after another took 56 minutes).
-// "node tests/run.mjs v15 explore" runs only the jobs whose name holds one of the words. --core is this
-// file's own part. TEST_JOBS sets how many run at once.
+// "node tests/run.mjs v15 explore" runs only the jobs whose name holds one of the words. --core <part> is one
+// part of this file. TEST_JOBS sets how many run at once.
 if (!process.argv.includes('--core')) {
   const parts = f => [...new Set([...readFileSync(join(root, 'tests', f), 'utf8').matchAll(/\bwant\('([\w-]+)'\)/g)].map(m => m[1]))];
   const files = readdirSync(join(root, 'tests')).filter(f => /^v.*\.mjs$/.test(f));
   const only = process.argv.slice(2);
-  const jobs = [['core', ['tests/run.mjs', '--core']], ...files.flatMap(f => (parts(f).length ? parts(f).map(x => [`${f} ${x}`, [`tests/${f}`, x]]) : [[f, [`tests/${f}`]]]))].filter(([n]) => !only.length || only.some(o => n.includes(o)));
+  const jobs = [...CORE.map(x => [`core ${x}`, ['tests/run.mjs', '--core', x]]), ...files.flatMap(f => (parts(f).length ? parts(f).map(x => [`${f} ${x}`, [`tests/${f}`, x]]) : [[f, [`tests/${f}`]]]))].filter(([n]) => !only.length || only.some(o => n.includes(o)));
   const started = Date.now(), lines = [], times = [];
   let bad = 0;
   const one = ([name, args]) => new Promise(done => {
@@ -47,13 +51,21 @@ const results = [];
 const ok = (name, pass, note = '') => results.push({ name, pass, note });
 const run = (args) => spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8' });
 
+// The checks of 0.9 to 0.11, which must stay quiet on apps that were fine before them.
+const NEW = ['layout-shift', 'reduced-motion', 'component-drift', 'media-not-loaded', 'marker-no-filter',
+    'back-goes-elsewhere', 'tab-shift', 'tab-chrome-differs', 'option-vanished', 'option-not-restored', 'unlabeled-field', 'toggle-back-after-reload', 'faint-border', 'tight-padding', 'see-through-layer',
+    'status-order', 'no-status-filter', 'setting-on-work-screen', 'label-placement', 'risky-default', 'setting-not-kept', 'setting-not-restored',
+    'off-grid', 'icon-size-mix', 'content-width', 'uneven-gaps', 'many-settings-before-action', 'mode-in-settings', 'off-system-value', 'component-versions', 'native-custom-mix',
+    'motion-abrupt', 'motion-slow', 'motion-linear', 'motion-jank', 'motion-layout', 'motion-inconsistent'];
+
 // 1. Offline self-tests
-let r = run(['skills/shipright-audit/scripts/findings.mjs', '--self-test']);
+let r, hasPw = false;
+try { createRequire(join(root, 'package.json'))('playwright'); hasPw = true; } catch {}
+if (part('base')) {
+r = run(['skills/shipright-audit/scripts/findings.mjs', '--self-test']);
 ok('gate script self-test', r.status === 0, r.stdout.trim().split('\n').pop());
 r = run(['skills/shipright-improve/scripts/check-improve.mjs', '--self-test']);
 ok('improve gate script self-test', r.status === 0, r.stdout.trim().split('\n').pop());
-r = run(['skills/shipright-build/scripts/check-build.mjs', '--self-test']);
-ok('build gate script self-test', r.status === 0, r.stdout.trim().split('\n')[0]);
 r = run(['benchmarks/tools/score.mjs', '--self-test']);
 ok('scorer self-test', r.status === 0, r.stdout.trim().split('\n').pop());
 
@@ -66,7 +78,7 @@ ok('Codex plugin.json', codex?.name === 'shipright-audit' && codex?.skills === '
 ok('versions match', plugin?.version === codex?.version && plugin?.version === pkg?.version, `${plugin?.version} / ${codex?.version} / ${pkg?.version}`);
 
 // 3. The 3 skills: frontmatter, size, and every file they point to exists
-for (const [name, label] of [['shipright-audit', 'skill'], ['shipright-improve', 'improve skill'], ['shipright-build', 'build skill']]) {
+for (const [name, label] of [['shipright-audit', 'skill'], ['shipright-improve', 'improve skill']]) {
   const text = readFileSync(join(root, 'skills', name, 'SKILL.md'), 'utf8');
   const fm = text.match(/^---\n([\s\S]*?)\n---/);
   const desc = fm?.[1].match(/description:\s*(.+)/)?.[1] || '';
@@ -85,8 +97,6 @@ ok('style scan (no em dashes or banned words)', bad.length === 0, bad.join(', ')
 
 // 5. Seeded apps still contain every planted pain and Keep (needs Playwright)
 let busy = { leads: [], findings: [] };
-let hasPw = false;
-try { createRequire(join(root, 'package.json'))('playwright'); hasPw = true; } catch {}
 if (hasPw) {
   r = run(['benchmarks/tools/verify-seeds.mjs']);
   ok('seeded apps match their answer keys', r.status === 0, r.stdout.trim().split('\n').pop());
@@ -119,6 +129,8 @@ if (hasPw) {
   const listed = l => l.kind === 'template-text' && /lorem ipsum/i.test(l.what);
   const noise = busy.findings.filter(f => f.width === 1280 && !listed(f)).length;
   ok('visual checker: no false alarms on 7 busy screens', noise === 0, `${noise} lead(s)`);
+  const busyNew = busy.leads.filter(l => NEW.includes(l.kind));
+  ok('the 0.9, 0.10 and 0.11 checks: no false alarms on 7 busy screens', busyNew.length === 0, busyNew.map(l => l.kind).join(', ') || '7 screens');
   const lorem = busy.leads.filter(listed);
   ok('visual checker finds the placeholder text the answer key lists on Reports', lorem.length === 1 && lorem[0].pages.join() === '/index.html#/reports', lorem.map(l => l.pages.join()).join(' | ') || 'not found');
   // At 390 the only other lead is the one the answer key lists for this app: tables wider than a phone screen.
@@ -181,9 +193,10 @@ if (hasPw) {
   ok('login.mjs saves a signed-in session', okCode === 0 && existsSync(saved) && JSON.parse(readFileSync(saved, 'utf8')).cookies.some(c => c.name === 'sr_test'), `exit ${okCode}`);
   ok('login.mjs fails cleanly when nobody signs in', failCode === 1 && !existsSync(never), `exit ${failCode}`);
 } else ok('seeded apps match their answer keys', true, 'SKIPPED: Playwright not installed (npm i -D playwright)');
+}
 
 // 14. Explorer: opens safe controls, never risky ones, and reports dead controls, missing tooltips and errors
-if (hasPw) {
+if (hasPw && part('explore')) {
   const eout = mkdtempSync(join(tmpdir(), 'explore-'));
   run(['skills/shipright-audit/scripts/explore.mjs', 'tests/fixtures/explore-app/index.html', '--out', eout]);
   const ex = JSON.parse(readFileSync(join(eout, 'explore.json'), 'utf8'));
@@ -205,7 +218,7 @@ if (hasPw) {
 
 // 15. Staying signed in on an app that swaps its sign-in token on every refresh (an old token gets 401).
 // The sign-in window's profile keeps working for every script; the saved session file alone goes stale.
-if (hasPw) {
+if (hasPw && part('signin')) {
   const { startRotatingApp } = await import('./fixtures/rotating-app/server.mjs');
   const app = await startRotatingApp();
   const spawnNode = a => new Promise(res => { const p = spawn(process.execPath, a, { cwd: root, env: { ...process.env, SHIPRIGHT_NO_HEADED: '1' } }); let err = '', out = ''; p.stderr.on('data', d => { err += d; }); p.stdout.on('data', d => { out += d; }); p.on('close', code => res({ code, err, out })); });
@@ -253,7 +266,7 @@ if (hasPw) {
 
 // 16. Existing results, opened read-only: a chat with a "click to load image" placeholder and a broken
 // image gives 2 leads, a chat with only working images gives none, and nothing is clicked.
-if (hasPw) {
+if (hasPw && part('results')) {
   const sout = mkdtempSync(join(tmpdir(), 'samples-'));
   const sr = run(['skills/shipright-audit/scripts/samples.mjs', 'tests/fixtures/results-app/index.html', '--samples', '2', '--out', sout]);
   const sm = sr.status === 0 ? JSON.parse(readFileSync(join(sout, 'samples.json'), 'utf8')) : { leads: [], items: [], lists: [] };
@@ -275,7 +288,7 @@ if (hasPw) {
 // 17. Used as a user (only with the owner's yes). A menu switch that adds a chip to the message box:
 // with --use it is a toggle-side-effect lead and every switch ends as it started; without --use nothing
 // is flipped. A test message marked owner_said_yes is sent once, and its result is checked at both widths.
-if (hasPw) {
+if (hasPw && part('use')) {
   const hits = [];
   const useApp = createServer((req, res2) => { if (req.url.startsWith('/api/use')) { hits.push(decodeURIComponent(req.url.split('?')[1] || '')); res2.writeHead(204); return res2.end(); } if (req.url !== '/') { res2.writeHead(404); return res2.end(); } res2.writeHead(200, { 'content-type': 'text/html' }); res2.end(readFileSync(join(root, 'tests/fixtures/use-app/index.html'))); });
   await new Promise(r2 => useApp.listen(0, '127.0.0.1', r2));
@@ -306,7 +319,7 @@ if (hasPw) {
 // 18. The owner's own rules. A folder with a design doc holding one rule the app breaks (cards 16px
 // apart; they sit 28px apart) and one decision the app follows on purpose (a blunt greeting), plus a
 // complaints file that must never be opened.
-{
+if (part('base')) {
   const adir = mkdtempSync(join(tmpdir(), 'rules-')), rulesOut = join(adir, 'owner-rules.md');
   const or = run(['skills/shipright-audit/scripts/owner-rules.mjs', 'tests/fixtures/owner-rules-app', '--out', rulesOut]);
   const rules = existsSync(rulesOut) ? readFileSync(rulesOut, 'utf8') : '';
@@ -324,7 +337,7 @@ if (hasPw) {
 }
 
 // 19. Design-system drift, layout shift and reduced motion.
-if (hasPw) {
+if (hasPw && part('drift')) {
   const S7 = 'skills/shipright-audit/scripts/';
   const leadsOf = (dir, file) => JSON.parse(readFileSync(join(dir, file), 'utf8')).leads;
   // Two pages, one search box with a different radius and background: exactly one component-drift lead.
@@ -344,11 +357,6 @@ if (hasPw) {
   // No false alarms from the new checks on the fixtures that were not built for them, or on a busy app.
   const loud = [];
   // The kinds added in 0.9, 0.10 and 0.11 are in this list too: none of them may fire on a fixture that was not built for it.
-  const NEW = ['layout-shift', 'reduced-motion', 'component-drift', 'media-not-loaded', 'marker-no-filter',
-    'back-goes-elsewhere', 'tab-shift', 'tab-chrome-differs', 'option-vanished', 'option-not-restored', 'unlabeled-field', 'toggle-back-after-reload', 'faint-border', 'tight-padding', 'see-through-layer',
-    'status-order', 'no-status-filter', 'setting-on-work-screen', 'label-placement', 'risky-default', 'setting-not-kept', 'setting-not-restored',
-    'off-grid', 'icon-size-mix', 'content-width', 'uneven-gaps', 'many-settings-before-action', 'mode-in-settings', 'off-system-value', 'component-versions', 'native-custom-mix',
-    'motion-abrupt', 'motion-slow', 'motion-linear', 'motion-jank', 'motion-layout', 'motion-inconsistent'];
   // One 0.11 lead on an older fixture was checked by hand and is real: the Settings dialog of explore-app is a
   // plain <dialog> with no transition, so it pops in and out (motion-abrupt).
   const REAL = { 'explore-app': ['motion-abrupt'] };
@@ -365,13 +373,11 @@ if (hasPw) {
   run([S7 + 'consistency.mjs', 'benchmarks/cases/s2-harvest-volunteers/app/index.html', '--routes', '#/dashboard,#/shifts,#/shifts/s4,#/volunteers,#/settings,#/reports', '--out', bk]);
   const busyDrift = leadsOf(bk, 'consistency.json');
   if (busyDrift.length) loud.push(`busy app: ${busyDrift.map(l => l.component).join(', ')}`);
-  const busyNew = busy.leads.filter(l => NEW.includes(l.kind));
-  if (busyNew.length) loud.push(`busy app (visual): ${busyNew.map(l => l.kind).join(', ')}`);
   ok('drift, layout shift, reduced motion and the 0.9, 0.10 and 0.11 checks: no false alarms on the other fixtures or a busy app', loud.length === 0, loud.join(' | ') || '7 fixtures and 7 busy screens');
 }
 
 // 13. version.mjs --fetch refreshes a stale saved copy of the marketplace, so the Update button works
-{
+if (part('base')) {
   const home = mkdtempSync(join(tmpdir(), 'home-')), copy = join(home, '.claude', 'plugins', 'marketplaces', 'shipright-audit');
   const g = (args, cwd) => spawnSync('git', args, { cwd, encoding: 'utf8' });
   const head = g(['rev-parse', 'HEAD'], root).stdout.trim();
@@ -380,8 +386,8 @@ if (hasPw) {
     ok('version.mjs --fetch refreshes a stale saved copy', f.status === 0 && g(['rev-parse', 'HEAD'], copy).stdout.trim() === head, f.stdout.trim().slice(0, 60));
   } else ok('version.mjs --fetch refreshes a stale saved copy', true, 'SKIPPED: no git history');
 }
-r = run(['skills/shipright-audit/scripts/setup.mjs', '--check']);
-ok('setup.mjs reports Playwright', r.status === (hasPw ? 0 : 1), r.stdout.trim());
+if (part('base')) r = run(['skills/shipright-audit/scripts/setup.mjs', '--check']);
+if (part('base')) ok('setup.mjs reports Playwright', r.status === (hasPw ? 0 : 1), r.stdout.trim());
 
 for (const t of results) console.log(`${t.pass ? 'PASS' : 'FAIL'}  ${t.name}${t.note ? `  (${t.note})` : ''}`);
 const failed = results.filter(t => !t.pass).length;

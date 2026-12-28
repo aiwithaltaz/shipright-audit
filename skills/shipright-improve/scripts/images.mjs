@@ -1,5 +1,5 @@
-// Which pictures does a page use? Read from its HTML, with no browser. Shared by the gates of improve and
-// build and by shoot-mockups.mjs. Not a command.
+// Which pictures does a page use? Read from its HTML, with no browser. Shared by improve's
+// gate and shoot-mockups.mjs. Not a command.
 import { readFileSync } from 'node:fs';
 import { resolve, join, basename, extname } from 'node:path';
 
