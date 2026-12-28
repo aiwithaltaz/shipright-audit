@@ -444,6 +444,12 @@ if (hasPw) {
   await run14(ok, { hasPw });
 }
 
+// 32. Audit 0.14.1: the sign-in window waits while the app is still loading (tests/v14-1.mjs).
+{
+  const { run141 } = await import('./v14-1.mjs');
+  await run141(ok, { hasPw });
+}
+
 // 12. The gate runs from the command line with a relative path (the Windows bug in 0.3 skipped it silently)
 r = run(['skills/shipright-audit/scripts/check-stage.mjs', 'skills/shipright-audit/templates/pain-map.md']);
 ok('gate runs from the command line and fails an unfilled template', r.status === 1 && /^FAIL/.test(r.stdout), `exit ${r.status}`);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.1-beta.1 (2026-12-25)
+
+- **The sign-in window waits for you.** On an app that shows "Loading..." before its sign-in form, the window closed by itself before anyone could type, and opened again, a few times in a row. A page that is still loading or empty no longer counts as signed in, and when no form was seen the page must stay the same for 6 seconds first. A first step that asks only for an email counts as a sign-in form now.
+- When the window closed twice before the owner could sign in, the audit stops and asks.
+
 ## 0.14.0-beta.1 (2026-12-25)
 
 Improve made pages that were tidy, clear and easy to forget. It looked at a few competitors, drew 3 polite looks, and when the owner did not like them it polished. 0.14 gives it a real look hunt, one bold direction and one from outside the category, a way to start over, and images made for the app. The work on structure stays as it was.
