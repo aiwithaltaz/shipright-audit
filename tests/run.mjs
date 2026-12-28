@@ -111,6 +111,12 @@ if (hasPw) {
   const c = JSON.parse(readFileSync(join(cout, 'crawl.json'), 'utf8'));
   const drift = (c.label_drift || []).find(g => g.target.endsWith('#/form'));
   ok('crawler flags label drift', !!drift && drift.labels.includes('Start order') && drift.labels.includes('Order now'), drift ? drift.labels.join(' / ') : 'none found');
+  // The crawl's own findings reach the one list the reviewer reads.
+  const laud = mkdtempSync(join(tmpdir(), 'crawl-leads-'));
+  run(['skills/shipright-audit/scripts/crawl.mjs', 'tests/fixtures/mini-app/index.html', '--audit', laud]);
+  run(['skills/shipright-audit/scripts/leads.mjs', '--audit', laud]);
+  const drifted = JSON.parse(readFileSync(join(laud, 'leads.json'), 'utf8')).leads.find(l => l.lead === 'label-drift');
+  ok('label drift is a lead with its check', !!drifted && drifted.check === 'W5' && drifted.what.some(w => /"Start order"/.test(w) && /"Order now"/.test(w)), drifted ? drifted.what.join(' | ') : 'none');
   // 7b. Browser fallback: a browser that cannot start must not stop the audit
   const fb = spawnSync(process.execPath, ['skills/shipright-audit/scripts/crawl.mjs', 'tests/fixtures/mini-app/index.html', '--out', mkdtempSync(join(tmpdir(), 'fallback-'))], { cwd: root, encoding: 'utf8', env: { ...process.env, SHIPRIGHT_BROWSER: 'msedge' } });
   ok('scripts fall back when a browser will not start', fb.status === 0 && /crawl: \d+ screens/.test(fb.stdout), fb.status === 0 ? (fb.stderr.trim().split('\n').pop() || 'Edge started') : `exit ${fb.status}`);

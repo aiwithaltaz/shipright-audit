@@ -51,6 +51,7 @@ export function gather(audit) {
   const wide = crawl.screens.filter(s => s.sideways_scroll), loud = crawl.screens.filter(s => (s.console_errors || []).length);
   if (wide.length) raw.push({ id: 'S01', kind: 'sideways-scroll', what: `The page scrolls sideways on a phone`, pages: wide.map(s => s.url), widths: [390], shot: wide[0].shots.phone, dir: 'screens' });
   if (loud.length) raw.push({ id: 'S02', kind: 'console-error', what: `The browser reports an error: ${String(loud[0].console_errors[0]).slice(0, 120)}`, pages: loud.map(s => s.url), widths: [1280], dir: 'screens' });
+  for (const [i, d] of (crawl.label_drift || []).entries()) raw.push({ id: `S03.${i + 1}`, kind: 'label-drift', what: `${d.labels.length} names for one place: ${d.labels.slice(0, 5).map(l => `"${l}"`).join(', ')}`, pages: crawl.screens.filter(s => Object.values(d.where).some(ids => ids.includes(s.id))).map(s => s.url), widths: [1280], dir: 'screens' });
   for (const h of (((at('visual', 'visual.json') || {}).slop || {}).hits || [])) raw.push({ id: `slop ${h.sign}`, kind: 'slop', what: h.what, pages: h.pages, widths: [1280], dir: 'visual' });
 
   const byKind = new Map();

@@ -119,7 +119,7 @@ The one list of what the audit checks. `leads.md` already carries the rule, the 
 | W2 | The page name shows once | script: page-name-twice | The marked item in the menu | Drop it from the top bar | ui 9 |
 | W3 | A button says what happens: "Save changes", not "Submit" | eye | "OK" on a plain notice | A verb and the thing | ui 37; Apple HIG |
 | W4 | Words are the user's words, not the maker's | eye | A term every user of this trade knows | The word they would say out loud | Nielsen H2 |
-| W5 | One thing has one name, and one action one label | eye | A short form in a narrow place | Pick one, use it everywhere | Nielsen H4 |
+| W5 | One thing has one name, and one action one label | script: label-drift | A logo and Home, a menu item and the heading it opens, a short form in a narrow place | Pick one, use it everywhere | Nielsen H4 |
 | W6 | No hype, no invented numbers, reviews or logos, no fake "Live" dot | eye | A real number with its source | Say what it does, for whom | ui 38 |
 | W7 | No template words, no code and no notes for the developer in view | script: template-text | Words the user wrote | Fill in the real words or remove the part | ui 39 |
 | W8 | A heading on a work screen says how things stand: "12 waiting, 3 late" | eye | A page with nothing to count | Put the number in the heading | Nielsen H1 |
