@@ -17,7 +17,11 @@
 // It prints the profile path and the browser it used: the other scripts take that path as --profile and
 // reopen the same profile in the same browser, so they are signed in even when the app swaps its
 // sign-in token on every refresh. The saved session file (--session) is the fallback.
-// It saves once the page looks signed in (no password field, not on a login URL) twice in a row.
+// It saves once the page looks signed in (no sign-in form, not on a login URL) and has finished loading.
+// An app that says "Loading..." has no password field yet either, so a page that is still loading or empty
+// never counts. When no sign-in form was seen at all, the page must also stay the same for 6 seconds: the
+// form may still be on its way. (Before 0.14.1 the window closed while such an app was loading, before the
+// owner could type.)
 // A public start page that still shows a "Sign in" or "Log in" link does not count: the owner has not
 // signed in yet, and saving then would save a signed-out session.
 // Closing the window saves only if it was signed in by then.
@@ -86,7 +90,28 @@ const stillPublic = async () => {
     return [...document.querySelectorAll('a, button, [role=button], [role=link]')].some(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && re.test((el.innerText || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim()); });
   }, SIGN_IN_LINK.source).catch(() => false);
 };
-const looksSignedIn = async () => (await signedInOn(page)) && !(await stillPublic());
+// What the page shows now: still loading or empty, or the first step of a sign-in that asks only for an email.
+const pageNow = () => page.evaluate(() => {
+  const shown = el => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && Number(s.opacity) > 0.05; };
+  const all = q => [...document.querySelectorAll(q)].filter(shown), text = (document.body?.innerText || '').replace(/\s+/g, ' ').trim();
+  const words = /\b(loading|please wait|one moment|just a moment|signing (you )?in|checking your)\b/i, busy = '[aria-busy="true"], [role="progressbar"], [class*="spinner" i], [class*="skeleton" i], [class*="shimmer" i], [data-loading="true"]';
+  const fields = all('input:not([type=hidden]):not([type=checkbox])'), step = /^(continue|next|sign in|log in|email me\b.*|(send|get)\b.*\b(code|link))$/i;
+  return {
+    loading: (!text && !all('button, a, input, img, canvas, svg').length) || (text.length < 300 && words.test(text)) || all(busy).length > 0,
+    emailStep: fields.length === 1 && fields[0].matches('[type=email], [autocomplete*=username], [autocomplete*=email], [name*=email i]') && text.length < 600 && all('button, [type=submit]').some(b => step.test((b.innerText || b.value || '').trim())),
+    key: `${location.pathname}|${text.length}`,
+  };
+}).catch(() => null);
+let sawForm = false, formGone = Date.now(), sameSince = Date.now(), key = null;
+const looksSignedIn = async () => {
+  const now = await pageNow();
+  if (!now) return false;
+  if (!(await signedInOn(page)) || now.emailStep || await stillPublic()) { sawForm = true; key = null; formGone = sameSince = Date.now(); return false; }
+  if (now.key !== key) { key = now.key; sameSince = Date.now(); }
+  // A page that never stops loading must not keep the owner waiting for ever.
+  if (now.loading && Date.now() - formGone < (sawForm ? 20000 : 45000)) { sameSince = Date.now(); return false; }
+  return sawForm || Date.now() - sameSince >= 6000;
+};
 const save = async state => {
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, JSON.stringify(state, null, 2));

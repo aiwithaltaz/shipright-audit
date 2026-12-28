@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.15.0-beta.1 (2026-12-28)
+
+"Audit your app, get a fix pack, paste it in." The audit is the main product now. It sees more, asks less, and ends in something you can use the same minute.
+
+- **A fix pack.** `fix-pack.md` holds every fix as text for your coding tool, in parts of at most 8: where, what to do, what must stay, how to check it. `report.html` shows the same with pictures and Copy buttons. They replace `pain-map.md`.
+- **Every screen.** Tabs and menus without an address of their own are screens too, and every script measures all of them. 0.14 measured only the first one in such an app.
+- **Every control.** Each one ends as opened, the same as another, held for safety, or could not be opened, with the reason.
+- **One list of checks** (`references/checks.md`). Every rule of `ui-rules.md` is in it. New ones that scripts measure: the arrow on the edge, uneven padding, buttons that don't line up, a grey line around a clicked button, content that jumps, a message that says "nothing here" while it is still loading, menus the bar covers, and more.
+- **Craft problems are findings.** Four kinds: Broken, Hard to use, Looks unfinished, Missing. One finding per cause, no limit on the number. A craft problem on every screen is never "polish".
+- **A table that sticks out of its card** is a lead from the first few pixels. Before, only buttons and chips were measured.
+- **Fields that fit.** A phone number field that opens the full keyboard, a code or ZIP field with up and down arrows, and a phone number that stays 2025550142 instead of (202) 555-0142 are leads now, also in dialogs. `ui-rules.md` got 2 rules for it, 61 in all.
+- **Private data stays private.** Names, emails, phone numbers, private links and keys are hidden in the text and covered in the pictures. The folders with raw screenshots say: do not share.
+- **One question, in the first message.** After that it only stops for a sign-in, a cost over your limit, or a danger.
+- **Less to read for the AI.** The skill went from about 14,000 words to under 3,000, the scripts run side by side, and one ranked list replaces a report per script.
+- **`--deep`** for 3 more looks at every screen, more comparisons and every component standard.
+- **Build is gone.** It wrote the approved design into your app, step by step. In the run we measured, improve and build together used about 9 times the tokens of the audit, and all the questions along the way came from them. The coding tool you already use can do the same job when it gets clear instructions. So we make the instructions better instead: the fix pack after an audit, and improve's plan after a redesign. The last version with Build is 0.14.1, under the tag `build-last`.
+- **Improve** does the same as before. It reads new and old audits, and its last line says to paste the plan into your coding tool.
+- **The re-check** reads audits from before 0.15 too.
+- **Tests** run side by side. The tests of Build and of the old pain map gate went away with them.
+
+## 0.14.1-beta.1 (2026-12-25)
+
+- **The sign-in window waits for you.** On an app that shows "Loading..." before its sign-in form, the window closed by itself before anyone could type, and opened again, a few times in a row. A page that is still loading or empty no longer counts as signed in, and when no form was seen the page must stay the same for 6 seconds first. A first step that asks only for an email counts as a sign-in form now.
+- When the window closed twice before the owner could sign in, the audit stops and asks.
+
 ## 0.14.0-beta.1 (2026-12-25)
 
 Improve made pages that were tidy, clear and easy to forget. It looked at a few competitors, drew 3 polite looks, and when the owner did not like them it polished. 0.14 gives it a real look hunt, one bold direction and one from outside the category, a way to start over, and images made for the app. The work on structure stays as it was.

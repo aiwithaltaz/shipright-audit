@@ -11,7 +11,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
-import { samplePainMap } from '../skills/shipright-audit/scripts/check-stage.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const S = join(root, 'skills', 'shipright-audit', 'scripts');
@@ -30,7 +29,7 @@ const say = pains => (pains || []).map(p => `${p.id} ${p.verdict}`).join(', ') |
 // the lead's own crop) and a Script leads table that maps V01..V03 to P01..P03.
 function painMap(leads, extraRows = []) {
   const rows = [...leads.map((l, i) => `| P0${i + 1} | ${String(l.what).replace(/\|/g, '/')} | Home, visual/${l.shot} | Everyone | Visual craft | 2 | layout | Found |`), ...extraRows];
-  return samplePainMap().replace(/(## Pains\n\|[^\n]*\n\|[^\n]*\n)[\s\S]*?(\n\n## Missing)/, `$1${rows.join('\n')}$2`)
+  return readFileSync(new URL('./fixtures/old-pain-map.md', import.meta.url), 'utf8').replace(/(## Pains\n\|[^\n]*\n\|[^\n]*\n)[\s\S]*?(\n\n## Missing)/, `$1${rows.join('\n')}$2`)
     + `\n## Script leads\n| Lead | Check | Decision |\n|---|---|---|\n${leads.map((l, i) => `| ${l.id} | ${l.kind} | P0${i + 1} |`).join('\n')}\n`;
 }
 

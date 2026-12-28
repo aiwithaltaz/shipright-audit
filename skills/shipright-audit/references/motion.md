@@ -1,8 +1,8 @@
 # Motion that feels made with care
 
-Read this in Step 5 when you judge motion (V26 in `references/visual-craft.md`). It says what premium motion looks like, so "the motion feels cheap" becomes something you can point at.
+Read this when the motion feels cheap. It says what premium motion looks like, so "the motion feels cheap" becomes something you can point at.
 
-**It is a guide, not the only correct style.** An app that moves in another way, and does it the same way everywhere, is fine. Compare the app with this page to find what to look at. Call something a pain only when it hurts the user (see "What to write").
+**It is a guide, not the only correct style.** An app that moves in another way, and does it the same way everywhere, is fine. Compare the app with this page to find what to look at. Call something a finding only when it hurts the user or looks unfinished (see "What to write").
 
 **Contents:** How to use it · The 9 marks · Numbers that go with them · What the script measures · What to check by eye · What to write · What not to do · Sources
 
@@ -11,7 +11,7 @@ Read this in Step 5 when you judge motion (V26 in `references/visual-craft.md`).
 1. Run `explore.mjs` as usual. It records how each dialog, drawer, panel, menu and tab appears and goes away, in the `## Motion` table of `explore/explore.md`. Under the table one line lists the curves that move things and the durations in use.
 2. Use the app for a minute with motion in mind: hover the navigation, press a button, switch a tab, open a menu, load a list. The script sees only what opens on a click. The rest needs your eyes.
 3. Compare what you saw with the 9 marks below.
-4. Decide every motion lead in Script leads, as with any lead. Write a pain only for what hurts.
+4. Decide every motion lead, as with any lead.
 
 ## The 9 marks
 
@@ -66,18 +66,18 @@ The script does not see these. Look for them on the main screens.
 
 ## What to write
 
-- **A pain needs harm.** The user waits (`motion-slow`), cannot act yet (it blocks the next action), sees a stutter (`motion-jank`), loses their place because content was pushed around (`motion-layout`), or has motion forced on them (`reduced-motion`). Cite the Motion table row and the screenshot.
-- **No system is a pain when it shows.** Three curves that look alike are a note for the developer. Dialogs that open at three plainly different speeds are a pain (V26, usually severity 1).
-- **A missing mark is not a pain.** No press spring, no stagger, no sliding pill: say it in the T9 row of the First impression (Detail and polish) and hand it to the improve step in the reply.
-- **Lens and severity:** V26. Usually 1 or 2. Use 3 when the wait or the stutter is on the main task.
-- Pain example: "Opening Filters takes 600ms and its checkboxes take no click until it ends. A user who knows what they want has to wait every time."
-- Keep example: "Every menu opens from the corner of its button in 150ms on the same curve. It always shows where it belongs."
+- **It hurts when** the user waits (`motion-slow`), cannot act yet (it blocks the next action), sees a stutter (`motion-jank`), loses their place because content was pushed around (`motion-layout`), or has motion forced on them (`reduced-motion`). That is **Hard to use**.
+- **No system looks unfinished when it shows.** Three curves that look alike are a note for the developer. Dialogs that open at three plainly different speeds are a finding, usually severity 1.
+- **A missing mark is not a finding by itself.** No press spring, no stagger: that is what the improve step adds. Boxes and highlights that jump are one (check B11).
+- **Severity:** usually 1 or 2. Use 3 when the wait or the stutter is on the main task.
+- Example: "Opening Filters takes 600ms and its checkboxes take no click until it ends. A user who knows what they want has to wait every time."
+- Something great: "Every menu opens from the corner of its button in 150ms on the same curve. It always shows where it belongs."
 
 ## What not to do
 
 - Do not call another style wrong. A calm tool with fades only, a playful app with bigger springs and a dense tool with almost no motion can all be well made.
 - Do not flag a duration for being long. Flag the wait or the block.
-- Do not ask for more motion to fix a usability pain. Motion explains a change. It does not repair a confusing one.
+- Do not ask for more motion to fix something that is hard to use. Motion explains a change. It does not repair a confusing one.
 - Do not quote the numbers on this page as rules the app broke.
 - Do not flag a loop for being linear, or a box for changing size.
 

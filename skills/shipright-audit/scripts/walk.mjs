@@ -36,7 +36,7 @@
 //   - Those steps run once, at 1280. The 390 walk stops there, so the app gets one test message, not two.
 //   - After an owner-approved click or key press it waits for the result to settle (a streaming answer
 //     included), then checks the result at 1280 and at 390: media that never loaded, clipped text, and
-//     action buttons with no name. Each problem is a lead (W-...) to decide in the pain map's Script leads.
+//     action buttons with no name. Each problem is a lead (W-...). leads.mjs lists them all.
 //   - walk.json and walk.md list every owner-approved action under "used_actions": copy them into
 //     Left behind and count them in the header's "Used as a user: yes (N actions)".
 //   - The owner's limits: when the owner said "yes, but ...", the audit writes <audit>/use-limits.json
@@ -52,11 +52,13 @@
 //     question to ask. Stop and ask the owner in the chat before you skip the step. Their yes goes
 //     on that one step as "cost_ok": "<the owner's words>", or as a higher "spend" in the limits file.
 //     walk.json lists what was spent and what was held under "spend".
+// Forms in the middle of a job (new in 0.15): after each step the fields on the screen are checked. Does each
+// one open the right keyboard on a phone, and does a phone number stay bare digits? Each problem is a lead.
 // Writes <out>/<width>-NN.png per step, walk.json (full log, and since 0.11.1 the plan's steps, so a
 // re-check can walk to the same screen again) and walk.md (summary table).
 // Needs Node 18+ and Playwright with Chromium. Exit 0 walk finished at both widths, 1 a width broke, 2 usage.
 import { createRequire } from 'node:module';
-import { openContext, signInFlags, settle, normUrl, analyzeScript, mergeLeads, useLimits, heldBy, holdText, holdFields, auditFolder, landedOn, DANGER, CHANGES, CLICK_KIND, COST_TEXT, COST_TEXT_AT_CURSOR, costCheck, spendLimit, askCost, SPENDS, outsideSource, guardOutside, guardReady, notFollowedList, notFollowedNote } from './browser.mjs';
+import { openContext, signInFlags, settle, viewsOn, normUrl, analyzeScript, mergeLeads, useLimits, heldBy, holdText, holdFields, auditFolder, landedOn, DANGER, CHANGES, CLICK_KIND, COST_TEXT, COST_TEXT_AT_CURSOR, costCheck, spendLimit, askCost, SPENDS, outsideSource, guardOutside, guardReady, notFollowedList, notFollowedNote } from './browser.mjs';
 import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, statSync, readdirSync } from 'node:fs';
 import { resolve, join, dirname, extname, sep, basename } from 'node:path';
@@ -162,6 +164,19 @@ async function settleResult(page) {
   }
   return false;
 }
+// The fields on this step, once per field and problem. It only looks: nothing is typed that the plan did not type.
+const craftSrc = readFileSync(new URL('./craft-page.js', import.meta.url), 'utf8'), fieldsSeen = new Set();
+async function fieldCheck(page, width, n) {
+  const res = await page.evaluate(`(() => { ${craftSrc}\n return SHIPRIGHT_CRAFT({ quick: true, fields: true }); })()`).catch(() => null);
+  for (const f of res ? res.findings : []) {
+    const once = `${width}|${f.kind}|${f.what}`;
+    if (fieldsSeen.has(once)) continue;
+    fieldsSeen.add(once);
+    const shot = `${width}-${String(n).padStart(2, '0')}-${f.kind}-${fieldsSeen.size}.png`;
+    await page.locator(`[data-srh="${f.mark}"]`).first().screenshot({ path: join(outDir, shot), timeout: 3000 }).catch(() => null);
+    resultFindings.push({ id: `W${resultFindings.length + 1}`, page: page.url(), width, kind: f.kind, what: f.what, group: `${f.kind}|${f.what}`, detail: f.detail, shot: existsSync(join(outDir, shot)) ? shot : `${width}-${String(n).padStart(2, '0')}.png` });
+  }
+}
 // The checks from "open existing results", on the result an owner-approved action just produced.
 async function checkResult(page, n, width) {
   for (const w of [width, ...WIDTHS.filter(x => x !== width)]) {
@@ -180,7 +195,7 @@ async function checkResult(page, n, width) {
 async function walkAt(opened, startUrl, width) {
   const viewport = { width, height: width === 390 ? 844 : 800 };
   const own = opened.mode === 'profile' ? null : await opened.browser.newContext({ viewport, ...(opened.mode === 'session' ? { storageState: carried || await opened.context.storageState() } : {}) });
-  if (own) await guardOutside(own, startUrl, 'walk');
+  if (own) { viewsOn(own); await guardOutside(own, startUrl, 'walk'); }
   const page = await (own || opened.context).newPage();
   await guardReady(page);
   await page.setViewportSize(viewport);
@@ -277,7 +292,7 @@ async function walkAt(opened, startUrl, width) {
       if (s.do === 'click' || s.do === 'press') { entry.result_settled = await settleResult(page); await checkResult(page, n, width); }
     }
     entry.url = page.url(); entry.h1 = await h1(page);
-    if (s.do !== 'note') entry.shot = await shot(n);
+    if (s.do !== 'note') { entry.shot = await shot(n); await fieldCheck(page, width, n); }
     log.push(entry);
     if (entry.held) { heldAt = n; break; }
     if (!entry.ok && s.do !== 'expect') { brokeAt = n; break; }
@@ -311,7 +326,7 @@ const md = [`# Walk: ${report.task}`, '', `Desktop: ${state(d)}, ${d.actions} ac
   '| Step | Action | 1280 | 390 |', '| --- | --- | --- | --- |',
   ...plan.steps.map((s, i) => `| ${i + 1} | ${s.do} ${(s.text || s.field || s.to || s.key || '').replace(/\|/g, '/')} | ${cell(d, i + 1)} | ${cell(p, i + 1)} |`)];
 if (usedActions.length) md.push('', '## Used as a user (the owner said yes)', '', `${usedActions.length} action(s). List each one in Left behind and count them in the header's "Used as a user: yes (N actions)".`, '', ...usedActions.map(a => `- Step ${a.step}: ${a.do} "${a.target}"${a.value !== undefined ? `, value "${a.value}"` : ''}`));
-if (usedActions.length) md.push('', '## Result checks (decide each lead in Script leads)', '', '| Lead | Check | What it found | Widths | Screenshot |', '| --- | --- | --- | --- | --- |', ...(leads.length ? leads.map(l => `| ${l.id} | ${l.kind} | ${l.what.replace(/\|/g, '/')} | ${l.widths.join(', ')} | ${l.shot || 'none'} |`) : ['| none | | The result loaded its media, no text was cut off and every action had a name | | |']), '', 'Open the `*-result.png` screenshots too: the checks cannot judge whether the result is right.');
+if (usedActions.length || leads.length) md.push('', '## Result checks (decide each lead in Script leads)', '', '| Lead | Check | What it found | Widths | Screenshot |', '| --- | --- | --- | --- | --- |', ...(leads.length ? leads.map(l => `| ${l.id} | ${l.kind} | ${l.what.replace(/\|/g, '/')} | ${l.widths.join(', ')} | ${l.shot || 'none'} |`) : ['| none | | The result loaded its media, no text was cut off and every action had a name | | |']), '', 'Open the `*-result.png` screenshots too: the checks cannot judge whether the result is right.');
 const money = (n, unit) => (unit === 'usd' ? `$${n}` : `${n} ${unit}`);
 if (spent.length || spendHeld.length) md.push('', '## What it cost', '', `The owner's limit: ${Object.entries(spendCap).map(([u, n]) => money(n, u)).join(', ')}${limits && limits.spend ? '' : ' (the owner named no other limit, so under $1 or 10 credits, as the first question says)'}.`, '',
   ...spent.map(x => `- Step ${x.step}: "${x.target}" cost ${x.shown || 'an amount the app did not show'}${x.owner_said ? ` (the owner said: "${x.owner_said}")` : ''}. List it in Left behind.`),

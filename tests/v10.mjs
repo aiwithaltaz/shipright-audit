@@ -11,7 +11,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { check, samplePainMap } from '../skills/shipright-audit/scripts/check-stage.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const S = 'skills/shipright-audit/scripts/';
@@ -50,47 +49,7 @@ async function serveLive(file = 'tests/fixtures/continue-app/index.html') {
 
 export async function run10(ok, { hasPw, only = [] } = {}) {
   const want = g => !only.length || only.includes(g);
-  const good = samplePainMap();
 
-  // Steps 2, 3 and 12, and the gate parts of 8, 9 and 11: the gate and the documents.
-  if (want('gate')) {
-    const st = runSync([S + 'check-stage.mjs', '--self-test']);
-    ok('gate self-test passes, with the 0.10 cases in it', st.status === 0 && !/FAIL/.test(st.stdout) && /0\.10(?: and 0\.11)? checks: \d+ cases/.test(st.stdout), st.stdout.split('\n').filter(l => /FAIL/.test(l)).join(' | ') || `exit ${st.status}`);
-    const selfTest = read(S + 'check-stage.mjs');
-
-    // Step 2. Keeps are guesses too.
-    const newKeep = good.replace('| K2 | Steps | Clear | Book | First step (Category conventions) |', '| K2 | AI cut list | One click cuts or keeps a line | Editor | no convention |');
-    const noLine = check(newKeep), withLine = check(newKeep.replace('| Editor | no convention |', '| Editor | no convention. How to use: "Click a line to cut or keep it" |'));
-    ok('Keeps: the gate fails a Keep marked "no convention" that quotes no how-to line, and passes one that quotes it',
-      newKeep !== good && noLine.length === 1 && /Keeps K2: this Keep is marked "no convention"/.test(noLine[0]) && withLine.length === 0, [...noLine, ...withLine].join(' | ').slice(0, 200));
-    ok('Keeps: both cases are in the gate self-test', /a "no convention" Keep that quotes no how-to line fails/.test(selfTest) && /a "no convention" Keep that quotes the on-screen how-to line passes/.test(selfTest));
-    ok('Keeps: a two-word quote is not a how-to line', check(newKeep.replace('| Editor | no convention |', '| Editor | no convention. How to use: "Click it" |')).some(e => /Keeps K2/.test(e)));
-
-    // Step 3. Users can change what the AI decided.
-    const skill = read('skills/shipright-audit/SKILL.md'), tpl = read('skills/shipright-audit/templates/pain-map.md'), agents = read('AGENTS.md');
-    const step = (skill.split('## Step 4c')[1] || '').split('\n## ')[0];
-    ok('AI control: SKILL.md has the step with its 3 questions', /Can the user change each choice the AI made\?/.test(step) && /at the level they work at/.test(step) && /add a choice of their own/.test(step) && /^1\. /m.test(step) && /^3\. /m.test(step) && /"AI control"/.test(step), `${step.length} chars`);
-    ok('AI control: the template has the "AI control" lens, the AI choices table and the AI features column', /"AI control"/.test(tpl) && /## AI choices\n[\s\S]*\| Feature \| What it decides \| Can the user change it \| At what level[^|]*\| Can they add their own \|/.test(tpl) && /\| Screenshots \(1280 and 390\) \| AI features \|/.test(tpl));
-    const aiScreen = good.replace('screens/home-1280.png, screens/home-390.png | none |', 'screens/home-1280.png, screens/home-390.png | Auto-cut, Draft reply |');
-    const table = '\n## AI choices\n| Feature | What it decides | Can the user change it | At what level | Can add their own |\n|---|---|---|---|---|\n| Auto-cut | Which lines to cut | Yes | A word or a line | Yes: select any text and cut it |\n| Draft reply | The whole reply text | No: P01 | The whole draft only | No: P01 |\n';
-    const none = check(aiScreen), one = check(aiScreen + table.replace(/\| Draft reply .*\n/, '')), both = check(aiScreen + table);
-    ok('AI control: the gate wants a row in AI choices for each AI feature named in Screens',
-      aiScreen !== good && none.some(e => /Missing section "## AI choices"/.test(e)) && one.length === 1 && /"Draft reply", but it has no row/.test(one[0]) && both.length === 0, [...none, ...one, ...both].join(' | ').slice(0, 240));
-    ok('AI control: a "No" must name its pain', check(aiScreen + table.replace(/No: P01/g, 'No')).some(e => /lens "AI control"/.test(e)));
-
-    // Step 12. The look is handed to "improve".
-    const line = "The look is basic in places (T5, T8, T9). That's a redesign job: ShipRight's improve step will handle it.";
-    const reply = skill.split('## The reply')[1] || '';
-    ok('taste: the reply template has the hand-off line, word for word', reply.includes(line) && agents.includes(line));
-    const low = good.replace(/\| (T[589]) Area \| 3 \|/g, '| $1 Area | 2 |');
-    ok('taste: the gate asks for no pains for 3 taste scores of 2', low !== good && (low.match(/Area \| 2 \|/g) || []).length === 3 && !/Taste: T/.test(low) && check(low).length === 0, check(low).join(' | ').slice(0, 200));
-
-    // Steps 8, 9 and 11 at the gate (the scripts are tested below and in their own files).
-    ok('the template has "Test on a real phone" under Not verified, the Re-check table and the not-followed line',
-      /## Not verified[\s\S]*### Test on a real phone/.test(tpl) && /## Re-check\n/.test(tpl) && /leads to <host> sign-in, not followed/.test(tpl) && /Re-check of:/.test(tpl));
-    ok('SKILL.md and AGENTS.md say how to run a re-check and where an audit goes inside ShipRight\'s own source',
-      /## Re-check mode/.test(skill) && /recheck\.mjs/.test(skill) && /--recheck/.test(skill) && /~\/shipright-audits\//.test(skill) && /recheck\.mjs/.test(agents) && /~\/shipright-audits/.test(agents) && /--recheck/.test(read('commands/audit.md')) && /--recheck/.test(read('README.md')));
-  }
 
   // Step 4. Lists with statuses.
   if (want('status') && hasPw) {
@@ -173,13 +132,6 @@ export async function run10(ok, { hasPw, only = [] } = {}) {
         app.outsideHits.length === 0 && (cj.not_followed || []).length === 1 && nf.host === app.host && nf.note === `leads to ${app.host} sign-in, not followed` && md.includes(`leads to ${app.host} sign-in, not followed`)
         && (cj.screens || []).length >= 1 && !(cj.screens || []).some(s => String(s.url).includes(app.host)) && r.code === 0,
         `outside host got ${app.outsideHits.length} request(s) · not_followed: ${JSON.stringify(cj.not_followed || []).slice(0, 160)} · ${(cj.screens || []).length} screen(s) · exit ${r.code} ${r.err.split('\n').filter(l => /Error/.test(l))[0] || ''}`);
-      // The gate then wants the host named in Not verified.
-      const audit = tmp('v10-gate');
-      mkdirSync(join(audit, 'screens'));
-      for (const f of ['home-1280.png', 'book-1280.png', 'home-390.png']) writeFileSync(join(audit, 'screens', f), '');
-      writeFileSync(join(audit, 'screens', 'crawl.json'), JSON.stringify({ not_followed: cj.not_followed || [] }));
-      ok('outside sign-in: the gate wants the host named in Not verified',
-        check(good, audit).some(e => e.includes(`leads to ${app.host} sign-in, not followed`)) && check(good.replace('- Screen reader behavior', `- Screen reader behavior\n- Connect calendar: leads to ${app.host} sign-in, not followed`), audit).length === 0);
       app.stop();
     }
     // The walker does not follow one either, when a plain link leads there.
@@ -250,7 +202,7 @@ export async function run10(ok, { hasPw, only = [] } = {}) {
     // The written rules say the same as the scripts: the cost rule, the limit, and the never-touch list.
     {
       // SKILL.md writes money as \$1 (0.11.1): read it as Claude Code shows it, with the escape gone.
-      const skill = readFileSync(join(root, 'skills/shipright-audit/SKILL.md'), 'utf8').replace(/\\\$/g, '$'), agents = readFileSync(join(root, 'AGENTS.md'), 'utf8');
+      const skill = ['SKILL.md', 'references/using-it.md'].map(f => readFileSync(join(root, 'skills/shipright-audit', f), 'utf8')).join('\n').replace(/\\\$/g, '$'), agents = readFileSync(join(root, 'AGENTS.md'), 'utf8');
       const both = re => re.test(skill) && re.test(agents);
       const said = [
         [both(/Before any action that spends, read the cost the app shows \(credits or \$\)/), 'the cost rule'],

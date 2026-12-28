@@ -25,7 +25,7 @@
 //     pointer is on them. At 1280 only: a phone has no hover.
 //   - disabled-looks-enabled: a disabled control that looks the same as an enabled one of its kind.
 //   - no-selected-state: a set of tabs or segments where no option looks picked.
-//   Focus is checked by hand (references/accessibility.md), and labels on text fields by explore.mjs.
+//   Focus is checked by hand, and labels on text fields by explore.mjs.
 //   States that need use: only with --use (the owner said yes), at the first width, once per field
 //   - silent-submit: it types one clearly fake value ("shipright-test") into a passcode or code field,
 //     once, submits it with the field's own button (or Enter when it has none), and waits 3 seconds.
@@ -37,7 +37,7 @@
 //     Each other option is picked once, every check above runs on what appeared (no-submit included,
 //     and a passcode it shows follows the typing rules below), and the first option is put back. Each
 //     option that revealed something is listed under "Options that reveal more" and as a mode switch
-//     ("modes"), so the pain map judges it. An option with a risky, spending or never-touch name, or
+//     ("modes"), so leads.md asks about it. An option with a risky, spending or never-touch name, or
 //     one the owner's limits hold, is not picked.
 //   - Never typed into, with or without --use: an account password, a sign-in or verification code,
 //     a card or bank field, an API key, token or secret, any field on a sign-in or payment page or
@@ -47,8 +47,7 @@
 // one submit of a code field with --use), or, on a live app, controls whose effect is unknown.
 //
 // Writes components.json, components.md and U##-*.png crops to <audit>/components. Leads are U##:
-// decide each one in the pain map's Script leads. components.md also prints the "Components checked"
-// table for the pain map: component, where, parts missing, states missing, verdict.
+// leads.mjs lists them all. components.md also lists each component found: where, parts and states missing.
 // Exit 0 ran, 2 usage or missing Playwright, 3 the app signed us out.
 import { openContext, signInFlags, openTarget, pagesToVisit, widthsFlag, viewportFor, mergeLeads, settle, auditPaths, landedOn, shootFinding, uncover, parkMouse, dialogList, dialogNote, notFollowedList, notFollowedNote, useLimits, heldBy, holdText, holdFields, costsIn, neverTouch, DANGER, CHANGES, SPENDS } from './browser.mjs';
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
@@ -620,21 +619,21 @@ const KIND = { 'no-submit': 'Field with no submit control', 'silent-submit': 'Su
 const cellOf = t => String(t).replace(/\|/g, '/');
 const where = pages => pages.slice(0, 3).join(', ') + (pages.length > 3 ? ` and ${pages.length - 3} more` : '');
 const md = ['# Components checked', '', `${urls.length} screen(s) at ${widths.join(' and ')} wide${opened.mode !== 'none' ? `, signed in with ${opened.label}` : ''}, ${table.length} kind(s) of component found, ${leads.length} lead(s).`, '',
-  'Every lead below must appear in the pain map\'s **Script leads** table: as a pain (P##, lens "Component: <name>"), or as Rejected with the reason you saw on the crop. The gate checks this.', '',
+  '`leads.md` lists every lead below, with its fix.', '',
   '| Lead | Check | What it saw | Widths | Pages | Screenshot |', '| --- | --- | --- | --- | --- | --- |',
   ...(leads.length ? leads.map(l => `| ${l.id} | ${KIND[l.kind] || l.kind} | ${cellOf(l.what)} | ${l.widths.join(', ')} | ${l.pages.join(', ')} | ${l.shot || 'none'} |`) : ['| none | | Every part and state this script can measure is there | | | |']),
-  '', '## Components checked (copy this table into the pain map)', '',
-  'One row per kind of component found. The script fills the parts and states it can measure. Judge the rest by eye with `references/components.md` (anatomy, states, behavior, accessibility), add what you find, then write the verdict: `Pass`, the pain ID, or `Not verified:` and why. A row with a part or state missing cannot say Pass.', '',
-  '| Component | Where | Parts missing | States missing | Verdict |', '| --- | --- | --- | --- | --- |',
-  ...(table.length ? table.map(r => `| ${r.component} | ${where(r.pages)} (${r.instances} on one screen) | ${r.parts_missing.join(', ') || 'none measured'}${r.leads.length ? ` (${r.leads.join(', ')})` : ''} | ${r.states_missing.join(', ') || 'none measured'} | |`) : ['| none found | | | | |']),
+  '', '## Components found', '',
+  'One row per kind of component found. The script fills the parts and states it can measure. Judge the rest by eye with `references/components.md` (anatomy, states, behavior, accessibility) when the audit runs with `--deep`, or when a component is what the app is about.', '',
+  '| Component | Where | Parts missing | States missing |', '| --- | --- | --- | --- |',
+  ...(table.length ? table.map(r => `| ${r.component} | ${where(r.pages)} (${r.instances} on one screen) | ${r.parts_missing.join(', ') || 'none measured'}${r.leads.length ? ` (${r.leads.join(', ')})` : ''} | ${r.states_missing.join(', ') || 'none measured'} |`) : ['| none found | | | |']),
   '', '## Fields typed into', ''];
 if (!USE) md.push('None: this run had no `--use`. After the owner\'s yes, run it again with `--use`: it types one fake value ("shipright-test") into each passcode or code field, once, and records what the app shows.');
 else if (!typed.length) md.push('None: no passcode or code field that may be typed into was found.');
-else md.push('Each of these is one action for the header\'s "Used as a user" count, and goes in Left behind.', '', '| Page | Field | Typed | Sent with | What the app showed | Emptied again |', '| --- | --- | --- | --- | --- | --- |', ...typed.map(t => `| ${t.page} | ${cellOf(t.field)} | ${t.value} | ${t.submitted_with} | ${cellOf(t.result)} | ${t.emptied ? 'yes' : 'no'} |`));
+else md.push('Each of these goes in `left_behind` of findings.json.', '', '| Page | Field | Typed | Sent with | What the app showed | Emptied again |', '| --- | --- | --- | --- | --- | --- |', ...typed.map(t => `| ${t.page} | ${cellOf(t.field)} | ${t.value} | ${t.submitted_with} | ${cellOf(t.result)} | ${t.emptied ? 'yes' : 'no'} |`));
 md.push('', '## Options that reveal more', '');
 if (!USE) md.push('None picked: this run had no `--use`. After the owner\'s yes, run it again with `--use`: it picks each other option of a radio group, segmented control or dropdown once, checks what appears, and puts the first option back. Picking an option is not typing and not spending.');
 else if (!reveals.length) md.push('No radio group, segmented control or short dropdown was found.');
-else md.push('Each option picked is one action for the header\'s "Used as a user" count, and goes in Left behind with whether the first option is back. An option that showed something is a mode switch: give it a row in the pain map\'s **Mode switches** table.', '', '| Page | Control | Was | Picked | What appeared | Leads | Back |', '| --- | --- | --- | --- | --- | --- | --- |', ...reveals.map(r => `| ${r.page} | ${cellOf(r.control)} | ${cellOf(r.was)} | ${cellOf(r.option)} | ${r.skipped ? `not picked: ${cellOf(r.skipped)}` : cellOf(r.revealed.join(', ') || 'nothing new')} | ${r.leads.join(', ')} | ${r.skipped ? '' : r.put_back ? 'yes' : '**NOT BACK**'} |`));
+else md.push('An option that is NOT BACK goes in `left_behind` of findings.json. An option that showed something is a mode switch: `leads.md` names it.', '', '| Page | Control | Was | Picked | What appeared | Leads | Back |', '| --- | --- | --- | --- | --- | --- | --- |', ...reveals.map(r => `| ${r.page} | ${cellOf(r.control)} | ${cellOf(r.was)} | ${cellOf(r.option)} | ${r.skipped ? `not picked: ${cellOf(r.skipped)}` : cellOf(r.revealed.join(', ') || 'nothing new')} | ${r.leads.join(', ')} | ${r.skipped ? '' : r.put_back ? 'yes' : '**NOT BACK**'} |`));
 if (notTyped.length) md.push('', '### Fields not typed into', '', '| Page | Field | Why |', '| --- | --- | --- |', ...notTyped.map(t => `| ${t.page} | ${cellOf(t.field)} | ${cellOf(t.why)} |`));
 md.push(...dialogNote(local));
 md.push(...notFollowedNote(local));

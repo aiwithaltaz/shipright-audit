@@ -12,11 +12,11 @@
 //            same site is looked for in ~/shipright-audits/docs/shipright/audits/ (SHIPRIGHT_AUDITS_HOME
 //            replaces ~/shipright-audits), in ./docs/shipright/audits/ and next to the new audit folder.
 //            Folders are named <YYYY-MM-DD>-<site>: same <site>, an earlier or equal date, not the new
-//            folder itself. Two on one day: the one whose pain-map.md is newest.
+//            folder itself. Two on one day: the one that was finished last.
 // --verdicts the reviewer's verdicts for rows the script could not decide: Fixed, Partly fixed or
 //            Still there. They are kept in recheck.json, so a later run keeps them unless it names
 //            the pain again.
-// Reads, from the earlier folder: pain-map.md (the Pains table and the Script leads table), the leads in
+// Reads, from the earlier folder: findings.json, or pain-map.md of an audit before 0.15 (the pains and the leads they stand on), the leads in
 // visual.json, explore.json, samples.json, consistency.json, components.json, surface.json (0.11) and
 // each walk.json, crawl.json, and the
 // screenshots the pains cite. It never moves, renames or edits anything in the earlier folder.
@@ -50,6 +50,7 @@
 //   recheck.md                         first line "<N> of <M> fixed, <K> new", then the tables
 // Prints one line: recheck: 2 of 3 fixed, 1 still there, 1 new · <folder>
 // Exit 0 ran, 2 usage, missing Playwright or nothing to compare with, 3 the app signed us out.
+import { parse, auditText, auditFile } from './findings.mjs';
 import { openContext, signInFlags, openTarget, auditFolder, settle, viewportFor, uncover, normUrl, landedOn, shootFinding, dialogList, dialogNote, DANGER, CHANGES } from './browser.mjs';
 import { topOf, shootPair } from './pair.mjs';
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, mkdirSync, copyFileSync, rmSync, realpathSync } from 'node:fs';
@@ -84,8 +85,8 @@ function latestEarlier() {
     let names = [];
     try { names = readdirSync(place); } catch {}
     for (const n of names) {
-      const dir = join(place, n), it = named(dir), map = join(dir, 'pain-map.md');
-      if (!it || it.site !== me.site || it.date > me.date || real(dir) === real(audit) || !existsSync(map)) continue;
+      const dir = join(place, n), it = named(dir), map = auditFile(dir);
+      if (!it || it.site !== me.site || it.date > me.date || real(dir) === real(audit) || !map) continue;
       found.set(real(dir), { dir, date: it.date, at: statSync(map).mtimeMs });
     }
   }
@@ -98,23 +99,12 @@ if (args.includes('--recheck') && (!wanted || wanted.startsWith('--'))) stop('--
 const earlier = !wanted || wanted === 'latest' ? latestEarlier() : resolve(wanted);
 if (!existsSync(earlier) || !statSync(earlier).isDirectory()) stop(`the earlier audit folder ${earlier} does not exist.`);
 if (real(earlier) === real(audit) || (real(earlier) + sep).startsWith(real(audit) + sep) || (real(audit) + sep).startsWith(real(earlier) + sep)) stop('--recheck must be another folder than --audit: the earlier audit is never written to.');
-if (!existsSync(join(earlier, 'pain-map.md'))) stop(`the earlier audit ${earlier} has no pain-map.md, so there are no pains to check again.`);
+const earlierFile = auditFile(earlier);
+if (!earlierFile) stop(`the earlier audit ${earlier} has no findings.json (and no pain-map.md), so there is nothing to check again.`);
 
 // ---- The earlier pain map: the Pains table and the Script leads table -----------------------------
-// Read the way check-stage.mjs reads it: "## Heading" sections, the first table in each.
-function readPainMap(file) {
-  const sections = {};
-  let current = '_header';
-  for (const line of readFileSync(file, 'utf8').split('\n')) {
-    const h = line.match(/^##\s+(.+?)\s*$/);
-    if (h) { current = h[1].trim(); sections[current] = []; continue; }
-    (sections[current] ??= []).push(line);
-  }
-  const table = lines => {
-    const rows = (lines || []).filter(l => l.trim().startsWith('|')).map(l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim()));
-    if (rows.length < 2) return { head: rows[0] || [], rows: [] };
-    return { head: rows[0].map(h => h.toLowerCase()), rows: rows.slice(2).filter(r => r.some(c => c)) };
-  };
+function readPainMap(text) {
+  const { sections, table: read } = parse(text), table = lines => read(lines || []);
   const cell = (t, row, name, fallback) => { const i = t.head.findIndex(h => h.includes(name)); return (i >= 0 ? row[i] : row[fallback]) || ''; };
   const pt = table(sections['Pains']);
   const pains = pt.rows.filter(r => /^P\d+/.test(r[0] || '')).map(r => ({ id: r[0], summary: cell(pt, r, 'what happens', 1), where: cell(pt, r, 'where', 2), severity: cell(pt, r, 'severity', 5) }));
@@ -123,10 +113,10 @@ function readPainMap(file) {
   const audited = ((sections._header || []).join('\n').match(/Audited:\s*(\d{4}-\d{2}-\d{2})/) || [])[1] || null;
   return { pains, ledger, audited };
 }
-const map = readPainMap(join(earlier, 'pain-map.md'));
-if (!map.pains.length) stop(`the Pains table of ${join(earlier, 'pain-map.md')} has no rows, so there is nothing to check again.`);
+const map = readPainMap(auditText(earlier));
+if (!map.pains.length) stop(`${earlierFile} has no findings, so there is nothing to check again.`);
 const day = ms => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const dates = { earlier: named(earlier)?.date || map.audited || day(statSync(join(earlier, 'pain-map.md')).mtimeMs), now: named(audit)?.date || day(Date.now()) };
+const dates = { earlier: named(earlier)?.date || map.audited || day(statSync(earlierFile).mtimeMs), now: named(audit)?.date || day(Date.now()) };
 
 // ---- Verdicts given by the reviewer: this run's --verdicts, and the ones kept from an earlier run ----
 const VERDICTS = { fixed: 'Fixed', 'partly fixed': 'Partly fixed', partly: 'Partly fixed', 'still there': 'Still there', still: 'Still there', decide: 'Decide' };
@@ -139,7 +129,7 @@ if (args.includes('--verdicts')) {
   for (const part of text.split(/[,;]/).map(s => s.trim()).filter(Boolean)) {
     const [id, word] = part.split('=').map(s => (s || '').trim());
     const verdict = VERDICTS[(word || '').toLowerCase()];
-    if (!map.pains.some(p => p.id === id)) stop(`--verdicts names ${id || `"${part}"`}, which is not a pain in ${join(earlier, 'pain-map.md')}. The pains are ${map.pains.map(p => p.id).join(', ')}.`);
+    if (!map.pains.some(p => p.id === id)) stop(`--verdicts names ${id || `"${part}"`}, which is not a pain in ${earlierFile}. The pains are ${map.pains.map(p => p.id).join(', ')}.`);
     if (!verdict) stop(`--verdicts: "${word || ''}" is not a verdict. Write ${id}=Fixed, ${id}=Partly fixed or ${id}=Still there.`);
     if (verdict === 'Decide') given.delete(id); else given.set(id, verdict);
   }
@@ -147,7 +137,7 @@ if (args.includes('--verdicts')) {
 
 // ---- The script results of an audit folder --------------------------------------------------------
 // Only these files are opened. The session file and signin.json are never read here.
-const RESULT_FILES = ['crawl.json', 'visual.json', 'explore.json', 'samples.json', 'consistency.json', 'components.json', 'surface.json', 'walk.json'];
+const RESULT_FILES = ['crawl.json', 'visual.json', 'explore.json', 'samples.json', 'consistency.json', 'components.json', 'surface.json', 'behave.json', 'walk.json'];
 const SCRIPT = { visual: 'visual.mjs', explore: 'explore.mjs', samples: 'samples.mjs', consistency: 'consistency.mjs', components: 'components.mjs', surface: 'surface.mjs' };
 // A page, whatever the host or port: "/index.html#/library" and "http://127.0.0.1:5123/#/library" are one.
 const pageKey = u => {
@@ -531,7 +521,7 @@ for (const p of pains) {
   const was = p.leads.map(l => `${l.id}${l.kind ? ` ${l.kind}` : ''}${at(l.widths)}`).join(', ') || 'no script lead';
   md.push(`| ${p.id}: ${bar(short(p.summary, 110))} | ${p.verdict}${p.decided_by === 'reviewer' ? ' (reviewer)' : ''} | ${main ? `\`${rel(main.before)}\` · ` : ''}${was} | ${main && main.after ? `\`${rel(main.after)}\` · ${main.walk ? `${bar(main.after_how)}. ` : ''}` : main && main.walk ? `after: not reached (${bar(main.job.note)}) · ` : ''}${bar(p.how)} | \`${rel(p.image)}\` |`);
 }
-md.push('', '## New', '', 'Leads of this audit that match no lead of the earlier one. Decide each one in this audit\'s pain map (Script leads). New judgment pains are added by hand.', '',
+md.push('', '## New', '', 'Leads of this audit that match no lead of the earlier one. Decide each one in this audit\'s findings.json.', '',
   '| Lead | Check | What it found | Screenshot |', '| --- | --- | --- | --- |');
 for (const n of report.new) md.push(`| ${n.id} | ${n.kind} | ${bar(n.what)} | ${n.shot ? `\`${n.shot}\`` : 'none'} |`);
 if (!report.new.length) md.push('| none | | No new lead | |');

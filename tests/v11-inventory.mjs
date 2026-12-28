@@ -9,7 +9,6 @@ import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { check, samplePainMap } from '../skills/shipright-audit/scripts/check-stage.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const S = 'skills/shipright-audit/scripts/';
@@ -33,28 +32,6 @@ async function inventory(target, routes = '') {
 const say = leads => leads.map(l => `${l.id} ${l.kind} ${l.component || l.token}`).join(', ') || 'no lead';
 
 export async function inventoryTests(ok, { hasPw } = {}) {
-  // The gate and the written rules need no browser.
-  {
-    const line = '3 card styles, 1 button style, 6 spacing values (1 off-system), 2 dropdown kinds (native and custom)';
-    const dir = ds => { const d = tmp('v11-ds-gate'); for (const sub of ['screens', 'consistency']) mkdirSync(join(d, sub)); for (const f of ['screens/home-1280.png', 'screens/book-1280.png', 'screens/home-390.png']) writeFileSync(join(d, f), ''); writeFileSync(join(d, 'consistency/consistency.json'), JSON.stringify({ leads: [], ...(ds ? { design_system: ds } : {}) })); return d; };
-    const good = samplePainMap(), d = dir({ summary: line });
-    const sec = text => `\n## Design system\n\n${text}\n`;
-    const cases = [
-      ['the summary line quoted, with what it means, passes', check(good + sec(`${line}\n\nThree card styles is two too many: pick the thin border.`), d).length === 0],
-      ['quoted in a blockquote, as consistency.md prints it, passes', check(good + sec(`> ${line}`), d).length === 0],
-      ['no Design system section', check(good, d).some(e => e.includes('Missing section "## Design system"') && e.includes(line))],
-      ['a section that does not quote the line', check(good + sec('The app has a few card styles.'), d).some(e => e.includes('Design system: quote the summary line'))],
-      ['a changed count', check(good + sec(line.replace('3 card styles', '2 card styles')), d).some(e => e.includes('Design system: quote the summary line'))],
-      ['an older consistency.json with no inventory needs no section', check(good, dir(null)).length === 0],
-    ];
-    const lost = cases.filter(([, pass]) => !pass).map(([n]) => n);
-    ok('gate: when consistency.mjs built the inventory, "Design system" quotes its summary line', lost.length === 0, lost.join(', ') || `${cases.length} cases`);
-    const tpl = readFileSync(join(root, 'skills/shipright-audit/templates/pain-map.md'), 'utf8'), skill = readFileSync(join(root, 'skills/shipright-audit/SKILL.md'), 'utf8'), craft = readFileSync(join(root, 'skills/shipright-audit/references/visual-craft.md'), 'utf8');
-    ok('design system: the template has the section and the skill says to copy the summary line and names the 3 leads',
-      /## Design system\n[\s\S]*4 card styles, 3 button styles, 11 spacing values \(4 off-system\), 2 dropdown kinds \(native and custom\)/.test(tpl)
-      && /\*\*Design system\*\* section/.test(skill) && /\*\*off-system value\*\*/.test(skill) && /\*\*component versions\*\*/.test(skill) && /\*\*native and custom mixed\*\*/.test(skill)
-      && /## V25\. One design system/.test(craft) && ['`off-system-value`', '`component-versions`', '`native-custom-mix`'].every(k => craft.includes(k)), 'pain-map.md, SKILL.md, visual-craft.md V25');
-  }
   if (!hasPw) return;
   const [app, clean] = await Promise.all([inventory('tests/fixtures/system-app/index.html', 'plots.html,billing.html'), inventory('tests/fixtures/system-app/clean/index.html', 'plots.html,billing.html')]);
   const of = kind => app.leads.filter(l => l.kind === kind);
@@ -99,8 +76,8 @@ export async function inventoryTests(ok, { hasPw } = {}) {
   const section = (app.md.split('## Design system')[1] || '').split('\n## ')[0];
   const versions = Object.fromEntries((ds.component_versions || []).map(c => [c.component, c]));
   const drop = (ds.native_custom || []).find(c => c.kind === 'dropdown') || { native: {}, custom: {} };
-  ok('design system: the summary line reads as the pain map needs it, in consistency.json and consistency.md',
-    SUMMARY.test(ds.summary || '') && section.includes('Copy this line into the pain map\'s **Design system** section:') && section.includes(`> ${ds.summary}`)
+  ok('design system: the summary line stands in consistency.json and consistency.md',
+    SUMMARY.test(ds.summary || '') && section.includes(`> ${ds.summary}`)
     && app.md.indexOf('## Design system') < app.md.indexOf('## Leads') && /consistency: 3 screen\(s\), .*3 lead\(s\)/.test(app.r.out) && app.r.out.includes(ds.summary),
     ds.summary);
   ok('design system: tokens with counts, off-system values, component versions and native vs custom are all in consistency.json',

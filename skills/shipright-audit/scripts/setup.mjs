@@ -7,7 +7,7 @@
 //            docs/shipright/audits/<YYYY-MM-DD>-<site>/ in the current folder. When the current folder
 //            is ShipRight's own source (it holds skills/shipright-audit/), the audit goes to
 //            ~/shipright-audits/docs/shipright/audits/<YYYY-MM-DD>-<site>/ and one line says so.
-//            A folder of that name that already holds a pain map is an earlier audit: it is never
+//            A folder of that name that already holds findings is an earlier audit: it is never
 //            reused, the new one gets -2. Use the printed path as <audit> in every later command.
 // Then it tries to download Playwright's Chromium. If that fails, the scripts still use the
 // installed Microsoft Edge or Google Chrome, so a failed download is not an error.

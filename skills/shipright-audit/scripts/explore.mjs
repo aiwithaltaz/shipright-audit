@@ -3,7 +3,7 @@
 // Audits miss what they never open: a dialog behind an icon, a button that does nothing, a feature that
 // throws an error the moment you touch it. This finds them.
 // Usage: node <skill>/scripts/explore.mjs <index.html|url> --audit <audit> [--use] [--routes "#/,/settings"]
-//        [--widths 1280,390] [--max 40] [--allow "Bookmark,Handoff"]
+//        [--widths 1280,390] [--max 200] [--allow "Bookmark,Handoff"]
 //        (older form, still works: [--crawl crawl.json] [--profile dir] [--session session.json] [--out dir])
 // --audit: this audit's folder. It reads the sign-in from <audit>/signin.json and the screens from
 // <audit>/screens/crawl.json, and writes to <audit>/explore.
@@ -153,7 +153,7 @@
 // format is in browser.mjs). --use reads it (--limits <file>, or the nearest one above --out) and holds
 // every switch whose name matches a held action: it is listed as held, with the owner's words, never flipped.
 // Writes explore.json, explore.md and E##-*.png to --out. Exit 0 ran, 2 usage or missing Playwright.
-import { openContext, signInFlags, openTarget, pagesToVisit, widthsFlag, viewportFor, analyzeScript, mergeLeads, settle, useLimits, heldBy, holdText, holdFields, markAuditHolds, auditPaths, landedOn, normUrl, uncover, dialogList, dialogNote, notFollowedList, notFollowedNote, parkMouse, DANGER, CHANGES, neverTouch, costsIn, SPENDS, costOk } from './browser.mjs';
+import { linkPattern, openContext, signInFlags, openTarget, pagesToVisit, widthsFlag, viewportFor, analyzeScript, mergeLeads, settle, useLimits, heldBy, holdText, holdFields, markAuditHolds, auditPaths, landedOn, normUrl, uncover, dialogList, dialogNote, notFollowedList, notFollowedNote, parkMouse, DANGER, CHANGES, neverTouch, costsIn, SPENDS, costOk } from './browser.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 
@@ -161,12 +161,12 @@ const args = process.argv.slice(2);
 const valueFlags = ['--routes', '--crawl', '--session', '--profile', '--out', '--max', '--allow', '--widths', '--limits', '--audit'];
 const target = args.find((a, i) => !a.startsWith('--') && !valueFlags.includes(args[i - 1]));
 const flag = n => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
-if (!target) { console.error('usage: node <skill>/scripts/explore.mjs <index.html|url> --audit <audit folder> [--use] [--routes ...] [--widths 1280,390] [--max 40] [--allow "Label,Label"] [--crawl crawl.json] [--profile dir] [--session file] [--out dir]'); process.exit(2); }
+if (!target) { console.error('usage: node <skill>/scripts/explore.mjs <index.html|url> --audit <audit folder> [--use] [--routes ...] [--widths 1280,390] [--max 200] [--allow "Label,Label"] [--crawl crawl.json] [--profile dir] [--session file] [--out dir]'); process.exit(2); }
 const paths = auditPaths(args, 'explore');
 const outDir = paths.out;
 mkdirSync(outDir, { recursive: true });
 const { session, profile, landed } = signInFlags(args, 'explore');
-const MAX = Number(flag('--max') || 40);
+const MAX = Number(flag('--max') || 200);
 const ownerLimits = useLimits(args, outDir, 'explore');
 // Controls the owner said may be clicked: --allow, and "allow_controls" in use-limits.json.
 const allow = [...(flag('--allow') || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean), ...(ownerLimits ? ownerLimits.allow_controls : [])];
@@ -179,7 +179,7 @@ const MAX_FLIPS = 12; // per page
 // not signed in: there nothing is saved to an account. Set after the browser opens.
 let PICK = USE;
 const OPENER = /\b(open|menu|more|options|settings|preferences|filter|sort|view|show|details|info|help|select|choose|picker|model|attach|tools|add|new|create|expand|collapse|sidebar|panel|search|budget|usage|context|account|profile|switch|tab|history|notifications?|microphone|voice|dictat\w*|speech|help)\b/i;
-const CONTROLS = 'button, [role=button], [role=tab], summary, [aria-haspopup]:not(a)';
+const CONTROLS = 'button, [role=button], [role=tab], summary, [aria-haspopup]:not(a), a[href="#"], a[href^="javascript:"]';
 // Layers a control can open. Text checks after a click look only inside these.
 const LAYERS = '[role=dialog], [role=alertdialog], [aria-modal=true], dialog[open], [role=menu], [role=listbox], [popover], [data-state=open]';
 const TOGGLES = '[role=switch], [role=menuitemcheckbox], [role=checkbox], input[type=checkbox], button[aria-pressed]';
@@ -243,8 +243,54 @@ const STATE = () => {
   const vis = el => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 20 && r.height > 20 && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05; };
   const open = [...document.querySelectorAll('[role=dialog], [role=alertdialog], [aria-modal=true], dialog[open], [role=menu], [role=listbox], [role=tooltip], [popover], [data-state=open]')]
     .filter(vis).map(el => (el.getAttribute('role') || el.tagName.toLowerCase()) + ':' + (el.getAttribute('aria-label') || (el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 40)));
-  return { url: location.href, open, text: (document.body?.innerText || '').length };
+  return { url: location.href.replace(/#$/, ''), open, text: (document.body?.innerText || '').length, words: (document.body?.innerText || '').replace(/\d+/g, '#').replace(/\s+/g, ' ') };
 };
+
+// Every control on this screen, for the count in the report: nothing is left out in silence (new in 0.15).
+// Runs after the controls were marked (data-sre), and presses nothing. rowKind says which controls are the
+// same control on the next row of a list: the same place in a row built the same way, and the same words
+// once the row's own words are taken out ("Edit Anna", "Edit Ben").
+const CENSUS = ([sel, layers]) => {
+  const vis = el => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const clean = t => String(t || '').replace(/\s+/g, ' ').trim();
+  const sig = el => el.tagName + '.' + (typeof el.className === 'string' ? el.className : '').split(/\s+/).filter(c => c && !/active|selected|current|open/i.test(c)).sort().join('.');
+  const nameOf = el => { const t = clean(el.innerText); const aria = clean(el.getAttribute('aria-label') || el.getAttribute('title')); return ((/[\p{L}\p{N}]/u.test(t) ? t : aria || t) || '').slice(0, 60); };
+  const rowKind = (el, name) => {
+    if (el.closest('nav, [role=navigation], [role=tablist], [role=menu], [role=toolbar], [role=radiogroup], header, footer')) return null;
+    for (let x = el, d = 0; x && x.parentElement && x !== document.body && d < 8; x = x.parentElement, d++) {
+      const like = [...x.parentElement.children].filter(k => sig(k) === sig(x) && vis(k));
+      if (like.length < 3) continue;
+      if (x === el) { const t = clean(el.innerText); return t.length > 24 && el.children.length > 1 ? `row|${sig(x)}` : null; }
+      const path = []; for (let y = el; y !== x; y = y.parentElement) path.unshift([...y.parentElement.children].indexOf(y) + y.tagName);
+      const row = clean(x.innerText).toLowerCase(), mine = clean(el.innerText).toLowerCase(), rest = new Set(row.replace(mine, ' ').split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+      const left = name.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w && !rest.has(w) && !/^\d+$/.test(w)).join(' ');
+      return `${sig(x)}|${path.join('>')}|${left}`;
+    }
+    return null;
+  };
+  const out = [];
+  const all = new Set(document.querySelectorAll(sel));
+  document.querySelectorAll('a[href], [role=link], input:not([type=hidden]), select, textarea, [contenteditable="true"], [role=textbox], [role=switch], [role=checkbox], [role=radio], [role=slider], [role=combobox], [role=menuitemcheckbox]').forEach(el => all.add(el));
+  for (const el of all) {
+    const label = el.labels && el.labels[0];
+    if ((!vis(el) && !(label && vis(label))) || el.closest(layers)) continue;
+    const type = (el.getAttribute('type') || '').toLowerCase(), role = el.getAttribute('role') || '';
+    const href = el.tagName === 'A' ? (el.getAttribute('href') || '').trim() : null;
+    let kind = 'button';
+    if (el.matches('[role=switch], [role=checkbox], [role=menuitemcheckbox], input[type=checkbox], [aria-pressed]')) kind = 'switch';
+    else if (el.matches('[role=radio], input[type=radio]')) kind = 'choice';
+    else if (el.tagName === 'SELECT') kind = 'dropdown';
+    else if (type === 'file' && el.tagName === 'INPUT') kind = 'file field';
+    else if (el.matches('[role=slider], input[type=range]')) kind = 'slider';
+    else if (el.matches('textarea, [contenteditable="true"], [role=textbox]') || (el.tagName === 'INPUT' && !/^(submit|button|reset|image)$/.test(type))) kind = 'field';
+    else if (href !== null && !/^(#|javascript:.*|)$/i.test(href) && role !== 'button' && role !== 'tab') kind = 'link';
+    let name = nameOf(el);
+    if (!name || /switch|choice|field|slider|dropdown/.test(kind)) name = clean(el.getAttribute('aria-label') || (label && label.innerText) || el.getAttribute('placeholder') || el.getAttribute('name') || (kind === 'button' ? el.value : '') || name).slice(0, 60);
+    out.push({ i: el.dataset.sre === undefined ? null : Number(el.dataset.sre), kind, name: name || '(no name)', icon_only: !/[\p{L}\p{N}]/u.test(clean(el.innerText)), href: kind === 'link' ? el.href : null, download: el.hasAttribute('download'), disabled: !!el.disabled || el.getAttribute('aria-disabled') === 'true', row: rowKind(el, name) });
+  }
+  return out;
+};
+const FOCUS_FIELDS = () => { const was = document.activeElement; document.querySelectorAll('input:not([type=hidden]):not([type=file]), textarea, select').forEach(el => { if (!el.disabled) { el.focus({ preventScroll: true }); el.blur(); } }); if (was && was.focus) was.focus({ preventScroll: true }); };
 
 const site = await openTarget(target, 'explore');
 const remote = site.remote;
@@ -266,6 +312,7 @@ const rows = [], found = [];
 let shotN = 0;
 // One entry per control (its name, and whether it is icon-only), with what it did at the first width it was seen.
 const explored = new Map();
+const census = [], rowKinds = new Map(); // every control seen; the first control of each kind of row
 const lead = (kind, what, pageUrl, width, shot, extra = {}) => found.push({ kind, what, page: pageUrl, width, shot: shot || null, ...extra });
 const toggles = [];
 let flipN = 0;
@@ -332,6 +379,8 @@ const SURFACE = (layers) => {
   return { url: location.href, items: out, hasBox: !!box };
 };
 
+// How many of the controls marked on this page can be seen right now.
+const MARKED = () => [...document.querySelectorAll('[data-sre]')].filter(e => e.getClientRects().length).length;
 // Flip every allowed switch in scope. reopen() brings the layer back when flipping closed it.
 async function flipToggles({ url, width, routeId, opener, reopen }) {
   const inLayer = !!opener;
@@ -1908,11 +1957,15 @@ try {
           else if (isRemote && C.test(name) && !allowed && !showsItOpens) { click = false; why = 'could change data'; }
           else if (isRemote && !allowed && !opens && !O.test(name)) { click = false; why = name ? 'could change data' : 'no name, unknown effect'; }
           const r = el.getBoundingClientRect();
-          out.push({ i, name: name || '(no name)', iconOnly, hasName: !!name, click, why, y: Math.round(r.top) });
+          const current = (el.hasAttribute('aria-current') && el.getAttribute('aria-current') !== 'false') || el.getAttribute('aria-selected') === 'true' || el.dataset.state === 'active' || /(^|[\s_-])(active|selected|current)(?=$|[\s_-])/i.test(typeof el.className === 'string' ? el.className : '');
+          out.push({ i, current, name: name || '(no name)', iconOnly, hasName: !!name, click, why, y: Math.round(r.top) });
         });
         return out;
       }, [DANGER.source, OPENER.source, allow, remote, CONTROLS, LOOK_NAME.source, CHANGES.source, SPENDS.source]);
 
+      const here = await page.evaluate(CENSUS, [CONTROLS, LAYERS]).catch(() => []);
+      census.push(...here.map(x => ({ page: local(url), url, width, ...x })));
+      const rowOf = new Map(here.filter(x => x.i !== null && x.row).map(x => [x.i, x.row]));
       // Markers on list items (star, pin, bookmark...), read before anything is opened. Whether a
       // filter for them exists is decided after the menus on this page have been opened and read.
       const markers = firstWidth ? await page.evaluate(MARKERS).catch(() => []) : [];
@@ -1923,6 +1976,9 @@ try {
         const key = `${c.name}|${c.iconOnly}`;
         if (seenHere.has(key)) continue; // the same control on another page was already explored at this width
         seenHere.add(key);
+        // The same control on another row of the same list: opening one is enough.
+        const rowKind = rowOf.get(c.i) && `${rowOf.get(c.i)}|${c.iconOnly}`;
+        if (rowKind && !explored.has(key)) { if (rowKinds.has(rowKind)) continue; rowKinds.set(rowKind, key); }
         const earlier = explored.get(key);
         // At a later width, open again only what opened a layer before, to see that layer at this width too.
         if (earlier && !/^opened (?!a file picker)/.test(earlier.result || '')) continue;
@@ -1959,7 +2015,7 @@ try {
         }
         if (clicked >= MAX) { row.result = 'not clicked: page limit reached'; rows.push(row); continue; }
         clicked++;
-        const before = await page.evaluate(STATE);
+        const before = await page.evaluate(STATE), marked = await page.evaluate(MARKED).catch(() => 0);
         errs = []; picker = false;
         await page.evaluate(() => { window.__srShiftFrom = performance.now(); }).catch(() => {});
         // Motion is recorded at the first width: the page watches itself from just before the click.
@@ -1968,14 +2024,16 @@ try {
         if (!ok) { if (watched) await page.evaluate(MOTION_STOP).catch(() => {}); row.result = 'could not click (covered or moved)'; rows.push(row); continue; }
         // Read it before anything else runs in the page: this script's own work must not count as a long task.
         const opening = watched ? await motionRead(OPEN_CAP) : null;
-        await settle(page, { timeout: 3000 });
-        const after = await page.evaluate(STATE).catch(() => before);
+        await settle(page, { timeout: 3000, step: 250 });
+        let after = await page.evaluate(STATE).catch(() => before);
+        // Nothing yet: a slow answer may still be on its way.
+        if (after.words === before.words && after.url === before.url && after.open.length === before.open.length && !picker) { await page.waitForTimeout(1200); after = await page.evaluate(STATE).catch(() => before); }
         const newOpen = after.open.filter(o => !before.open.includes(o));
         row.errors = [...new Set(errs)].slice(0, 5);
         if (picker) row.result = 'opened a file picker (cancelled)';
         else if (after.url !== before.url) row.result = `went to ${local(after.url)}`;
         else if (newOpen.length) row.result = `opened ${newOpen.join('; ')}`;
-        else if (Math.abs(after.text - before.text) > 20) row.result = 'changed the page';
+        else if (after.words !== before.words) row.result = 'changed the page';
         else if (await page.evaluate(s2 => { const el = document.querySelector(s2); return !!el && el.getAttribute('role') === 'tab' && el.getAttribute('aria-selected') === 'true'; }, sel).catch(() => false)) row.result = 'changed the page (the tab is selected)';
         else row.result = 'nothing visible happened';
         if (/^opened|changed/.test(row.result)) {
@@ -2008,7 +2066,7 @@ try {
           } });
         }
         if (!earlier) {
-          if (row.result === 'nothing visible happened' && !row.errors.length) lead('dead-control', `"${c.name}" did nothing visible when clicked`, url, width);
+          if (row.result === 'nothing visible happened' && !row.errors.length && !c.current) lead('dead-control', `"${c.name}" did nothing visible when clicked`, url, width);
           if (row.errors.length) lead('error-on-click', `Clicking "${c.name}" caused ${row.errors.length} error(s): ${row.errors[0]}`, url, width, row.shot);
         }
         rows.push(row);
@@ -2029,7 +2087,8 @@ try {
           motionLeads(m, opening, shut, !!(read && read.input), url, width, row.shot);
         }
         const now = await page.evaluate(STATE).catch(() => before);
-        if (now.url !== before.url || now.open.some(o => !before.open.includes(o))) {
+        // A tab that swaps the page keeps the address, but the controls that were here are gone.
+        if (now.url !== before.url || now.open.some(o => !before.open.includes(o)) || await page.evaluate(MARKED).catch(() => 0) < marked) {
           await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => null);
           await settle(page, { timeout: 6000 });
           await markControls(); // data-sre marks are gone after a reload: mark again in the same order
@@ -2055,6 +2114,7 @@ try {
       }
       // Fields with no visible label. A floating label counts as one: typed into to find out.
       if (firstWidth) await labelPass(url, width);
+      if (firstWidth) await page.evaluate(FOCUS_FIELDS).catch(() => {});
       // With the owner's yes: the switches that sit on the page itself.
       if (USE && firstWidth) await flipToggles({ url, width, routeId, opener: null, reopen: null });
       // With the owner's yes, or when not signed in: pick each option of the theme switchers, view
@@ -2172,16 +2232,62 @@ const use = { enabled: USE, switches_found: toggles.length, switches_flipped: fl
   limits: limits ? { file: limits.file, owner_words: limits.owner_words, held_actions: limits.held.map(h => h.action), held_switches: heldSwitches.map(t => ({ switch: t.switch, page: t.page, held_by: t.held_by, held_action: t.held_action })), held_settings: heldSettings.map(r => ({ setting: r.name, page: r.page, held_by: r.held_by, held_action: r.held_action })) } : null,
   // Holds the audit set itself (new in 0.11.1): its safety rules, never the owner's limit.
   audit_holds: [...toggles.map(t => ({ name: t.switch, page: t.page, held_by: t.held_by, rule: t.held_rule })), ...optionRows.map(r => ({ name: r.control, page: r.page, held_by: r.held_by, rule: r.held_rule })), ...settingRows.map(r => ({ name: r.name, page: r.page, held_by: r.held_by, rule: r.held_rule }))].filter(x => x.held_by === 'audit').map(({ held_by, ...x }) => x) };
+// Every control ends as one of four: opened, the same as another, held (with the safety reason), or could
+// not (with the reason). First seen wins: the same name on the next screen is the same control.
+const visited = new Set(urls.map(u => normUrl(u)));
+const first = new Map(), firstRow = new Map(), accounted = [];
+const byName = (list, field, x) => list.find(y => y.page === x.page && y[field] === x.name) || list.find(y => y[field] === x.name);
+function outcome(x) {
+  if (x.kind === 'link') {
+    let u; try { u = new URL(x.href); } catch { return ['could not', 'its address is not valid']; }
+    if (!/^https?:$/.test(u.protocol)) return ['held', `leaves the browser (${u.protocol.replace(':', '')})`];
+    if (u.origin !== new URL(site.startUrl).origin) return ['held', `leads to another site (${u.hostname})`];
+    if (x.download) return ['held', 'downloads a file'];
+    if (visited.has(normUrl(u.href)) || visited.has(normUrl(u.href.split('#')[0]))) return ['opened', 'its page was visited'];
+    const pat = linkPattern(u.href);
+    const twin = pat && [...visited].find(v => linkPattern(v) === pat);
+    return twin ? ['same as', `another item of the same list (${local(twin)})`] : ['could not', 'its page was not in the list of screens'];
+  }
+  if (x.kind === 'switch') { const t = byName(toggles, 'switch', x) || byName(settingRows, 'name', x); return t && (t.flipped || t.changed) ? ['opened', 'flipped and turned back'] : ['held', (t && t.skipped) || 'a switch: flipped only with the owner\'s yes']; }
+  if (x.kind === 'choice') { const o = optionRows.find(o => o.page === x.page && o.options_before.includes(x.name)); return o && o.picks.length ? ['opened', 'picked, then put back'] : ['held', (o && o.skipped) || 'a choice: picked only with the owner\'s yes']; }
+  if (x.kind === 'slider') { const o = byName(settingRows, 'name', x); return o && o.changed ? ['opened', 'moved, then put back'] : ['held', (o && o.skipped) || 'a setting: changed only with the owner\'s yes']; }
+  if (x.kind === 'file field') return ['held', 'would send a file'];
+  if (x.disabled) return ['could not', 'disabled on this screen'];
+  if (x.kind === 'field') return ['opened', 'focused, nothing typed'];
+  if (x.kind === 'dropdown') return ['opened', 'its options were read'];
+  const row = explored.get(`${x.name}|${x.icon_only}`);
+  if (!row) return ['could not', 'gone before it could be opened'];
+  if (/^not clicked: page limit/.test(row.result || '')) return ['could not', 'the limit of controls for one screen was reached'];
+  if (/^not clicked/.test(row.result || '')) return ['held', row.result.replace(/^not clicked: /, '')];
+  if (/^could not/.test(row.result || '')) return ['could not', 'covered or moved'];
+  return ['opened', row.result];
+}
+for (const x of census) {
+  const key = x.kind === 'link' ? `link|${/^https?:/.test(x.href) ? normUrl(x.href) : x.href.split(':')[0] + '|' + x.name}` : `${x.kind}|${x.name}|${x.icon_only}`;
+  const row = x.row && `${x.row}|${x.icon_only}`;
+  const twin = first.get(key) || (x.kind === 'button' && row && !explored.has(`${x.name}|${x.icon_only}`) && firstRow.get(row));
+  if (twin && twin.width !== x.width && twin.page === x.page && first.get(key)) continue; // the same control at another width is not a second control
+  const e = { page: x.page, control: x.name, kind: x.kind };
+  if (twin) Object.assign(e, { status: 'same as', why: `"${twin.control}" on ${twin.page}` });
+  else { const [status, why] = outcome(x); Object.assign(e, { status, why }); }
+  if (!first.has(key)) first.set(key, { ...e, width: x.width });
+  if (row && !firstRow.has(row)) firstRow.set(row, first.get(key));
+  accounted.push(e);
+}
+const count = s => accounted.filter(e => e.status === s).length;
+const coverage = { controls: accounted.length, opened: count('opened'), same: count('same as'), held: count('held'), could_not: count('could not') };
+const coverageLine = `${coverage.controls} controls: ${coverage.opened} opened, ${coverage.same} the same as those, ${coverage.held} held for safety, ${coverage.could_not} could not be opened.`;
 const unique = [...explored.values()];
 const wasClicked = r => !/^not clicked|^could not click/.test(r.result || '');
 const openedCount = unique.filter(r => /^(opened|went|changed)/.test(r.result || '')).length;
 const notClicked = unique.filter(r => /^not clicked/.test(r.result || ''));
 const totals = { controls: unique.length, clicked: unique.filter(wasClicked).length, opened_something: openedCount, did_nothing: unique.filter(r => r.result === 'nothing visible happened').length, not_clicked: notClicked.length, caused_errors: unique.filter(r => r.errors.length).length };
-writeFileSync(join(outDir, 'explore.json'), JSON.stringify({ target, widths, signed_in_with: ctx.mode !== 'none' ? ctx.label : null, totals, use, controls: rows, switches: toggles, options: optionRows, settings: settingRows, fields: fieldRows, dialogs_closed: dialogList(local), not_followed: notFollowedList(local), back_controls: backs, tab_groups: tabGroups, motion, motion_system: motionSystemSeen, leads: merged }, null, 2) + '\n');
+writeFileSync(join(outDir, 'explore.json'), JSON.stringify({ target, widths, signed_in_with: ctx.mode !== 'none' ? ctx.label : null, coverage, accounted, totals, use, controls: rows, switches: toggles, options: optionRows, settings: settingRows, fields: fieldRows, dialogs_closed: dialogList(local), not_followed: notFollowedList(local), back_controls: backs, tab_groups: tabGroups, motion, motion_system: motionSystemSeen, leads: merged }, null, 2) + '\n');
 const md = ['# Explore: every safe control', '',
   `${totals.controls} control(s) at ${widths.join(' and ')} wide: ${totals.opened_something} opened something, ${totals.did_nothing} did nothing visible, ${totals.not_clicked} not clicked, ${totals.caused_errors} caused errors.`, '',
-  `For the pain map header: **Controls opened: ${totals.clicked} of ${totals.controls}**`, '',
-  'Open what you can of the **not clicked** list by hand when its name makes the effect clear and it cannot save, send or spend. Every lead below goes in the pain map\'s **Script leads** table.', '',
+  `**${coverageLine}**`, '',
+  ...(count('held') + count('could not') ? ['Held or could not be opened:', '', ...[...new Set(accounted.filter(e => /^(held|could not)$/.test(e.status)).map(e => `- "${e.control}" on ${e.page}: ${e.status}, ${e.why}`))], ''] : []),
+  'Open what you can of the **not clicked** list by hand when its name makes the effect clear and it cannot save, send or spend. `leads.md` lists every lead below, with its fix.', '',
   '## Leads', '', '| Lead | Check | What it found | Widths | Pages |', '| --- | --- | --- | --- | --- |',
   ...(merged.length ? merged.map(l => `| ${l.id} | ${l.kind} | ${l.what.replace(/\|/g, '/')} | ${l.widths.join(', ')} | ${l.pages.join(', ')} |`) : ['| none | | | | |']),
   ...(USE ? ['', '## Used as a user: switches flipped and turned back', '',
@@ -2216,5 +2322,6 @@ const md = ['# Explore: every safe control', '',
 md.push(...dialogNote(local));
 md.push(...notFollowedNote(local));
 writeFileSync(join(outDir, 'explore.md'), md.join('\n') + '\n');
+console.log(`explore: ${coverageLine}`);
 console.log(`explore: ${totals.controls} control(s), ${totals.opened_something} opened something, ${merged.length} lead(s), ${totals.not_clicked} not clicked${USE ? `, ${use.switches_flipped} switch(es) flipped, ${use.turned_back} turned back${use.back_after_reload.length ? `, ${use.back_after_reload.length} back after reload` : ''}${use.not_turned_back.length ? `, ${use.not_turned_back.length} NOT BACK` : ''}` : ''}${limits ? `, ${heldSwitches.length + heldSettings.length} held by the owner's limits` : ''}${changedSettings.length ? `, ${changedSettings.length} setting(s) changed, ${use.settings_reset.length} reset after a reload${use.settings_not_put_back.length ? `, ${use.settings_not_put_back.length} NOT PUT BACK` : ''}` : ''} · ${outDir}`);
 for (const x of askRows) console.log(`explore: STOP. "${x.name}" was held for its cost. Ask the owner in the chat now, as the last thing on screen, and wait: ${x.ask}\n      On yes: add its name to "cost_ok" in use-limits.json and run this again. On no: name it in Not verified. Never skip it without asking.`);

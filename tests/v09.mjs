@@ -152,8 +152,9 @@ export async function run09(ok, { hasPw, only = [] } = {}) {
     ok('duplicate-on-screen: two model pickers with different names that open the same list are 1 lead',
       leads.length === 1 && /^Two controls do the same job here: "Auto \(free\)" and "Model: Auto" both open a menu with the same options/.test(leads[0].what) && leads[0].detail.options_in_common === 5 && !!leads[0].shot && existsSync(join(same.o, leads[0].shot)), say(leads));
     const opened = differ.json.controls.filter(c => /^opened menu/.test(c.result || '')).length;
+    // 3, not 5, since 0.15: one row's menu is opened, and the same button on the other rows is accounted for as "same as".
     ok('duplicate-on-screen: two buttons that open different menus give none, and row menus are not duplicates',
-      !differ.json.leads.some(l => l.kind === 'duplicate-on-screen') && opened === 5, `${say(differ.json.leads)}; ${opened} menus opened`);
+      !differ.json.leads.some(l => l.kind === 'duplicate-on-screen') && opened === 3, `${say(differ.json.leads)}; ${opened} menus opened`);
   }
 
   // Step 8. Three false alarms to stop.
@@ -260,6 +261,9 @@ export async function run09(ok, { hasPw, only = [] } = {}) {
     const small = visual('tests/fixtures/checks-app/overflow-small.html', ['--no-click']), big = visual('tests/fixtures/checks-app/overflow.html', ['--no-click']);
     const out = j => j.leads.filter(l => l.kind === 'overflow-box');
     ok('overflow-box: 6px outside a 358px card stays quiet, 114px outside is still a lead', out(small.json).length === 0 && small.json.leads.length === 0 && out(big.json).length === 1, `small: ${say(small.json.leads)}; big: ${say(out(big.json))}`);
+    // A table has used up the card's padding before it crosses the border, so 9px is already a lead (new in 0.15).
+    const wide = visual('tests/fixtures/checks-app/overflow-table.html', ['--no-click']), fits = visual('tests/fixtures/checks-app/overflow-table-fits.html', ['--no-click']);
+    ok('overflow-box: a table 9px outside its card is a lead, and one that fits is not', out(wide.json).length === 1 && /A table sticks out of its box by 9px/.test(out(wide.json)[0].what) && out(fits.json).length === 0, `wide: ${say(wide.json.leads)}; fits: ${say(fits.json.leads)}`);
   }
 
   // Step 10. Updates without the manual steps. The plugin ships a SessionStart hook (hooks/hooks.json)

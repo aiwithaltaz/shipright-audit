@@ -72,7 +72,7 @@ Mark it, so nobody takes it for the real one:
 <div class="shelf-art" data-image-placeholder="welcome-shelf.webp" role="img" aria-label="A shelf with three jars"> ...svg... </div>
 ```
 
-A placeholder never ships. Build's gate fails on one, so tell the owner in the reply which pictures are still waiting.
+A placeholder never ships, so tell the owner in the reply which pictures are still waiting.
 
 ## Rules
 

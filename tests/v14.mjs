@@ -7,7 +7,7 @@
 //   4. check-improve.mjs on the fixture: --step hunt, a reference in a mockup (under another name too), a
 //      rejected round, and a folder from before 0.14.
 //   5. shoot-mockups.mjs: a mockup shows the pictures in images/, and a changed picture is shot again.
-// The one failing case per rule stands in the self-tests of check-improve.mjs and check-build.mjs, and the 6 tile
+// The one failing case per rule stands in the self-test of check-improve.mjs, and the 6 tile
 // pictures and the whole way through in tests/v12.mjs.
 import { readFileSync, writeFileSync, copyFileSync, rmSync, existsSync, readdirSync, mkdirSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';

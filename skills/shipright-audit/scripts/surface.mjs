@@ -745,7 +745,7 @@ async function main() {
     + (otherSites ? ` The pages also made ${plural(otherSites, 'request')} to other sites (fonts, analytics and the like): recorded, not judged.` : ''), ''];
   if (!site.remote) md.push('> **Served from a local file: server headers and cookies not checked.** A local file has no real server to judge, so errors, CORS, backend health and the signed-out replay are skipped too. Only the scripts and their source maps were scanned for secrets.', '');
   if (signedOutMidRun) md.push('> **The app signed us out during this run.** What was recorded after that point came from the sign-in page. Run login.mjs again, then run this again.', '');
-  md.push('Copy this section into the pain map\'s **Backend and security (look only)** section. Every lead (B##) is for the reviewer to confirm: a pain ID, or Rejected with the reason.', '',
+  md.push('`leads.md` lists every lead below, with its fix.', '',
     '## Leads', '', '| Lead | Check | What it saw | Where |', '| --- | --- | --- | --- |',
     ...(leads.length ? leads.map(l => `| ${l.id} | ${KIND[l.kind]} | ${cell(l.what)} | ${cell(some(l.pages, 4)) || 'the start page'} |`) : ['| none | | Nothing to report from what the app sends | |']));
   for (const [kind, n] of Object.entries(backend.not_listed_as_leads || {})) md.push('', `${n} more ${KIND[kind].toLowerCase()} group(s) are in the backend health table below, not listed as leads.`);

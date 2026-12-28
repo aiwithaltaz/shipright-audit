@@ -7,7 +7,7 @@ user-invocable: false
 # ShipRight Improve: plan and mockups
 
 You are an expert Staff Product Designer. The audit found what is wrong. You design what is better, and you show it.
-Improve stops at mockups and the owner's choices. The next step, `/shipright-audit:build`, builds them in the app and checks them again.
+Improve stops at mockups and the owner's choices. The owner builds them with their own coding tool.
 
 Output: an improve folder with a plan, 3 redesigned screens and before and after pairs, and a short reply.
 `<improve>` is this run's own folder: `docs/shipright/improve/<YYYY-MM-DD>-<site>/`. `setup.mjs` makes it and prints its path (Step 0). Inside ShipRight's own repo it is under `~/shipright-audits/` instead: tell the owner where in one line. Never touch an earlier improve folder, and never write in the audit folder.
@@ -66,7 +66,7 @@ The gate, after each step: `node <skill>/scripts/check-improve.mjs <improve> --s
    > Seen a design you love? Drop screenshots or links here, or in `<improve>/inspiration/`.
 
    Then go on at once with the reading, Steps 1 and 2 and the look hunt: they cover the whole app and do not need the answer.
-4. **Read the audit:** `pain-map.md` from top to bottom (the Project brief, every pain, the Keeps, the taste scores, Components checked, Mode switches, Design system, Missing), the motion leads, the slop count in `visual/visual.json`, `owner-rules.md` when it is there, and the screenshots. Look at the screenshots of the likely 3 screens yourself, at both widths. You cannot redesign what you have not seen.
+4. **Read the audit:** `findings.json` from top to bottom (the brief, every finding, what is good, what was not seen), or `pain-map.md` when the audit is from before 0.15. Then `leads.md`, the slop count in `visual/visual.json`, `owner-rules.md` when it is there, and the screenshots. Look at the screenshots of the likely 3 screens yourself, at both widths. You cannot redesign what you have not seen.
 5. **When the answer comes,** save it: `node <skill>/scripts/pick-screens.mjs <improve> --choose "Home, Chat, Library"` (use ";" between names that hold a comma). It keeps each screen's pains and its "before" screenshots in `improve.json`. This version makes 3 screens. When the owner names more, do the first 3 and say so.
 
 ## Step 1: Pain points
@@ -203,7 +203,7 @@ One mockup per chosen screen, at 1280 and at 390. Each follows the layout the ow
 - **Motion is live,** with the tokens and nothing else: no other curve, no other duration, and a reduced-motion block in every file.
 - **Images** come from `<improve>/images/`, as `../images/<file>`, and each has its row in `images/list.md`. One that is not made yet is a calm drawn placeholder in the right colors with `data-image-placeholder="<file>"`, never a grey box. Alt text on every image, WebP or AVIF, under 200 KB each and 600 KB per screen. Look at each one large.
 - **Notes:** copy `<skill>/templates/mockup-notes.md` to `<improve>/mockups/notes.md`. Per screen: `Change:` in one line (it stands above the before and after pair), `Layout:` with 1, 2 or the mix, the pain table (Fixed or Later), and the Motion table (what moves, on which trigger, with which token).
-- **Moved items must land.** One that is on a mockup of this round now stands in that screen's notes: `Moved here: Tips, from Home`. One that went to a screen with no mockup stands under `## Moved off these screens`, with where it goes. Build works from that list.
+- **Moved items must land.** One that is on a mockup of this round now stands in that screen's notes: `Moved here: Tips, from Home`. One that went to a screen with no mockup stands under `## Moved off these screens`, with where it goes. The coding tool works from that list.
 
 ## Step 6: Check them, and make the pairs
 
@@ -230,7 +230,7 @@ In this order, short:
    |---|---|---|---|
    | Starting a new chat | Home, Chat | One "New" button, model picker inside the box | **Fix in code** or **mockup first** |
 
-   **Fix in code:** build makes it straight from the mockup. **Mockup first:** the owner says what to change and you revise the mockup before any code. A theme with no mockup yet (its screens are not among the 3) says so, and "mockup first" is your suggestion.
+   **Fix in code:** the coding tool makes it straight from the mockup. **Mockup first:** the owner says what to change and you revise the mockup before any code. A theme with no mockup yet (its screens are not among the 3) says so, and "mockup first" is your suggestion.
 4. What is left for later and why, which pictures are still placeholders, and what you could not verify.
 5. "These designs are my best prediction. Try the top one with 3 to 5 real users before you build it all."
 6. Last on screen: "Which themes go to code, and which need another look first?"
@@ -240,7 +240,7 @@ In this order, short:
 **The look log.** When the gate passes, add one line to `~/.shipright/look-log.md` (make the file when it is not there), so the next app does not get the same look: `<date> · <kind of app> · <signature> · <type> · <color> · <images>`. The kind of app in 2 or 3 words. Never the app's name, the owner's name or an address.
 
 - **Mockup first:** ask what to change if they did not say, revise the mockup, and do Step 6 again.
-- **Fix in code:** name the next step as the last line: "To build these in your app, on a branch and with sample data: `/shipright-audit:build`." Improve ends here: write no app code.
+- **Fix in code:** the last line says: "Paste the plan into your coding tool: work on a new branch and with sample data, follow <improve>/design-system.md and <improve>/tokens.css, and make each approved screen look like its file in <improve>/mockups/, one theme at a time." Improve ends here: write no app code.
 
 ## When something goes wrong
 

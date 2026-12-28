@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- An app whose views have no address: a side menu and, inside Settings, tabs. On a phone the menu is closed. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Garden planner</title>
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #1c2a1f; background: #f6f8f5; }
+  .shell { display: flex; min-height: 100vh; }
+  nav { width: 200px; padding: 16px; background: #fff; border-right: 1px solid #cfd8cf; box-sizing: border-box; }
+  nav button { display: block; width: 100%; padding: 10px 12px; border: 0; background: none; font: inherit; text-align: left; border-radius: 8px; cursor: pointer; }
+  nav button:hover { background: #eef3ee; }
+  nav button.active { background: #dfeadf; font-weight: 600; }
+  main { flex: 1; padding: 24px; max-width: 900px; }
+  .tabs button { padding: 8px 12px; border: 0; background: none; font: inherit; cursor: pointer; }
+  .tabs button[aria-selected=true] { font-weight: 600; box-shadow: inset 0 -2px #2f6b3c; }
+  .menu { display: none; }
+  @media (max-width: 600px) { nav { display: none; } .shell.open nav { display: block; } .menu { display: block; } .shell { display: block; } }
+</style></head><body>
+<div class="shell" id="shell"><button class="menu" aria-label="Menu" aria-expanded="false" onclick="shell.classList.toggle('open')">☰</button>
+<nav aria-label="Main"><button data-v="beds">Beds</button><button data-v="plants">Plants <span>(14)</span></button><button data-v="calendar">Calendar</button><button data-v="settings">Settings</button><button data-v="out">Log out</button></nav>
+<main id="main"></main></div>
+<script>
+  const views = {
+    beds: '<h1>Beds</h1><p>3 raised beds, 1 waiting for compost.</p><ul><li>North bed: beans and peas</li><li>South bed: tomatoes</li><li>Long bed: empty until May</li></ul>',
+    plants: '<h1>Plants</h1><p>14 plants in the ground.</p><ul><li>Tomato, Roma, 4 plants</li><li>Runner bean, 6 plants</li><li>Basil, 4 plants</li></ul>',
+    calendar: '<h1>Calendar</h1><p>Next job: water the south bed on Friday.</p><ol><li>Friday: water</li><li>Sunday: tie up the beans</li></ol>',
+    settings: '<h1>Settings</h1><div class="tabs" role="tablist"><button role="tab" data-t="garden" aria-selected="true">Garden</button><button role="tab" data-t="reminders" aria-selected="false">Reminders</button><button role="tab" data-t="units" aria-selected="false">Units</button></div><section id="panel"></section>',
+    out: '<h1>You are signed out</h1><p>See you soon.</p><p>Sign in again to go on.</p>' };
+  const panels = { garden: '<h2>Garden</h2><p>Your garden is 40 square meters, in zone 7.</p>', reminders: '<h2>Reminders</h2><p>A message goes out at 8 in the morning.</p><p>Nothing is sent on Sundays.</p>', units: '<h2>Units</h2><p>Lengths are shown in meters.</p><p>Water is shown in liters.</p>' };
+  const tab = t => { document.querySelectorAll('[role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t)); panel.innerHTML = panels[t]; };
+  const show = v => { main.innerHTML = views[v]; document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.v === v)); shell.classList.remove('open'); if (v === 'settings') { document.querySelectorAll('[role=tab]').forEach(b => b.onclick = () => tab(b.dataset.t)); tab('garden'); } };
+  document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.v));
+  show('beds');
+</script></body></html>

@@ -138,14 +138,14 @@ for (const f of read) {
 }
 
 if (!read.length) {
-  console.log(`owner-rules: no design rules or changelog found in ${folder}.${ownNote}${skipped.length ? ` Skipped without opening (may list current complaints): ${skipped.join(', ')}. Note that in the pain map's "Context used".` : ''} Tell the owner in one line: "If you have design rules or a changelog, drop the file here any time."`);
+  console.log(`owner-rules: no design rules or changelog found in ${folder}.${ownNote}${skipped.length ? ` Skipped without opening (may list current complaints): ${skipped.join(', ')}.` : ''} Tell the owner in one line: "If you have design rules or a changelog, drop the file here any time."`);
   process.exit(0);
 }
 const md = ['# Owner rules', '',
   'Read from the project folder before the audit, without asking. These are the owner\'s own words.', '',
-  '- A pain that breaks one of these rules gets the lens `Owner rule: "<quote>"`. That is the strongest evidence there is.',
-  '- Something that differs from the leaders or from good practice but matches an owner decision is **not a pain**. It goes in the pain map\'s **Owner decisions respected**, with the quote.',
-  '- When unsure whether something is on purpose (a brand or vendor name, a style), ask it in **Decisions for the owner**. Do not make it a pain.', '',
+  '- When a finding breaks one of these rules, quote the rule in it. That is the strongest evidence there is.',
+  '- Something that differs from the leaders or from good practice but matches an owner decision is **not a finding**. When a lead points at it, reject the lead with the quote.',
+  '- When unsure whether something is on purpose (a brand or vendor name, a style), put it in `questions` of findings.json. Do not make it a finding.', '',
   `Folder: ${folder}`, '',
   '## Rules and decisions (quoted)', '',
   'Found by keyword, so read the files below yourself too. Add any rule this table missed as a new row, quoted word for word with its file and line.', '',
@@ -153,7 +153,7 @@ const md = ['# Owner rules', '',
   ...(quotes.length ? quotes.map((q, i) => `| O${String(i + 1).padStart(2, '0')} | ${q.kind} | "${q.text.replace(/\|/g, '/')}" | ${q.where} |`) : ['| none | | No rule or decision lines found by keyword. Read the files below. | |']),
   '', '## Files read', '', ...perFile.map(f => `- ${f.rel}: ${f.quotes} quote(s)${f.added ? ' (handed over by the owner)' : ''}`),
   '', '## Skipped on purpose (benchmark fairness)', '',
-  ...(skipped.length ? [...skipped.map(f => `- ${f}: its name says it may list the owner's current complaints. Not opened.`), '', 'Do not open these before the gate passes. Name each one in the pain map\'s "Context used" line as skipped.'] : ['- Nothing skipped.']),
+  ...(skipped.length ? [...skipped.map(f => `- ${f}: its name says it may list the owner's current complaints. Not opened.`), '', 'Do not open these before the report is made.'] : ['- Nothing skipped.']),
   ...(own.length ? ['', '## ShipRight\'s own files (never read)', '', ...own.map(o => `- ${o}: part of ShipRight Audit itself, not the audited app. Not read.`), '', ADVICE] : [])];
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, md.join('\n') + '\n');

@@ -26,12 +26,18 @@
 // 127.0.0.1). Skips accounts that say unapproved or denied, and never presses a button whose name is a
 // risky word (DANGER) or something no audit touches (NEVER_TOUCH), or one that is disabled.
 // On a live site the crawl presses nothing: a sign-in form there goes through login.mjs (new in 0.11.1).
+// A view without an address is a screen too (new in 0.15): after the addresses, the crawl clicks each tab
+//            and each navigation item that has no address. When the main content changes, that view is a
+//            screen with its own name, pictures and way to get there. The full list goes to
+//            <audit>/screens.json: [{ id, name, url, clicks, shots }]. Every other script reads that list.
+//            An item with a risky word is not clicked: it is listed under views_held, with the reason.
+// --max <n>: the most screens to visit (40). What was left out is listed under not_visited.
 // --host-alias <name>: for tests. The browser reaches <name> on this machine (127.0.0.1), so a local
 //            server can stand in for a live site with a host name that is not local.
 // Needs Node 18+ and Playwright with Chromium.
 // If Playwright is missing: prints one install command and exits 2.
 import { createRequire } from 'node:module';
-import { openContext, loadPlaywright, signInFlags, settle, normUrl, linkPattern, landedOn, auditFolder, uncover, dialogList, dialogNote, dialogsClosed, guardOutside, guardReady, notFollowed, notFollowedList, notFollowedNote, localUrl, DANGER, neverTouch } from './browser.mjs';
+import { openContext, loadPlaywright, signInFlags, settle, normUrl, linkPattern, landedOn, auditFolder, uncover, dialogList, dialogNote, dialogsClosed, guardOutside, guardReady, notFollowed, notFollowedList, notFollowedNote, localUrl, DANGER, CHANGES, neverTouch, useLimits, heldBy, holdText, viewUrl, splitView, viewKey, VIEW_ITEMS } from './browser.mjs';
 import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve, join, dirname, extname, sep, basename } from 'node:path';
@@ -39,19 +45,21 @@ import { resolve, join, dirname, extname, sep, basename } from 'node:path';
 const require = createRequire(import.meta.url);
 
 const args = process.argv.slice(2);
-const target = args.find((a, i) => !a.startsWith('--') && !['--out', '--session', '--profile', '--audit', '--host-alias'].includes(args[i - 1]));
+const target = args.find((a, i) => !a.startsWith('--') && !['--out', '--session', '--profile', '--audit', '--host-alias', '--max', '--limits'].includes(args[i - 1]));
 if (!target) {
-  console.error('usage: node <skill>/scripts/crawl.mjs <index.html|url> --audit <audit folder> [--signed-out] [--no-emulate] [--out dir] [--profile dir] [--session session.json] [--json] [--host-alias name]');
+  console.error('usage: node <skill>/scripts/crawl.mjs <index.html|url> --audit <audit folder> [--signed-out] [--no-emulate] [--out dir] [--profile dir] [--session session.json] [--max 40] [--json] [--host-alias name]');
   process.exit(2);
 }
 const flag = name => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
 const wantJson = args.includes('--json');
 const noEmulate = args.includes('--no-emulate');
 const hostAlias = flag('--host-alias');
+const MAX_SCREENS = Math.max(1, Number(flag('--max')) || 40);
 const { session, profile, landed } = signInFlags(args, 'crawl');
 const audit = auditFolder(args);
 const remote = /^https?:/.test(target);
 const pagePath = remote ? null : resolve(target);
+if (pagePath && !existsSync(pagePath)) { console.error(`crawl: ${target} not found`); process.exit(2); }
 const root = remote ? null : (existsSync(pagePath) && statSync(pagePath).isDirectory() ? pagePath : dirname(pagePath));
 const outDir = resolve(flag('--out') || (audit ? join(audit, args.includes('--signed-out') ? 'screens-signed-out' : 'screens') : join(root || '.', 'crawl-out')));
 mkdirSync(outDir, { recursive: true });
@@ -77,7 +85,7 @@ function noteError(text) {
 // ---- Device features: what only a real phone can prove ------------------------------------------
 // Camera resolution and frame rate, the microphone, speech recognition, saving a file, push
 // notifications and payments depend on the device. No emulator proves them, so the crawl lists where
-// the app uses them, ready for the pain map's Not verified section. Read-only: nothing is clicked.
+// the app uses them, ready for "not_seen" in findings.json. Read-only: nothing is clicked.
 // A feature needs a control (a button, a link that downloads, a file field, a payment frame) or a call
 // in the page's own script. Words in body text are not a feature ("Download our brochure by mail").
 const FEATURES = ['camera', 'microphone', 'speech recognition', 'downloads', 'notifications', 'payments'];
@@ -258,6 +266,28 @@ function deviceLine(f) {
   return `- ${f.feature[0].toUpperCase()}${f.feature.slice(1)} (${control ? control[1] : f.signals[0]} on ${where}): ${f.try}${others.length && / at /.test(f.try) ? ` Other settings seen: ${others.join(', ')}.` : ''}`;
 }
 
+// The words of the main content, line by line, without the navigation: how a new view is told from the old one.
+const MAIN_LINES = () => {
+  const main = document.querySelector('main, [role=main]') || document.body;
+  if (!main) return [];
+  const skip = [...document.querySelectorAll('nav, aside, [role=navigation], [role=tablist], [class*=sidebar i], script, style')].filter(el => !el.contains(main));
+  const out = [];
+  const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n && out.length < 2000; n = walk.nextNode()) {
+    const t = n.textContent.replace(/\s+/g, ' ').trim(), el = n.parentElement;
+    if (!t || !el || skip.some(x => x.contains(el))) continue;
+    const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+    if (r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none') out.push(t.replace(/\d+/g, '#'));
+  }
+  // A picture, a field or a drawing is content too, even with no words.
+  for (const el of main.querySelectorAll('img, canvas, video, iframe, input, textarea, select')) { const r = el.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && !skip.some(x => x.contains(el))) out.push(`<${el.tagName.toLowerCase()} ${el.getAttribute('src') || el.getAttribute('name') || el.getAttribute('placeholder') || el.id || ''}>`); }
+  return out;
+};
+// Another view: 2 or more new lines that make up a third of what is shown now, or nearly all of it gone.
+const fresh = (before, after) => { const had = new Set(before); return [...new Set(after)].filter(l => !had.has(l)); };
+const isNewView = (before, after) => { const n = fresh(before, after).length, all = new Set(after).size; return (n >= 2 && n / all >= 0.3) || (n === 1 && all <= 3 && fresh(after, before).length >= 1); };
+const sameView = (a, b) => { const A = new Set(a), B = new Set(b); if (!A.size && !B.size) return true; const both = [...A].filter(x => B.has(x)).length; return both / (A.size + B.size - both) >= 0.9; };
+
 const MAX_SHOT_PX = 6000;
 async function snapshot(page, id, signedIn) {
   // Read every screen at desktop width; the phone screenshot below would otherwise leave the next read at 390.
@@ -274,7 +304,9 @@ async function snapshot(page, id, signedIn) {
     const h2 = text(document.querySelector('h2') || { innerText: '' }).slice(0, 180);
     const actions = [...document.querySelectorAll('a,button')].filter(vis).map(el => text(el)).filter(Boolean).slice(0, 40);
     const fields = [...document.querySelectorAll('input,select,textarea')].filter(vis).map(el => el.getAttribute('name') || el.getAttribute('aria-label') || el.id || el.type || 'field').slice(0, 40);
-    const links = [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href')).filter(Boolean);
+    // "#pricing" that points at a part of this page that is already in view is a jump, not a screen.
+    const jump = href => { if (!/^#[^/!]/.test(href)) return false; let el = null; try { el = document.getElementById(decodeURIComponent(href.slice(1))); } catch {} return !!el && vis(el); };
+    const links = [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href')).filter(h => h && !jump(h));
     const linkLabels = [...document.querySelectorAll('a[href]')].filter(vis).map(a => ({ text: text(a), href: a.href })).filter(x => x.text);
     const password = [...document.querySelectorAll('input[type=password]')].some(vis);
     const main = document.querySelector('main') || document.body;
@@ -282,6 +314,8 @@ async function snapshot(page, id, signedIn) {
     return { h1, h2, actions, fields, links, linkLabels, password, empty, title: document.title, hadH1: !!document.querySelector('h1') };
   });
   const device = await page.evaluate(readDevice).catch(() => []);
+  const lines = await page.evaluate(MAIN_LINES).catch(() => []);
+  const groups = await page.evaluate(VIEW_ITEMS).catch(() => []);
   const route = new URL(page.url()).hash || '(no hash)';
   const shot = {};
   for (const vp of [{ name: 'desktop', width: 1280, height: 800 }, { name: 'phone', width: 390, height: 844 }]) {
@@ -297,7 +331,7 @@ async function snapshot(page, id, signedIn) {
     shot[vp.name] = file;
     shot[`${vp.name}_page_height`] = full;
   }
-  return { id, url: page.url(), route, signed_in: signedIn || usingSignIn, title: facts.title, h1: facts.h1, h2: facts.h2, actions: facts.actions, fields: facts.fields, links: facts.links, link_labels: facts.linkLabels, asks_password: facts.password, looks_empty: facts.empty, shots: shot, console_errors: errors.slice(), device, had_h1: facts.hadH1 };
+  return { id, url: page.url(), route, signed_in: signedIn || usingSignIn, title: facts.title, h1: facts.h1, h2: facts.h2, actions: facts.actions, fields: facts.fields, links: facts.links, link_labels: facts.linkLabels, asks_password: facts.password, looks_empty: facts.empty, shots: shot, console_errors: errors.slice(), device, had_h1: facts.hadH1, lines, groups };
 }
 
 // ---- The emulated phone --------------------------------------------------------------------------
@@ -452,7 +486,7 @@ async function phonePass(page, screens, { reload = true } = {}) {
         if (!hashOnly) await view.goto(s.url, { waitUntil: 'domcontentloaded', timeout: 15000 });
         else {
           if (view.url() !== s.url) await view.goto(s.url, { waitUntil: 'domcontentloaded', timeout: 15000 });
-          if (reload && asPhone !== doc(view.url())) await view.reload({ waitUntil: 'domcontentloaded', timeout: 15000 });
+          if (reload && asPhone !== doc(view.url()) && !splitView(s.url).clicks.length) await view.reload({ waitUntil: 'domcontentloaded', timeout: 15000 });
         }
         asPhone = doc(view.url());
         await settle(view, { timeout: s.settled === false ? 3000 : 10000 });
@@ -531,7 +565,10 @@ const screens = [];
 let demo = { pressed: false, button: null, why: 'not tried' };
 const seen = new Set();
 const itemLists = new Map();
-const PER_LIST = 6;
+const PER_LIST = 3; // one list is one kind of screen: samples.mjs opens more of it
+const viewsHeld = [], notVisited = [];
+let signInLost = false;
+const limits = useLimits(args, outDir, 'crawl');
 try {
   await page.goto(startUrl, { waitUntil: 'domcontentloaded', timeout: 20000 });
   let settled = await settle(page);
@@ -572,27 +609,96 @@ try {
   for (const s of screens) { seen.add(normUrl(s.url)); pushLinks(s.links); }
   if (landedUrl && !seen.has(normUrl(landedUrl))) { first.push(normUrl(landedUrl)); inApp.add(normUrl(landedUrl)); }
   let n = screens.length;
-  while ((first.length || firstItems.length || queue.length || itemQueue.length) && n < 12) {
-    const next = first.length ? first.shift() : firstItems.length ? firstItems.shift() : queue.length ? queue.shift() : itemQueue.shift();
-    if (seen.has(next)) continue;
-    seen.add(next);
-    // A link that leads to a sign-in page on another site is stopped by the guard in browser.mjs: the
-    // page stays where it was, the link is listed under not_followed, and the crawl goes on.
-    const stopped = notFollowed.length;
-    try { await page.goto(next, { waitUntil: 'domcontentloaded', timeout: 15000 }); }
-    catch (e) { if (notFollowed.length > stopped) continue; throw e; }
-    if (notFollowed.length > stopped) continue;
-    settled = await settle(page);
-    await uncover(page, 'crawl');
-    n += 1;
-    const id = `s${String(n).padStart(2, '0')}`;
-    const shot = { ...(await snapshot(page, id, true)), settled };
-    screens.push(shot);
-    // A redirect inside the app (/app to /app/home) is still inside the app.
-    pushLinks(shot.links, inApp.has(next));
+  const expected = new Map(); // an address a click led to -> the content it showed, and the clicks
+  const waiting = () => first.length || firstItems.length || queue.length || itemQueue.length;
+  const drain = async () => {
+    while (waiting() && n < MAX_SCREENS) {
+      let next = first.length ? first.shift() : firstItems.length ? firstItems.shift() : queue.length ? queue.shift() : itemQueue.shift();
+      if (seen.has(next)) continue;
+      seen.add(next);
+      // A link that leads to a sign-in page on another site is stopped by the guard in browser.mjs: the
+      // page stays where it was, the link is listed under not_followed, and the crawl goes on.
+      const stopped = notFollowed.length;
+      try { await page.goto(next, { waitUntil: 'domcontentloaded', timeout: 15000 }); }
+      catch (e) { if (notFollowed.length > stopped) continue; notVisited.push({ url: next, why: `could not load: ${String(e.message || e).split('\n')[0].slice(0, 120)}` }); continue; }
+      if (notFollowed.length > stopped) continue;
+      settled = await settle(page);
+      await uncover(page, 'crawl');
+      // A click changed the address, but opening that address shows something else: the clicks are the way in.
+      const want = expected.get(next);
+      if (want && !sameView(want.lines, await page.evaluate(MAIN_LINES).catch(() => want.lines))) {
+        await page.goto(viewUrl(want.url, want.clicks), { waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => {});
+        settled = await settle(page);
+      }
+      // "/" and "/#/orders" are one screen when the app opens on orders: the same page, word for word.
+      const bare = u => u.split('#')[0], lines = /#\//.test(next) ? await page.evaluate(MAIN_LINES).catch(() => []) : [];
+      if (lines.length > 2 && screens.some(s => !s.url.includes('#') && bare(s.url) === bare(next) && s.lines && [...s.lines].sort().join('\n') === [...lines].sort().join('\n'))) continue;
+      n += 1;
+      const shot = { ...(await snapshot(page, `s${String(n).padStart(2, '0')}`, true)), settled, ...(want ? { name: want.clicks[want.clicks.length - 1] } : {}) };
+      screens.push(shot);
+      // A redirect inside the app (/app to /app/home) is still inside the app.
+      pushLinks(shot.links, inApp.has(next));
+    }
+  };
+  await drain();
+  // A demo sign-in may live in this page only, where a reload would undo it: take the phone pictures first.
+  if (did && !noEmulate) await phonePass(page, screens, { reload: false }).catch(e => { phone.notes.push(`The emulated pass stopped: ${String(e.message || e).split('\n')[0].slice(0, 160)}`); });
+  // Views without an address. Each item is reached the way the other scripts will reach it: load the
+  // address, then click. Read-only: tabs and navigation only, and never a risky word.
+  const groupsSeen = new Set();
+  const discover = async s => {
+    const { real, clicks } = splitView(s.url);
+    if (clicks.length >= 3) return;
+    for (const g of s.groups || []) {
+      const key = g.items.map(i => viewKey(i.label)).join('|');
+      if (groupsSeen.has(key)) continue;
+      groupsSeen.add(key);
+      for (const item of g.items) {
+        const never = neverTouch(item.label), owner = heldBy(limits, item.label);
+        const allowed = limits && limits.allow_controls.some(a => item.label.toLowerCase().includes(a));
+        const why = owner ? holdText(owner) : allowed ? null : DANGER.test(item.label) ? 'risky word' : CHANGES.test(item.label) || /\b(create|add|new)\b/i.test(item.label) ? 'could change data' : never ? `never touched: ${never}` : null;
+        if (why) { if (!item.on) viewsHeld.push({ label: item.label, screen: s.id, why }); continue; }
+        if (item.on || clicks.some(c => viewKey(c) === viewKey(item.label))) continue;
+        const path = [...clicks, item.label], url = viewUrl(real, path);
+        if (n >= MAX_SCREENS) { notVisited.push({ url, why: `the limit of ${MAX_SCREENS} screens was reached` }); continue; }
+        const stopped = notFollowed.length;
+        try { await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 15000 }); }
+        catch (e) { notVisited.push({ url, why: String(e.message || e).split('\n')[0].slice(0, 160) }); continue; }
+        if (notFollowed.length > stopped) continue;
+        const ok = await settle(page);
+        const now = await page.evaluate(() => {
+          const vis = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+          return { layer: [...document.querySelectorAll('[role=dialog], [aria-modal=true], dialog[open], [role=menu], [role=listbox]')].some(vis), password: [...document.querySelectorAll('input[type=password]')].some(vis), href: location.href };
+        }).catch(() => null);
+        if (!now) continue;
+        if (did && now.password && !s.asks_password) { signInLost = true; return; }
+        if (now.layer) { await page.keyboard.press('Escape').catch(() => {}); continue; } // it opened something: explore.mjs looks at that
+        const lines = await page.evaluate(MAIN_LINES).catch(() => []);
+        if (!isNewView(s.lines, lines) || screens.some(x => sameView(x.lines, lines))) continue;
+        const went = normUrl(now.href.replace(/#$/, ''));
+        if (went !== normUrl(splitView(real).real) && sameApp(now.href, real)) {
+          if (!seen.has(went)) { expected.set(went, { url: real, clicks: path, lines }); first.push(went); }
+          continue;
+        }
+        n += 1;
+        const shot = { ...(await snapshot(page, `s${String(n).padStart(2, '0')}`, true)), url, settled: ok, name: item.label };
+        screens.push(shot);
+        pushLinks(shot.links, inApp.has(normUrl(real)));
+      }
+    }
+  };
+  for (let i = 0; i < screens.length && !signInLost; i++) { await discover(screens[i]); if (!signInLost) await drain(); }
+  for (const u of [...first, ...firstItems, ...queue, ...itemQueue]) if (!seen.has(u)) notVisited.push({ url: u, why: `the limit of ${MAX_SCREENS} screens was reached` });
+  // An app that remembers the last tab opens on it the next time: then the first screen needs its own click.
+  for (const s of screens.filter(x => !splitView(x.url).clicks.length && screens.some(v => v !== x && splitView(v.url).real === x.url && splitView(v.url).clicks.length))) {
+    if (signInLost) break;
+    await page.goto(s.url, { waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => {});
+    await settle(page);
+    const own = (s.groups || []).flatMap(g => g.items).find(i => i.on);
+    if (own && !sameView(s.lines, await page.evaluate(MAIN_LINES).catch(() => s.lines))) s.url = viewUrl(s.url, [own.label]);
   }
   // Last, so the crawl above is the same with or without it: every screen once more as a phone.
-  if (!noEmulate) await phonePass(page, screens, { reload: !did }).catch(e => { phone.notes.push(`The emulated pass stopped: ${String(e.message || e).split('\n')[0].slice(0, 160)}`); });
+  if (!noEmulate && !signInLost) await phonePass(page, screens, { reload: !did }).catch(e => { phone.notes.push(`The emulated pass stopped: ${String(e.message || e).split('\n')[0].slice(0, 160)}`); });
 } finally {
   await opened.close();
   if (server) server.close();
@@ -617,10 +723,14 @@ const unsettled = screens.filter(s => s.settled === false).map(s => s.id);
 const askedLater = usingSignIn ? screens.filter((s, i) => i > 0 && s.asks_password).map(s => s.id) : [];
 const lists = [...itemLists.values()].map(l => ({ pattern: l.pattern, links: l.links.size, crawled: [...l.links].filter(u => seen.has(u)).length })).filter(l => l.links > l.crawled);
 const features = deviceFeatures(screens);
+// A short name for a screen: its heading, else the last part of its address.
+function screenName(s) { const tail = decodeURIComponent((new URL(s.url).hash.replace(/^#\/?/, '') || new URL(s.url).pathname).split('/').filter(Boolean).pop() || '').replace(/\.html?$/, ''); return (s.had_h1 !== false && s.h1 && s.h1.length <= 50 ? s.h1 : tail && tail !== 'index' ? tail : s.title || 'Home').slice(0, 50); }
 // Where a link that was not followed sits: a path inside the app.
 const fromApp = u => { try { const x = new URL(u); return x.origin === new URL(startUrl).origin ? x.pathname + x.search + x.hash : u; } catch { return u; } };
-const report = { target, signed_in_session: usingSignIn, demo_sign_in: demo, signed_in_with: usingSignIn ? opened.label : null, landed_url: landedUrl, login_wall: loginWall, empty_screens: emptyScreens, unsettled, item_lists: lists, dialogs_closed: dialogList(u => u.replace(/^https?:\/\/127\.0\.0\.1:\d+/, '')), not_followed: notFollowedList(fromApp), phone_emulation: phone, device_features: features.map(({ withFirst, ...f }) => f), screens: screens.map(({ links, link_labels, device, had_h1, ...rest }) => rest), label_drift: labelDrift };
+const report = { target, signed_in_session: usingSignIn, demo_sign_in: demo, signed_in_with: usingSignIn ? opened.label : null, landed_url: landedUrl, login_wall: loginWall, empty_screens: emptyScreens, unsettled, item_lists: lists, dialogs_closed: dialogList(u => u.replace(/^https?:\/\/127\.0\.0\.1:\d+/, '')), not_followed: notFollowedList(fromApp), phone_emulation: phone, views_held: viewsHeld, not_visited: notVisited.map(v => ({ ...v, url: fromApp(v.url) })), ...(signInLost ? { views_note: 'The demo sign-in was gone after a reload, so tabs without an address were not opened.' } : {}), device_features: features.map(({ withFirst, ...f }) => f), screens: screens.map(({ links, link_labels, device, had_h1, lines, groups, ...rest }) => ({ ...rest, name: String(rest.name || screenName(rest)).replace(/\s*\(?\d+\)?$/, '') || rest.id })), label_drift: labelDrift };
 writeFileSync(join(outDir, 'crawl.json'), JSON.stringify(report, null, 2));
+// The one list of screens for every script. Not written for the signed-out look at the sign-in pages.
+if (audit && !args.includes('--signed-out')) writeFileSync(join(audit, 'screens.json'), JSON.stringify(report.screens.map(s => ({ id: s.id, name: s.name, url: splitView(s.url).real, clicks: splitView(s.url).clicks, shots: { desktop: s.shots.desktop, phone: s.shots.phone } })), null, 2) + '\n');
 const md = ['# Crawl', '', `| Screen | Route | Signed in | H1 | Actions | Fields | Errors |`, `| --- | --- | --- | --- | --- | --- | --- |`];
 for (const s of report.screens) {
   md.push(`| ${s.id}${s.settled === false ? ' (may be mid-load)' : ''} | ${s.route} | ${s.signed_in ? 'yes' : 'no'} | ${s.h1.replace(/\|/g, '/')} | ${s.actions.length} | ${s.fields.length} | ${s.console_errors.length} |`);
@@ -639,14 +749,19 @@ const sideways = screens.filter(s => s.sideways_scroll).map(s => s.id);
 if (sideways.length) md.push(`Wider than the ${PHONE} screen (scrolls sideways): ${sideways.join(', ')}.`);
 const phoneNotes = [...phone.notes, ...(phone.console_errors ? [`Console errors seen only on the phone: ${phone.console_errors.map(e => e.slice(0, 120)).join(' · ')}`] : [])];
 if (phoneNotes.length) md.push('', ...phoneNotes.map(n => `- ${n}`));
-if (features.length) md.push('', '## Test on a real phone', '', 'No emulator proves these. Copy each line into the Not verified section of the pain map.', '', ...features.map(deviceLine));
+if (features.length) md.push('', '## Test on a real phone', '', 'No emulator proves these. Put what matters here in `not_seen` of findings.json.', '', ...features.map(deviceLine));
 if (labelDrift.length) {
   md.push('', '## Label drift (same destination, different words)', '', '| Goes to | Labels used | Screens |', '| --- | --- | --- |');
   for (const d of labelDrift) md.push(`| ${d.target.replace(/^https?:\/\/[^/]+/, '')} | ${d.labels.join(' / ')} | ${Object.entries(d.where).map(([l, ss]) => `${l}: ${ss.join(', ')}`).join('; ')} |`);
 }
+const views = report.screens.filter(s => splitView(s.url).clicks.length);
+if (views.length) md.push('', '## Screens without an address', '', 'Reached by clicking, and measured by every script like the others.', '', ...views.map(s => `- ${s.id}: ${splitView(s.url).clicks.join(' > ')}`));
+if (viewsHeld.length) md.push('', '## Navigation items not opened, for safety', '', ...viewsHeld.map(v => `- "${v.label}" on ${v.screen}: ${v.why}`));
+if (report.not_visited.length) md.push('', '## Not visited', '', ...report.not_visited.slice(0, 40).map(v => `- ${v.url}: ${v.why}`));
+if (report.views_note) md.push('', `> ${report.views_note}`);
 if (lists.length) md.push('', '## Item lists (only the first few of each were crawled)', '', '| Pattern | Links found | Crawled |', '| --- | --- | --- |', ...lists.map(l => `| ${l.pattern} | ${l.links} | ${l.crawled} |`), '', 'Each list is one kind of screen. `samples.mjs` opens more of them, read-only, and checks what they hold.');
 md.push(...dialogNote(u => u.replace(/^https?:\/\/127\.0\.0\.1:\d+/, '')));
 md.push(...notFollowedNote(fromApp));
 writeFileSync(join(outDir, 'crawl.md'), md.join('\n') + '\n');
 if (wantJson) console.log(JSON.stringify(report));
-else console.log(`crawl: ${report.screens.length} screens in ${outDir}${usingSignIn ? ` (signed in with ${opened.label})` : ''}${loginWall ? ' · LOGIN WALL: every screen asks for a password' : ''}${emptyScreens ? ` · ${emptyScreens} empty screen(s)` : ''}${labelDrift.length ? ` · label drift on ${labelDrift.length} destination(s), see crawl.md` : ''}${noEmulate ? '' : ` · ${phone.screens} ${PHONE} shot(s)`}${features.length ? ` · test on a real phone: ${features.map(f => f.feature).join(', ')}, see crawl.md` : ''}${heldDemo ? ` · did not press "${heldDemo.button}" (${heldDemo.why.split(':')[0]})` : ''}`);
+else console.log(`crawl: ${report.screens.length} screens${views.length ? ` (${views.length} without an address)` : ''} in ${outDir}${usingSignIn ? ` (signed in with ${opened.label})` : ''}${loginWall ? ' · LOGIN WALL: every screen asks for a password' : ''}${emptyScreens ? ` · ${emptyScreens} empty screen(s)` : ''}${labelDrift.length ? ` · label drift on ${labelDrift.length} destination(s), see crawl.md` : ''}${noEmulate ? '' : ` · ${phone.screens} ${PHONE} shot(s)`}${features.length ? ` · test on a real phone: ${features.map(f => f.feature).join(', ')}, see crawl.md` : ''}${heldDemo ? ` · did not press "${heldDemo.button}" (${heldDemo.why.split(':')[0]})` : ''}`);

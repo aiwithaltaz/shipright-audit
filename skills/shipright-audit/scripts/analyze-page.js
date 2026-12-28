@@ -17,19 +17,19 @@
 // since window.__srShiftFrom, a performance.now() time you can set). The first render does not count
 // (anything up to 300ms after the load event): only jumps a person sees after the page looked ready.
 // Run it after the page has settled. Over 0.1 is a lead.
-// Five checks added in 0.8, each a lead at every width (see references/visual-craft.md, V9 to V13):
+// Five checks added in 0.8, each a lead at every width:
 //   template-text        placeholder text left in view: "[topic]", "{name}", "{{ title }}", "%s", "${x}",
 //                        "lorem ipsum", "undefined", "null", "NaN", "[object Object]", "TODO: ..."
 //   faint-icon           icons in controls or next to labels with under 3:1 contrast against their real
 //                        background (WCAG 1.4.11), measured from the SVG stroke or fill or the icon font
 //                        color, with opacity included
-//   overflow-box         a chip, pill, badge or button that sticks out of its card by more than 2px
+//   overflow-box         a chip, pill, badge, button or table that sticks out of its card by more than 2px
 //                        and more than 4% of the card's width (since 0.9: a few pixels of font
-//                        difference between computers stay quiet)
+//                        difference between computers stay quiet). A table counts from 2px on.
 //   duplicate-on-screen  the same text block (40 characters or more) in two sections, or the same
 //                        control in two navigations
 //   stacked-controls     2 rows of controls above one list, each under half the width: could be one row
-// Two checks added in 0.9 (V14 and V15 in references/visual-craft.md):
+// Two checks added in 0.9 (V14 and V15):
 //   faint-border         an input, dropdown, checkbox, radio button or outline button whose only boundary
 //                        is its border, with under 3:1 between that border and the surface behind it
 //                        (WCAG 1.4.11), and so close to it that the eye cannot find it (a lightness
@@ -39,7 +39,7 @@
 //                        more with the surface needs no visible border.
 //   tight-padding        one card, notice or row whose inner padding is under 60% of what the others
 //                        like it use, or under 8px while they use 12px or more
-// Five checks added in 0.10 (V17 to V20 in references/visual-craft.md):
+// Five checks added in 0.10 (V17 to V20):
 //   status-order         in a list of items with status words, items that need action (Failed, Needs
 //                        attention) or are live (Active, On) sit below items that are neither (Paused,
 //                        Archived, Draft), and nothing on the page sorts the list
@@ -52,20 +52,20 @@
 //                        themselves, while the content starts at the top
 //   risky-default        a checkbox or switch on a create or edit form with go-live words ("Turn on
 //                        right away", "Publish"), ticked by default, with no preview of what goes live
-// Four checks added in 0.11, pixel-level craft (V21 to V24 in references/visual-craft.md):
+// Four checks added in 0.11, pixel-level craft (V21 to V24):
 //   off-grid             a block whose left edge is 1 to 6px off the edge most blocks in its stack share
 //   icon-size-mix        icons of different sizes in one row or rail of 3 or more controls
 //   content-width        at 1100 wide or more: a working screen in one column under 60% of the width,
 //                        with nothing beside it, that scrolls. At any width: text lines over 95 characters
 //   uneven-gaps          5 or more neighbors of one kind where one gap is 5 to 12px off the others
-// Mode switches and settings in context (new in 0.11, lenses L11 and L12 in references/heuristics.md):
+// Mode switches and settings in context (new in 0.11):
 //   many-settings-before-action  on a work screen, more than 8 choice controls (dropdowns, switches,
 //                        checkboxes, choice groups, sliders) above the screen's main action
 // It also returns "modes": each mode control found (Free or Pro, Live or Test, Personal or Team, Draft
-// or Live, or a "Test mode" switch), and whether it sits in a settings page or panel. Not a lead: the
-// pain map answers 4 questions about each one. visual.mjs adds the lead mode-in-settings when a mode is
+// or Live, or a "Test mode" switch), and whether it sits in a settings page or panel. Not a lead:
+// leads.md asks 3 questions about each one. visual.mjs adds the lead mode-in-settings when a mode is
 // switched only inside Settings.
-// The generic AI-built look (new in 0.11, references/ai-slop.md): it returns "slop", the signs it can
+// The generic AI-built look (new in 0.11): it returns "slop", the signs it can
 // measure out of the checklist's 10 (a purple-to-blue gradient, emoji as icons, glass blur on 3 or more
 // surfaces, every section centered, a grid of identical cards, decorative blobs, hype copy, placeholder
 // text, the same pill buttons everywhere). Signals for T8 in the First impression, never leads.
@@ -77,7 +77,7 @@
 //                        "JSON.stringify(SHIPRIGHT_LAYERS())" after pasting this file.
 // A finding may carry "crop": a box in page pixels to screenshot when the problem is wider than one element.
 // It also returns "item_states": the status labels seen on repeated items ("Editing", "Rendering", "Ready").
-// Not a lead: an item type with 3 or more states needs an Item lifecycles table in the pain map (Step 2b).
+// Not a lead: leads.md lists them, to look at each state.
 // Reduced motion: switch the browser to "reduce motion" (in DevTools: Rendering, Emulate CSS media
 // feature prefers-reduced-motion), reload, open a menu and run it at once. Anything still moving is a lead.
 var SHIPRIGHT_ANALYZE = (opts = {}) => {
@@ -501,7 +501,7 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
   {
     const OUT = 2, SHARE = 0.04;
     const POPUP = '[role=menu], [role=tooltip], [role=listbox], [popover], dialog, [class*=tooltip i], [class*=popover i], [class*=dropdown i]';
-    const cands = new Set([...pills, ...document.querySelectorAll('button, [role=button], a[class*=btn i], a[class*=button i], [class*=chip i], [class*=badge i], [class*=pill i]')]);
+    const cands = new Set([...pills, ...document.querySelectorAll('table, button, [role=button], a[class*=btn i], a[class*=button i], [class*=chip i], [class*=badge i], [class*=pill i]')]);
     const boxed = el => {
       const r = el.getBoundingClientRect();
       if (r.width < 100 || r.height < 40) return false;
@@ -541,7 +541,8 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
       // More than 2px, and more than 4% of the box it sticks out of (its width for sideways, its height
       // for up and down). A few pixels come and go with the font a computer happens to have: the same
       // chip can sit inside its card on a Mac and 6px outside it on Linux.
-      if (out <= OUT || out <= SHARE * (sideways >= updown ? b.width : b.height)) continue;
+      // A table is different: it has already used up the card's own padding before it crosses the border.
+      if (out <= OUT || !c.matches('table') && out <= SHARE * (sideways >= updown ? b.width : b.height)) continue;
       const have = hits.get(box);
       if (!have || out > have.out) hits.set(box, { el: c, box, out: Math.round(out), text: text(c).slice(0, 40), n: (have ? have.n : 0) + 1 });
       else have.n++;
@@ -549,7 +550,7 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
     if (hits.size) {
       const all = [...hits.values()].sort((a, b) => b.out - a.out), h = all[0];
       const total = all.reduce((a, x) => a + x.n, 0);
-      const word = h.el.matches('button, [role=button], a') ? 'button' : 'chip';
+      const word = h.el.matches('table') ? 'table' : h.el.matches('button, [role=button], a') ? 'button' : 'chip';
       add({ kind: 'overflow-box', group: 'overflow-box', what: `A ${word} sticks out of its box by ${h.out}px: "${h.text}"${total > 1 ? ` (and ${total - 1} more like it)` : ''}`, detail: { count: total, out_px: h.out, items: all.slice(0, 8).map(x => ({ text: x.text, out_px: x.out, in: describe(x.box) })) }, crop: pageBox([h.box.getBoundingClientRect(), h.el.getBoundingClientRect()], 12) }, h.box);
     }
   }
@@ -1348,7 +1349,7 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
 
   // ---- Mode switches, and settings before the main action (new in 0.11) ---------------------------
   // A mode changes what the whole app does: Free or Pro, Live or Test, Personal or Team, Draft or Live.
-  // Every mode control found is returned in "modes" (not a lead: the pain map answers 4 questions about
+  // Every mode control found is returned in "modes" (not a lead: leads.md asks 4 questions about
   // each one in its Mode switches table). A control that sits in a settings page or panel is marked, so
   // visual.mjs can report a mode that is switched only inside Settings (mode-in-settings).
   // many-settings-before-action: on a work screen, more than 8 choice controls (dropdowns, switches,
@@ -1435,7 +1436,7 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
     }
   } catch (e) {}
 
-  // ---- The generic AI-built look (new in 0.11, references/ai-slop.md) -----------------------------
+  // ---- The generic AI-built look (new in 0.11) -----------------------------
   // 10 signs of a page nobody made a decision about. 9 can be measured here; the 10th (a default
   // component-library look) is judged by eye. These are signals for T8 in the First impression, never
   // leads: slop alone is not a pain.
@@ -1491,7 +1492,7 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
     // 6. Decorative blobs and abstract shapes: big, blurred or round, holding nothing.
     const blobs = all.filter(el => {
       const st = getComputedStyle(el), r = rect(el);
-      if (el.matches('img, svg, picture') && /blob|abstract|\b3d\b|shape|mesh|\borb/i.test([el.getAttribute('src') || '', el.getAttribute('alt') || '', el.getAttribute('class') || ''].join(' '))) return r.width >= 120;
+      if (el.matches('img, svg, picture') && /blob|abstract|\b3d\b|shape|mesh|\borb/i.test([(el.getAttribute('src') || '').replace(/^data:.*/s, ''), el.getAttribute('alt') || '', el.getAttribute('class') || ''].join(' '))) return r.width >= 120;
       if (r.width < 160 || r.height < 160 || (el.textContent || '').trim() || el.children.length) return false;
       const blur = /blur\(([\d.]+)px/.exec(st.filter || ''), rad = st.borderTopLeftRadius;
       const round = rad.endsWith('%') ? parseFloat(rad) >= 40 : parseFloat(rad) >= Math.min(r.width, r.height) / 2 - 2;
@@ -1510,7 +1511,7 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
     const filler = (copy.match(/lorem ipsum|dolor sit amet|your (text|title|headline|description|content) (goes )?here|(title|description|text|content) goes here|\bcard title\b|\bfeature (one|two|three)\b/i) || [null])[0];
     if (filler || findings.some(f => f.kind === 'template-text')) hit('placeholder-text', `placeholder text left in ("${filler || 'template text'}")`, 1);
 
-    // 9. A default component-library look: judged by eye (references/ai-slop.md).
+    // 9. A default component-library look: judged by eye.
 
     // 10. The same fully rounded pill buttons everywhere.
     const btns = all.filter(el => el.matches(BUTTON) && rect(el).height >= 28 && rect(el).width >= 48 && /[\p{L}\p{N}]/u.test(text(el) || el.value || ''));
