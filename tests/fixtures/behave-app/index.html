@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Behave fixture</title>
+<!-- One view per check: #/<check>/wrong has the mistake, #/<check>/right is the same view done right.
+     tests/v15.mjs runs behave.mjs on both: each wrong view gives its own lead, the right ones give none. -->
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,sans-serif;color:#1c2420;background:#fff}
+main{max-width:960px;margin:0 auto;padding:24px}
+h1{font-size:28px;line-height:1.2;margin:0 0 16px} h2,h3{font-size:18px;line-height:1.3;margin:0} p{margin:0}
+button,.btn{font:500 15px/20px system-ui,sans-serif;height:40px;padding:0 16px;border-radius:8px;border:1px solid #b9c4bd;background:#fff;color:#1c2420;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+button:active{background:#e3ebe6} button.main{background:#1f6b45;border-color:#1f6b45;color:#fff} button.main:active{background:#154e32}
+button.quiet{border-color:transparent;background:transparent}
+html{scrollbar-gutter:stable} :focus{outline:none} :focus-visible{outline:3px solid #7ab394;outline-offset:2px}
+input:focus,textarea:focus{outline:none!important;border-color:#1f6b45!important}
+input,select{font:16px/20px system-ui,sans-serif;height:40px;padding:0 12px;border:1px solid #b9c4bd;border-radius:8px;background:#fff;color:inherit}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.stack{display:grid;gap:16px;justify-items:start}
+.card{border:1px solid #d5ddd8;border-radius:12px;padding:16px;width:260px}
+svg{width:16px;height:16px;flex:none}
+@keyframes come{from{transform:translateY(40px)}}
+</style></head><body><main id="view"></main>
+<script>
+const icon = '<svg viewBox="0 0 16 16"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2"/></svg>';
+const arrow = '<svg viewBox="0 0 16 16"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+const items = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
+const plants = ['Tomato', 'Basil', 'Bean', 'Carrot', 'Leek', 'Onion', 'Pepper', 'Radish', 'Squash', 'Thyme', 'Chard', 'Fennel'];
+// Each view gets w (true for the wrong one) and returns its content. after() runs once it is on the page.
+const after = {};
+const V = {
+  'arrow-on-edge': w => `<h1>Beds</h1><button aria-haspopup="listbox" style="width:220px;justify-content:space-between;padding:0 ${w ? 2 : 12}px 0 16px">North bed ${arrow}</button>`,
+  'icon-label-gap': w => `<h1>Beds</h1><div class="row"><button style="gap:${w ? 0 : 8}px">${icon}<span>Water</span></button><button>${icon}<span>Weed</span></button><button>${icon}<span>Prune</span></button></div>`,
+  'native-list': w => `<h1>Beds</h1><div class="row"><button>Water</button><input aria-label="Name" placeholder="Name">${w ? `<select aria-label="Season" style="appearance:none"><option>Spring</option></select>` : '<button role="combobox" aria-expanded="false" aria-haspopup="listbox">Spring</button>'}</div>`,
+  'sharp-control': w => `<h1>Beds</h1><div class="row"><button>Water</button><button>Weed</button><input aria-label="Name" placeholder="Name"><button>Prune</button><button style="border-radius:${w ? 0 : 8}px">Harvest</button></div>`,
+  'inner-corner': w => `<h1>Beds</h1><div style="border-radius:16px;background:#e8efea;padding:8px;width:300px"><div style="border-radius:${w ? 16 : 8}px;background:#fff;border:1px solid #c5d0c9;padding:12px;height:90px"><p>North bed</p></div></div>`,
+  'double-scroll': w => `<h1>Beds</h1><div style="${w ? 'height:240px;overflow-y:auto;' : ''}border:1px solid #d5ddd8;border-radius:12px;padding:16px">${items(14, i => `<p style="padding:8px 0">Bed number ${i + 1}</p>`)}</div><p style="margin-top:900px">Last bed</p>`,
+  'ring-on-click': w => `<style>${w ? 'button:focus{outline:3px solid #7ab394}' : ''}</style><h1>Beds</h1><button>Water</button>`,
+  'no-focus-ring': w => `<style>${w ? 'button:focus-visible{outline:none}' : ''}</style><h1>Beds</h1><button>Water</button>`,
+  'double-line': w => `<h1>Beds</h1><div style="border-bottom:1px solid #b9c4bd;padding:8px 0">North bed</div><div style="${w ? 'border-top:1px solid #b9c4bd;' : ''}margin-top:10px;padding:8px 0">South bed</div>`,
+  'uneven-inside': w => `<h1>Beds</h1><div class="card" style="padding:16px 16px ${w ? 34 : 16}px"><h2>North bed</h2><p>Six plants</p></div>`,
+  'button-wraps': w => `<h1>Beds</h1><button style="${w ? 'white-space:normal;width:150px;height:auto;padding:8px 16px' : ''}">Water all beds tonight</button>`,
+  'button-narrow': w => `<h1>Beds</h1><button style="padding:0 ${w ? 2 : 16}px">Water beds</button>`,
+  'button-wide': w => `<h1>Beds</h1><button style="${w ? 'width:700px;max-width:100%' : ''}">Water beds</button>`,
+  stretched: w => `<style>main{max-width:${w ? 'none' : '960px'}}</style><h1>Beds</h1>${items(3, i => `<div style="display:flex;justify-content:space-between;padding:12px 0"><span>${plants[i]}</span><span>${i + 2} beds</span></div>`)}`,
+  'button-heights': w => `<h1>Beds</h1><div class="stack">${[40, w ? 32 : 40, w ? 48 : 40, w ? 56 : 40].map((h, i) => `<button style="height:${h}px">${plants[i]}</button>`).join('')}</div>`,
+  'row-heights': w => `<h1>Beds</h1><div class="row"><input aria-label="Name" placeholder="Name" style="height:${w ? 48 : 40}px"><button>Water</button></div>`,
+  'too-many-actions': w => `<h1>Beds</h1><ul style="list-style:none;margin:0;padding:0">${items(3, i => `<li class="row" style="padding:8px 0"><span style="width:120px">${plants[i]} bed</span>${w ? '<button>Water</button><button>Weed</button><button>Prune</button><button>Harvest</button>' : '<button>Water</button><button aria-haspopup="menu" aria-label="More">...</button>'}</li>`)}</ul>`,
+  'two-primary': w => `<h1>Beds</h1><div class="row"><button class="main">Water beds</button><button class="${w ? 'main' : ''}">Plan week</button></div>`,
+  'flat-actions': w => `<h1>Beds</h1><div class="row"><button class="${w ? '' : 'main'}">Add bed</button><button>Share</button><button>Print</button></div>`,
+  'delete-loose': w => `<h1>Beds</h1><div class="row"><button>Rename</button><button style="${w ? '' : 'color:#a32020;border-color:transparent;margin-left:auto'}">Delete bed</button></div>`,
+  'text-off-middle': w => `<h1>Beds</h1><button style="${w ? 'align-items:flex-start;padding-top:12.5px' : ''}">Water beds</button>`,
+  'bar-covers-last': w => `<h1>Beds</h1>${items(16, i => `<p style="padding:12px 0">Bed number ${i + 1}</p>`)}<div style="height:${w ? 0 : 90}px"></div><div style="position:fixed;left:0;right:0;bottom:0;height:72px;background:#fff;border-top:1px solid #b9c4bd;display:flex;align-items:center;justify-content:center"><button class="main">Water all</button></div>`,
+  'too-much-text': w => `<h1>Beds</h1><div class="stack">${plants.slice(0, 6).map((p, i) => `<section><h2>${p}</h2>${w || i === 0 ? `<p style="font-size:14px">Here you can see what grows and when to pick it</p>` : `<p style="font-size:14px">${i + 2} plants</p>`}</section>`).join('')}</div>`,
+  'subtitle-repeats': w => `<h1>Water schedule</h1><p style="font-size:14px">${w ? 'Your water schedule is here' : 'Next: Tuesday at 7:00, north bed'}</p>`,
+  'page-name-twice': w => `</main><header style="height:56px;padding:16px 24px;border-bottom:1px solid #d5ddd8"><span>${w ? 'Beds' : 'Green Patch'}</span></header><main><h1>Beds</h1><p>Six beds</p>`,
+  'back-and-menu': w => `</main><nav style="position:fixed;left:0;top:0;bottom:0;width:180px;padding:16px;background:#eef3f0"><a href="#/x">Beds</a><br><a href="#/y">Plants</a><br><a href="#/z">Calendar</a></nav><main style="margin-left:200px">${w ? '<button>Back</button>' : ''}<h1>Beds</h1><p>Six beds</p>`,
+  'no-press-state': w => `<style>${w ? 'button:active{background:#fff}button.main:active{background:#1f6b45}button.quiet:active{background:transparent}' : ''}</style><h1>Beds</h1><div class="row"><button class="main">Water</button><button>Weed</button><button class="quiet">Prune</button></div>`,
+  'highlight-jumps': w => `<style>[role=tab]{position:relative;border:0;border-radius:0}[role=tablist]{position:relative;display:flex}.bar{position:absolute;bottom:0;left:0;width:90px;height:3px;background:#1f6b45;${w ? '' : 'transition:transform .2s'}}[role=tab]{width:90px}</style><h1>Beds</h1><div role="tablist"><button role="tab" aria-selected="true" style="color:#1f6b45;background:#eef3f0">Now</button><button role="tab" aria-selected="false">Later</button><i class="bar"></i></div><p style="margin-top:16px">Six beds</p>`,
+  'box-jumps': w => `<style>.fold{display:grid;grid-template-rows:0fr;${w ? '' : 'transition:grid-template-rows .2s'}}.fold.open{grid-template-rows:1fr}.fold>div{overflow:hidden;min-height:0}</style><h1>Beds</h1><button aria-expanded="false">North bed</button><div class="fold"><div>${items(5, i => `<p style="padding:6px 0">${plants[i]}</p>`)}</div></div>`,
+  'card-row': w => `<h1>Beds</h1><div style="display:flex;gap:16px;align-items:${w ? 'flex-start' : 'stretch'};flex-wrap:wrap">${items(3, i => `<div class="card"><h2>${plants[i]}</h2><p>${i === 1 ? 'Needs water twice a week and a net against birds' : 'Fine'}</p></div>`)}</div>`,
+  'no-loading-state': w => `<h1>Plants</h1><div id="list">${w ? '' : '<p role="status">Loading plants</p>'}</div><p>Pick what to water</p>`,
+  'false-empty': w => `<h1>Plants</h1><div id="list">${w ? '<p>No plants yet</p>' : '<p role="status">Loading plants</p>'}</div><p>Pick what to water</p>`,
+  'no-error-state': w => `<h1>Plants</h1><div id="list"><p role="status">Loading plants</p></div><p>Pick what to water</p>`,
+  'no-busy-look': w => `<h1>Plants</h1><button>Show plants</button><p id="list" style="margin-top:16px">Press to see them</p>`,
+  'message-jumps': w => `<style>.sent{${w ? '' : 'animation:come .3s'}}</style><h1>Chat</h1><div id="log" class="stack"></div><form class="row" style="margin-top:16px"><textarea aria-label="Message" placeholder="Write a message" rows="1" style="font:16px/20px system-ui;height:40px;padding:9px 12px;border-radius:8px;border:1px solid #b9c4bd"></textarea></form>`,
+};
+const load = async () => { const r = await fetch('plants.json?' + Math.random()); return (await r.json()); };
+const fill = (w, name) => async () => { const list = document.querySelector('#list'); try { const all = await load(); list.innerHTML = all.concat(plants).map(p => `<p>${p} grows in the north bed</p>`).join(''); } catch { list.innerHTML = w && name === 'no-error-state' ? '' : '<p role="alert">Could not load the plants. Try again.</p>'; } };
+for (const name of ['no-loading-state', 'false-empty', 'no-error-state']) after[name] = w => fill(w, name)();
+after['no-busy-look'] = w => { const b = document.querySelector('main button'); b.onclick = async () => { if (!w) { b.disabled = true; b.textContent = 'Getting plants'; } const all = await load(); b.disabled = false; b.textContent = 'Show plants'; document.querySelector('#list').textContent = all.join(', ') + ' grow here'; }; };
+after['highlight-jumps'] = () => { const [a, b] = document.querySelectorAll('[role=tab]'), bar = document.querySelector('.bar'); b.onclick = () => { a.setAttribute('aria-selected', 'false'); b.setAttribute('aria-selected', 'true'); bar.style.transform = 'translateX(90px)'; }; };
+after['box-jumps'] = () => { const b = document.querySelector('button'); b.onclick = () => { const open = document.querySelector('.fold').classList.toggle('open'); b.setAttribute('aria-expanded', String(open)); }; };
+after['message-jumps'] = () => { const t = document.querySelector('textarea'); t.onkeydown = e => { if (e.key !== 'Enter') return; e.preventDefault(); const p = document.createElement('p'); p.className = 'sent'; p.textContent = t.value; document.querySelector('#log').append(p); t.value = ''; }; };
+function show() {
+  const [, name, which] = location.hash.split('/'), w = which === 'wrong';
+  if (!V[name]) { document.querySelector('main').innerHTML = `<h1>Checks</h1><p>${Object.keys(V).length} checks, each with a wrong and a right view</p>`; return; }
+  for (const el of [...document.body.children]) if (el.tagName !== 'SCRIPT') el.remove();
+  document.body.insertAdjacentHTML('afterbegin', `<main id="view">${V[name](w)}</main>`);
+  if (after[name]) after[name](w);
+}
+addEventListener('hashchange', () => location.reload());
+show();
+</script></body></html>

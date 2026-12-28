@@ -3,7 +3,7 @@
 // Runs the offline self-tests, manifest and skill checks, a style scan, and the seeded-app check
 // (the last one only when Playwright is installed).
 import { readFileSync, readdirSync, statSync, existsSync, mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir, availableParallelism } from 'node:os';
 import { resolve, dirname, join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync, spawn } from 'node:child_process';
@@ -11,6 +11,38 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+// Every test file is a process of its own, a few at a time (new in 0.15: one after another took 56 minutes).
+// "node tests/run.mjs v15 explore" runs only the jobs whose name holds one of the words. --core is this
+// file's own part. TEST_JOBS sets how many run at once.
+if (!process.argv.includes('--core')) {
+  const parts = f => [...new Set([...readFileSync(join(root, 'tests', f), 'utf8').matchAll(/\bwant\('([\w-]+)'\)/g)].map(m => m[1]))];
+  const files = readdirSync(join(root, 'tests')).filter(f => /^v.*\.mjs$/.test(f));
+  const only = process.argv.slice(2);
+  const jobs = [['core', ['tests/run.mjs', '--core']], ...files.flatMap(f => (parts(f).length ? parts(f).map(x => [`${f} ${x}`, [`tests/${f}`, x]]) : [[f, [`tests/${f}`]]]))].filter(([n]) => !only.length || only.some(o => n.includes(o)));
+  const started = Date.now(), lines = [], times = [];
+  let bad = 0;
+  const one = ([name, args]) => new Promise(done => {
+    const t = Date.now(), c = spawn(process.execPath, args, { cwd: root });
+    let out = '';
+    c.stdout.on('data', d => { out += d; }); c.stderr.on('data', d => { out += d; });
+    c.on('close', code => {
+      const mine = out.split('\n').filter(l => /^(PASS|FAIL)  /.test(l));
+      // A file that stops before its first line, or half way, is a failure too.
+      if (code !== 0 && !mine.some(l => l.startsWith('FAIL'))) mine.push(`FAIL  ${name} stopped (exit ${code}): ${out.trim().split('\n').slice(-6).join(' / ').slice(0, 600)}`);
+      if (!mine.length && code === 0) mine.push(`FAIL  ${name} ran no check`);
+      lines.push(...mine); times.push([name, Math.round((Date.now() - t) / 1000)]);
+      for (const l of mine) { if (l.startsWith('FAIL')) bad++; console.log(l); }
+      done();
+    });
+  });
+  const pool = Math.max(1, Number(process.env.TEST_JOBS) || Math.min(6, Math.max(2, availableParallelism() - 2)));
+  await Promise.all(Array.from({ length: pool }, async () => { while (jobs.length) await one(jobs.shift()); }));
+  console.log(`\nSlowest: ${times.sort((x, y) => y[1] - x[1]).slice(0, 6).map(([n, t]) => `${n} ${t}s`).join(', ')}`);
+  console.log(`${lines.length - bad} of ${lines.length} checks pass in ${Math.round((Date.now() - started) / 6000) / 10} minutes`);
+  process.exit(bad ? 1 : 0);
+}
+
 const results = [];
 const ok = (name, pass, note = '') => results.push({ name, pass, note });
 const run = (args) => spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8' });
@@ -229,7 +261,7 @@ if (hasPw) {
   ok('samples: a load-image placeholder and a broken image are 2 leads', sm.leads.length === 2 && hows === 'broken image,load button' && sm.leads.every(l => l.id.startsWith('R') && l.pages.join() === '/index.html#/c/1' && l.widths.join() === '1280,390' && existsSync(join(sout, l.shot))), sm.leads.map(l => `${l.id} ${l.what.slice(0, 50)} on ${l.pages.join()}`).join(' | ') || `exit ${sr.status} ${sr.stderr.slice(0, 200)}`);
   const working = sm.items.find(i => i.url.endsWith('#/c/2'));
   ok('samples: a page with only working images gives no lead, and image pages are opened first', !!working && working.holds.images === 2 && existsSync(join(sout, working.shots['390'])) && sm.items.length === 2 && sm.lists[0]?.items_in_list === 4, `${sm.items.map(i => i.url).join(', ')}`);
-  // The crawl visits places before items, and at most 6 items of one list, so a long history cannot crowd out Settings.
+  // The crawl visits places before items, and at most 3 items of one list, so a long history cannot crowd out Settings.
   const many = createServer((req, res2) => { res2.writeHead(200, { 'content-type': 'text/html' }); res2.end(`<nav>${Array.from({ length: 14 }, (_, i) => `<a href="/c/${i + 1}">Chat ${i + 1}</a>`).join('')}<a href="/settings">Settings</a><a href="/library">Library</a></nav><h1>${req.url}</h1>`); });
   await new Promise(r2 => many.listen(0, '127.0.0.1', r2));
   const mout = mkdtempSync(join(tmpdir(), 'crawl-many-'));
@@ -237,7 +269,7 @@ if (hasPw) {
   many.close();
   const mc = JSON.parse(readFileSync(join(mout, 'crawl.json'), 'utf8'));
   const paths = mc.screens.map(sc => new URL(sc.url).pathname);
-  ok('crawl reaches Settings past a long list of items', paths.includes('/settings') && paths.includes('/library') && paths.filter(p => p.startsWith('/c/')).length === 6 && mc.item_lists?.[0]?.links === 14, `${paths.join(' ')}`);
+  ok('crawl reaches Settings past a long list of items', paths.includes('/settings') && paths.includes('/library') && paths.filter(p => p.startsWith('/c/')).length === 3 && mc.item_lists?.[0]?.links === 14, `${paths.join(' ')}`);
 }
 
 // 17. Used as a user (only with the owner's yes). A menu switch that adds a chip to the message box:
@@ -346,108 +378,6 @@ if (hasPw) {
   const busyNew = busy.leads.filter(l => NEW.includes(l.kind));
   if (busyNew.length) loud.push(`busy app (visual): ${busyNew.map(l => l.kind).join(', ')}`);
   ok('drift, layout shift, reduced motion and the 0.9, 0.10 and 0.11 checks: no false alarms on the other fixtures or a busy app', loud.length === 0, loud.join(' | ') || '7 fixtures and 7 busy screens');
-}
-
-// 20. Everything added in 0.8 (tests/v08.mjs): the use-it answer and its limits, signin.json, items opened
-// through buttons, ShipRight's own files never read as the owner's rules, the 5 new page checks, markers
-// with no filter, item lifecycles, and Create and Add buttons on a live app.
-{
-  const { run08 } = await import('./v08.mjs');
-  await run08(ok, { hasPw });
-}
-
-// 21. Everything added in 0.9 (tests/v09.mjs): back controls, sibling tabs, component borders, tight
-// padding, see-through layers, options that vanish, duplicate controls by what they open, the 3 false
-// alarms, the stability fixes and the update hook.
-{
-  const { run09 } = await import('./v09.mjs');
-  await run09(ok, { hasPw });
-}
-
-// 22. Everything added in 0.10: settings that must stick (tests/v10-settings.mjs), Keeps that are guesses,
-// AI choices, status lists, set-once settings on work screens, label placement, risky checkboxes, safer
-// clicks, sign-in pages on another site, the audit folder and the taste hand-off (tests/v10.mjs), the
-// emulated phone pass and "Test on a real phone" (tests/v10-phone.mjs), and re-check mode (tests/v10-recheck.mjs).
-{
-  const { settingsTests } = await import('./v10-settings.mjs');
-  await settingsTests(ok, { hasPw });
-  const { run10 } = await import('./v10.mjs');
-  await run10(ok, { hasPw });
-  const { phoneTests } = await import('./v10-phone.mjs');
-  await phoneTests(ok, { hasPw });
-  const { recheckTests } = await import('./v10-recheck.mjs');
-  await recheckTests(ok, { hasPw });
-}
-
-// 23. Everything added in 0.11: the Project brief, the component standards library and the component
-// checks, pixel-level craft, mode switches and settings in context, the AI slop checklist and the gate
-// (tests/v11.mjs).
-{
-  const { run11 } = await import('./v11.mjs');
-  await run11(ok, { hasPw });
-}
-
-// 24. The design-system inventory added in 0.11: tokens with counts, off-system values, component
-// versions, native vs custom (tests/v11-inventory.mjs).
-{
-  const { inventoryTests } = await import('./v11-inventory.mjs');
-  await inventoryTests(ok, { hasPw });
-}
-
-// 25. Motion quality added in 0.11: abrupt, slow, linear, janky and layout-pushing motion
-// (tests/v11-motion.mjs).
-{
-  const { motionTests } = await import('./v11-motion.mjs');
-  await motionTests(ok, { hasPw });
-}
-
-// 26. Backend and security, look only, added in 0.11: secrets in the page (masked), public source maps,
-// security headers, cookies, leaky errors, APIs with no sign-in, and proof that only GET was sent
-// (tests/v11-surface.mjs).
-{
-  const { surfaceTests } = await import('./v11-surface.mjs');
-  await surfaceTests(ok, { hasPw });
-}
-
-// 27. The 0.11.1 fix release (tests/v11-1.mjs): the crawl presses nothing on a live site, no "$" plus a
-// digit in skill text, re-check pairs for screens reached by a walk, who set each hold, and options that
-// reveal a field.
-{
-  const { run111 } = await import('./v11-1.mjs');
-  await run111(ok, { hasPw });
-}
-
-// 28. Improve, part 1, added in 0.12: its setup, the screens it picks, the mockup shots and self-check,
-// the before and after pairs, and its gate (tests/v12.mjs).
-{
-  const { run12 } = await import('./v12.mjs');
-  await run12(ok, { hasPw });
-}
-
-// 29. Improve 0.12.1: the page plan, the grey box layouts and the owner's choice per screen
-// (tests/v12-1.mjs).
-{
-  const { run121 } = await import('./v12-1.mjs');
-  await run121(ok, { hasPw });
-}
-
-// 30. Build, added in 0.13: setup, the live block, the comparison with the mockup, the gate and the database
-// rules, and the improve fixes of its first real run (tests/v13.mjs).
-{
-  const { run13 } = await import('./v13.mjs');
-  await run13(ok, { hasPw });
-}
-
-// 31. Improve 0.14: the look hunt, 3 roles, rejected rounds and images made for the app (tests/v14.mjs).
-{
-  const { run14 } = await import('./v14.mjs');
-  await run14(ok, { hasPw });
-}
-
-// 32. Audit 0.14.1: the sign-in window waits while the app is still loading (tests/v14-1.mjs).
-{
-  const { run141 } = await import('./v14-1.mjs');
-  await run141(ok, { hasPw });
 }
 
 // 12. The gate runs from the command line with a relative path (the Windows bug in 0.3 skipped it silently)

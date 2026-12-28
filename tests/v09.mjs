@@ -152,8 +152,9 @@ export async function run09(ok, { hasPw, only = [] } = {}) {
     ok('duplicate-on-screen: two model pickers with different names that open the same list are 1 lead',
       leads.length === 1 && /^Two controls do the same job here: "Auto \(free\)" and "Model: Auto" both open a menu with the same options/.test(leads[0].what) && leads[0].detail.options_in_common === 5 && !!leads[0].shot && existsSync(join(same.o, leads[0].shot)), say(leads));
     const opened = differ.json.controls.filter(c => /^opened menu/.test(c.result || '')).length;
+    // 3, not 5, since 0.15: one row's menu is opened, and the same button on the other rows is accounted for as "same as".
     ok('duplicate-on-screen: two buttons that open different menus give none, and row menus are not duplicates',
-      !differ.json.leads.some(l => l.kind === 'duplicate-on-screen') && opened === 5, `${say(differ.json.leads)}; ${opened} menus opened`);
+      !differ.json.leads.some(l => l.kind === 'duplicate-on-screen') && opened === 3, `${say(differ.json.leads)}; ${opened} menus opened`);
   }
 
   // Step 8. Three false alarms to stop.

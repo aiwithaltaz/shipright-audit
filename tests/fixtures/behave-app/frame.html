@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Frame fixture</title>
+<!-- Three screens in one frame: #/home, #/long, #/odd. With ?wrong the third one starts somewhere else, the
+     scrollbar pushes the long one aside, and opening its dialog takes the scrollbar away. -->
+<style>
+*{box-sizing:border-box} body{margin:0;font:16px/1.5 system-ui,sans-serif;color:#1c2420;background:#fff}
+header{height:56px;padding:0 24px;display:flex;gap:16px;align-items:center;border-bottom:1px solid #d5ddd8} header a{color:#1c2420}
+main{max-width:720px;margin:0 auto;padding:24px} h1{font-size:28px;line-height:1.2;margin:0 0 16px} p{margin:0 0 12px}
+button{font:500 15px/20px system-ui,sans-serif;height:40px;padding:0 16px;border-radius:8px;border:1px solid #b9c4bd;background:#fff;color:#1c2420} button:active{background:#e3ebe6}
+dialog{border:1px solid #d5ddd8;border-radius:12px;padding:24px}
+:focus{outline:none} :focus-visible{outline:3px solid #7ab394;outline-offset:2px}
+html.steady{scrollbar-gutter:stable}
+</style></head><body><header><a href="#/home">Home</a><a href="#/long">Beds</a><a href="#/odd">Plants</a></header><main></main>
+<dialog aria-label="New bed"><p>Name the new bed</p><button>Close</button></dialog>
+<script>
+const wrong = location.search.includes('wrong'), name = location.hash.slice(2) || 'home', main = document.querySelector('main'), dialog = document.querySelector('dialog');
+if (!wrong) document.documentElement.classList.add('steady');
+const T = { home: 'Home', long: 'Beds', odd: 'Plants' };
+main.innerHTML = `<h1>${T[name]}</h1>${name === 'long' ? '<button>Open bed form</button>' : ''}<section>${Array.from({ length: name === 'long' ? 40 : 3 }, (_, i) => `<p>${T[name]} line ${i + 1}</p>`).join('')}</section>`;
+if (wrong && name === 'odd') { main.style.maxWidth = '640px'; main.style.paddingTop = '40px'; }
+const open = main.querySelector('button');
+if (open) open.onclick = () => { dialog.showModal(); document.documentElement.style.overflow = 'hidden'; if (wrong) document.documentElement.classList.remove('steady'); };
+dialog.addEventListener('close', () => { document.documentElement.style.overflow = ''; });
+dialog.querySelector('button').onclick = () => dialog.close();
+addEventListener('hashchange', () => location.reload());
+</script></body></html>

@@ -60,12 +60,14 @@ export async function launch(chromium, options = {}, name = 'audit') {
   process.exit(2);
 }
 
+const viewOf = new WeakMap(); // page -> { real, at, clicks }: the view without an address it is on
 // Wait until the page stops changing: network quiet, no visible spinner or skeleton, and the
 // visible text and numbers the same on two reads in a row. Pages that show "0" or "Nothing here"
 // for a second before their data arrives would otherwise be measured in that false state.
 // Returns true when settled, false when it gave up (the caller should say the page may be mid-load).
-export async function settle(page, { timeout = 10000 } = {}) {
+export async function settle(page, { timeout = 10000, step = 300 } = {}) {
   const start = Date.now();
+  if (viewOf.get(page)) step = Math.min(step, 250); // the page had settled once before the view was clicked
   try { await page.waitForLoadState('networkidle', { timeout: Math.min(4000, timeout) }); } catch {}
   let last = null, same = 0;
   while (Date.now() - start < timeout) {
@@ -78,7 +80,7 @@ export async function settle(page, { timeout = 10000 } = {}) {
     if (snap && !snap.busy && snap.key === last) { if (++same >= 2) return true; }
     else same = 0;
     last = snap?.key ?? null;
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(step);
   }
   return false;
 }
@@ -146,6 +148,112 @@ export async function parkMouse(page) {
   const size = page.viewportSize() || await page.evaluate(() => ({ width: innerWidth, height: innerHeight })).catch(() => null) || { width: 1280, height: 800 };
   await page.mouse.move(Math.max(0, size.width - 1), Math.max(0, size.height - 1)).catch(() => {});
 }
+
+// ---- Views without an address (new in 0.15) -------------------------------------------------------
+// Many apps switch their main content without changing the address: a tab, or a button in the side
+// menu. Such a view is a screen too. It gets an address of its own that only these scripts know: the
+// real address, "::", and the labels to click, as in https://app.com/#::Settings~Team+members.
+// Every page of every context understands it (withViews): goto and reload load the real address and
+// click the labels, and url() gives it back for as long as the app stays on that view. So a script that
+// opens a list of addresses reaches the views too, with no change of its own.
+const labelOf = t => String(t || '').replace(/\s+/g, ' ').trim();
+// "Inbox (12)" and "Inbox (13)" are the same item.
+export const viewKey = t => labelOf(t).replace(/[(\[]?\d[\d.,+]*[)\]]?/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase() || labelOf(t).toLowerCase();
+export function viewUrl(url, clicks = []) {
+  const { real } = splitView(url);
+  if (!clicks.length) return real;
+  const tail = clicks.map(c => encodeURIComponent(labelOf(c)).replace(/%20/g, '+').replace(/~/g, '%7E')).join('~');
+  return `${real}${real.includes('#') ? '' : '#'}::${tail}`;
+}
+export function splitView(url) {
+  const u = String(url), h = u.indexOf('#'), at = h < 0 ? -1 : u.indexOf('::', h);
+  if (at < 0) return { real: u, clicks: [] };
+  return { real: u.slice(0, at).replace(/#$/, ''), clicks: u.slice(at + 2).split('~').map(c => { try { return decodeURIComponent(c.replace(/\+/g, ' ')); } catch { return c; } }).filter(Boolean) };
+}
+// Runs in the page: the items that can switch a view, in groups. A group is a tab list, or 2 or more
+// items side by side in the navigation that are not links to an address of their own, or a row of
+// buttons with one of them marked as the current one. Marks each item with data-srview.
+export const VIEW_ITEMS = () => {
+  const vis = el => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05; };
+  const clean = t => String(t || '').replace(/\s+/g, ' ').trim();
+  const name = el => { const t = clean(el.innerText); return (/[\p{L}\p{N}]/u.test(t) ? t : clean(el.getAttribute('aria-label') || el.getAttribute('title'))).slice(0, 60); };
+  const bare = el => { const h = el.getAttribute('href'); return h === null || /^(#|javascript:.*|)$/i.test(h.trim()) || (/^#[^/!]/.test(h.trim())); };
+  const on = el => el.getAttribute('aria-selected') === 'true' || (el.hasAttribute('aria-current') && el.getAttribute('aria-current') !== 'false') || el.dataset.state === 'active' || /(^|[\s_-])(active|selected|current|is-active|is-selected)(?=$|[\s_-])/i.test(typeof el.className === 'string' ? el.className : '');
+  document.querySelectorAll('[data-srview]').forEach(el => { delete el.dataset.srview; });
+  const NAV = 'nav, [role=navigation], aside, header, [class*=sidebar i], [class*=sidenav i], [class*=navbar i], [class*=tabbar i], [class*=tab-bar i], [class*=bottom-nav i]';
+  const LAYER = '[role=dialog], [role=alertdialog], [aria-modal=true], dialog, [role=menu], [role=listbox], [role=toolbar], form';
+  const items = [...document.querySelectorAll('[role=tab], button, [role=button], a, [role=link], nav li, aside li')].filter(el => vis(el) && !el.closest(LAYER)
+    && !(el.tagName === 'LI' && (el.querySelector('a, button, [role=button], [role=tab], [role=link]') || getComputedStyle(el).cursor !== 'pointer')) && (el.getAttribute('role') === 'tab' || bare(el)) && name(el)
+    && !(el.hasAttribute('aria-haspopup') && el.getAttribute('aria-haspopup') !== 'false') && !el.matches('[role=switch], [aria-pressed], [type=submit][form], [disabled], [aria-disabled=true]'));
+  const groups = new Map();
+  for (const el of items) {
+    // The box the items share: the tab list, or the nearest box that holds 2 or more of them.
+    let box = el.closest('[role=tablist]');
+    if (!box) for (let p = el.parentElement, d = 0; p && p !== document.body && d < 4; p = p.parentElement, d++) if (items.some(x => x !== el && p.contains(x))) { box = p; break; }
+    if (!box) continue;
+    if (!groups.has(box)) groups.set(box, []);
+    groups.get(box).push(el);
+  }
+  const out = []; let n = 0;
+  for (const [box, els] of groups) {
+    if (els.length < 2) continue;
+    const tabs = els.every(e => e.getAttribute('role') === 'tab') || box.matches('[role=tablist]');
+    const nav = !!box.closest(NAV) || box.matches(NAV);
+    if (!tabs && !nav && els.filter(on).length !== 1) continue;
+    out.push({ kind: tabs ? 'tabs' : nav ? 'navigation' : 'buttons', items: els.map(el => { el.dataset.srview = String(++n); return { mark: String(n), label: name(el), on: on(el), opens: el.hasAttribute('aria-expanded') }; }) });
+  }
+  return out;
+};
+export async function clickView(page, label, path = [label]) {
+  const find = async () => (await page.evaluate(VIEW_ITEMS).catch(() => [])).flatMap(g => g.items).find(i => viewKey(i.label) === viewKey(label));
+  const size = page.viewportSize(), narrow = !!size && size.width < 1000;
+  let hit = await find();
+  for (let i = 0; !hit && i < (narrow ? 1 : 12); i++) { await page.waitForTimeout(200); hit = await find(); }
+  // On a phone the item may sit in a closed menu. The view is reached at desktop width, then the width is put back.
+  let widened = false;
+  if (!hit && narrow) { await page.setViewportSize({ width: 1280, height: 800 }); widened = true; for (let i = 0; !hit && i < 12; i++) { await page.waitForTimeout(200); hit = await find(); } }
+  try {
+    if (!hit) throw new Error(`view "${path.join(' > ')}": no visible item named "${label}"`);
+    await page.click(`[data-srview="${hit.mark}"]`, { timeout: 4000 }).catch(e => { throw new Error(`view "${path.join(' > ')}": could not click "${label}" (${String(e.message || e).split('\n')[0].slice(0, 100)})`); });
+  } finally {
+    await page.evaluate(() => document.querySelectorAll('[data-srview]').forEach(el => { delete el.dataset.srview; })).catch(() => {});
+    if (widened) await page.setViewportSize(size);
+  }
+  await parkMouse(page);
+}
+const sameDoc = (a, b) => a.split('#')[0] === b.split('#')[0];
+const noHash = u => u.replace(/#$/, '');
+export function withViews(page) {
+  if (viewOf.has(page)) return;
+  viewOf.set(page, null);
+  const go = page.goto.bind(page), again = page.reload.bind(page), where = page.url.bind(page);
+  const enter = async (real, clicks) => {
+    for (const [i, c] of clicks.entries()) { if (i) await settle(page, { timeout: 6000, step: 150 }); await clickView(page, c, clicks); }
+    if (clicks.length) { await page.waitForTimeout(150); viewOf.set(page, { real, at: noHash(where()), clicks }); }
+  };
+  page.goto = async (url, options) => {
+    const { real, clicks } = splitView(url);
+    const was = viewOf.get(page), from = where();
+    viewOf.set(page, null);
+    let answer = await go(real, options);
+    // An address that differs only after the "#" loads nothing: without a reload the old view would stay.
+    if ((clicks.length || was) && sameDoc(from, real) && real.includes('#')) answer = await again(options);
+    if (clicks.length) { await settle(page, { timeout: 6000, step: 150 }); await enter(real, clicks); }
+    return answer;
+  };
+  page.reload = async options => {
+    const was = viewOf.get(page);
+    viewOf.set(page, null);
+    const answer = await again(options);
+    if (was) { await settle(page, { timeout: 6000, step: 150 }); await enter(was.real, was.clicks); }
+    return answer;
+  };
+  page.url = () => { const v = viewOf.get(page), now = where(); return v && noHash(now) === v.at ? viewUrl(v.real, v.clicks) : now; };
+  // The app went somewhere else, and may come back to its first view.
+  page.on('framenavigated', f => { const v = viewOf.get(page); if (v && f === page.mainFrame() && noHash(where()) !== v.at) viewOf.set(page, null); });
+}
+const viewsOn = context => { context.on('page', withViews); context.pages().forEach(withViews); };
+export { viewsOn };
 
 // One spelling per page, so "https://app.com" and "https://app.com/" are not audited twice.
 export function normUrl(u) {
@@ -415,13 +523,13 @@ export function siteSlug(target) {
 }
 // This audit's own folder: <where>/docs/shipright/audits/<YYYY-MM-DD>-<site>/, where <where> is the
 // current folder, or ~/shipright-audits when the current folder is ShipRight's own source. A folder of
-// that name that already holds a pain map is an earlier audit and is never reused: the new one gets -2, -3...
+// that name that already holds findings (or a pain map) is an earlier audit and is never reused: the new one gets -2, -3...
 export function newAuditFolder(target, { cwd = process.cwd(), date = null, name = 'audit' } = {}) {
   const now = new Date();
   const day = date || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const base = outsideSource(join(resolve(cwd), 'docs', 'shipright', 'audits', `${day}-${siteSlug(target)}`), name);
   let folder = base;
-  for (let n = 2; existsSync(join(folder, 'pain-map.md')); n++) folder = `${base}-${n}`;
+  for (let n = 2; ['findings.json', 'pain-map.md'].some(f => existsSync(join(folder, f))); n++) folder = `${base}-${n}`;
   return { folder, moved: !!shipRightSource(cwd), site: siteSlug(target), date: day };
 }
 export function readSignIn(audit) { try { return JSON.parse(readFileSync(join(audit, SIGNIN_NOTE), 'utf8')); } catch { return null; } }
@@ -459,7 +567,8 @@ export function landedOn(landed, startUrl) {
 export function auditPaths(args, sub) {
   const flag = n => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
   const audit = auditFolder(args);
-  const crawl = flag('--crawl') || (audit && existsSync(join(audit, 'screens', 'crawl.json')) ? join(audit, 'screens', 'crawl.json') : undefined);
+  // screens.json is the one list of screens every script takes. crawl.json is read for an audit from before 0.15.
+  const crawl = flag('--crawl') || (audit && [join(audit, 'screens.json'), join(audit, 'screens', 'crawl.json')].find(existsSync)) || undefined;
   return { audit, out: flag('--out') ? resolve(flag('--out')) : (audit ? join(audit, sub) : outsideSource(join('docs', 'shipright', 'audits', 'current', sub))), crawl };
 }
 
@@ -468,7 +577,7 @@ const PROFILE_CHANNELS = ['msedge', 'chrome', 'chromium'];
 const hasScreen = () => process.platform !== 'linux' || !!process.env.DISPLAY || !!process.env.WAYLAND_DISPLAY;
 
 // Open the sign-in window's profile again, in the browser that made it.
-async function openProfile(chromium, profile, { viewport, headed, name }) {
+async function openProfile(chromium, profile, { viewport, headed, name, scrollbars }) {
   const made = readProfileNote(profile)?.channel;
   const wanted = (process.env.SHIPRIGHT_BROWSER || '').trim().toLowerCase();
   // With a note, only that browser: opening a profile in an older browser can damage it.
@@ -483,7 +592,7 @@ async function openProfile(chromium, profile, { viewport, headed, name }) {
         // cookies a windowed browser saved, and wipes them from the profile when it closes.
         channel,
         viewport,
-        ignoreDefaultArgs: ['--enable-automation'],
+        ignoreDefaultArgs: ['--enable-automation', ...(scrollbars ? ['--hide-scrollbars'] : [])],
         args: ['--disable-blink-features=AutomationControlled', '--no-first-run', '--no-default-browser-check',
           ...(headed ? ['--window-position=-2400,-2400', '--window-size=1280,900'] : [])],
       });
@@ -562,7 +671,9 @@ function watchRequests(context) {
 // refuses headless browsers, then the session file). If none is signed in it stops with exit 3:
 // a script never runs on silently signed out.
 // Returns { context, browser, page, mode, headed, channel, label, close }.
-export async function openContext({ session, profile, viewport = { width: 1280, height: 800 }, name = 'audit', url, launchOptions = {} } = {}) {
+export async function openContext({ session, profile, viewport = { width: 1280, height: 800 }, name = 'audit', url, launchOptions = {}, scrollbars = false } = {}) {
+  // scrollbars: real scrollbars, which Playwright hides (behave.mjs measures what they push aside).
+  if (scrollbars) launchOptions = { ...launchOptions, ignoreDefaultArgs: ['--hide-scrollbars'] };
   const { chromium } = loadPlaywright(name);
   const plans = [];
   if (profile) {
@@ -575,7 +686,7 @@ export async function openContext({ session, profile, viewport = { width: 1280, 
   for (const plan of plans) {
     let browser = null, context = null, channel = null;
     try {
-      if (plan.mode === 'profile') ({ context, channel } = await openProfile(chromium, profile, { viewport, headed: plan.headed, name }));
+      if (plan.mode === 'profile') ({ context, channel } = await openProfile(chromium, profile, { viewport, headed: plan.headed, name, scrollbars }));
       else {
         browser = await launch(chromium, launchOptions, name);
         context = await browser.newContext({ viewport, ...(plan.mode === 'session' ? { storageState: session } : {}) });
@@ -586,6 +697,7 @@ export async function openContext({ session, profile, viewport = { width: 1280, 
       continue;
     }
     let closed = false;
+    viewsOn(context);
     await guardOutside(context, url, name);
     const watch = plan.mode === 'none' ? null : watchRequests(context);
     let signedInAt = -1; // how many 401 answers had been seen when the sign-in check passed (-1: it has not)
@@ -767,7 +879,7 @@ export async function openTarget(target, name = 'audit') {
 }
 
 // Every page a script should visit: the start page, where the app landed after sign-in (signin.json),
-// --routes, and every screen in a crawl.json.
+// --routes, and every screen in screens.json (or a crawl.json).
 export function pagesToVisit({ startUrl, remote, routes, crawl, landed = null, name = 'audit' }) {
   const urls = [startUrl];
   if (landedOn(landed, startUrl)) urls.push(landedOn(landed, startUrl));
@@ -775,7 +887,8 @@ export function pagesToVisit({ startUrl, remote, routes, crawl, landed = null, n
   if (crawl) {
     try {
       // crawl.json holds the crawl's own local server address; keep only the path and hash for local apps.
-      for (const s of JSON.parse(readFileSync(crawl, 'utf8')).screens || []) { const u = new URL(s.url); urls.push(remote ? s.url : new URL(u.pathname + u.search + u.hash, startUrl).href); }
+      const list = JSON.parse(readFileSync(crawl, 'utf8'));
+      for (const s of Array.isArray(list) ? list : list.screens || []) { const u = new URL(viewUrl(s.url, s.clicks || splitView(s.url).clicks)); urls.push(remote ? u.href : new URL(u.pathname + u.search + u.hash, startUrl).href); }
     } catch (e) { console.error(`${name}: could not read ${crawl}: ${e.message}`); }
   }
   return [...new Set(urls.map(normUrl))];
