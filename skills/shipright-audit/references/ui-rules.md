@@ -101,15 +101,17 @@ Follow these every time you build or change a screen. Reuse the app's existing c
 
 60. Every field fits what goes in it, so a phone opens the right keyboard. Phone number: `type="tel"`. Email: `type="email"`. Web address: `type="url"`. Money: `inputmode="decimal"`. Codes, PIN, card number and US ZIP: `inputmode="numeric"`. A date gets a date picker. Never `type="number"` for a phone number, code, card or ZIP: it adds up and down arrows and drops a zero at the front. Add `autocomplete` when people fill in their own details.
 61. A field formats while people type: a phone number becomes (555) 010-1234, a card number gets groups of 4, money gets commas. Follow the country's own format, and accept a number that starts with +. Pasting, deleting and typing in the middle keep working, and the cursor stays in place. Save the plain value. Never show an error for spaces, dashes or brackets: clean them up.
+62. A password is hidden while people type, with an eye icon inside the field, on the right, to show it and hide it again. The icon is a real button with a name ("Show password"), and it keeps the typed text and the cursor. Pasting and password managers work.
+63. Creating an account or changing a password has a second field, "Confirm password". The rules show before typing, like "12 characters or more", and each one gets a check mark the moment it is met. Under the second field it says "Passwords match" or "Passwords don't match yet" while people type. No red before they have had a chance to finish: wait until they leave the field, or until both are the same length. Say what is missing in words, not only in color.
 
 ## One design system
 
-62. Design system first, screens second. Before the first screen, write down the colors, text sizes, spacing, corners, shadows and motion in one file. Then make the shared parts with all their states: button, input, dropdown, tabs, card, dialog, menu, message. Only then build screens, and only from these. In an app that exists already, list what is there first, and keep one version of each part.
-63. No one-off styles on a screen. When a screen needs something new, add it to the shared part once, so every screen gets it. No color or size typed straight into a screen.
+64. Design system first, screens second. Before the first screen, write down the colors, text sizes, spacing, corners, shadows and motion in one file. Then make the shared parts with all their states: button, input, dropdown, tabs, card, dialog, menu, message. Only then build screens, and only from these. In an app that exists already, list what is there first, and keep one version of each part.
+65. No one-off styles on a screen. When a screen needs something new, add it to the shared part once, so every screen gets it. No color or size typed straight into a screen.
 
 ## Actions people can't take back
 
-64. An action that can't be undone always has a second step: delete, remove someone's access, publish, pay, send to many people. The dialog names the thing and what is lost: "Delete 'Summer menu'? Its 12 dishes go too." Its button says what happens ("Delete menu", not "OK" or "Yes"), and Cancel is the safe choice that Enter picks. For very big ones, like a whole account, people type the name first. When an action can be undone, don't ask: do it at once and show Undo. People stop reading a question they see all day.
+66. An action that can't be undone always has a second step: delete, remove someone's access, publish, pay, send to many people. The dialog names the thing and what is lost: "Delete 'Summer menu'? Its 12 dishes go too." Its button says what happens ("Delete menu", not "OK" or "Yes"), and Cancel is the safe choice that Enter picks. For very big ones, like a whole account, people type the name first. When an action can be undone, don't ask: do it at once and show Undo. People stop reading a question they see all day.
 
 ## Before you say it's done
 
@@ -123,6 +125,6 @@ Open each changed screen at 390, 1280 and 1920 wide, with real data, and check:
 - Open a long list: did the scrollbar push the content?
 - Is every button, field and card the shared part, with no one-off copy?
 - Press each Delete with sample data: does it ask first, or offer Undo?
-- Type in every field: does a phone show the right keyboard, and does a phone number format itself?
+- Type in every field: does a phone show the right keyboard, and does a phone number format itself, and can a password be shown and hidden?
 
 Fix what you find, then list what you changed.

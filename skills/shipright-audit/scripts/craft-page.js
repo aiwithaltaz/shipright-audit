@@ -89,8 +89,27 @@ var SHIPRIGHT_CRAFT = (opts = {}) => {
     if (type !== f.ok && !f.modes.includes(mode)) add('wrong-keyboard', el, `"${shows}" opens the full keyboard on a phone, not ${f.says}`, { detail: { field: what, type, inputmode: mode || null } });
   }
 
+  // Passwords: hidden, with a button that shows them. Looked at only, never typed into and never read.
+  if (!opts.quick || opts.fields) for (const el of shown) {
+    if (!el.matches('input') || el.disabled || el.readOnly) continue;
+    const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => id && document.getElementById(id)).filter(Boolean).map(text).join(' ');
+    const said = clean(`${el.getAttribute('aria-label') || by || [...(el.labels || [])].map(text).join(' ')} ${el.getAttribute('placeholder') || ''}`), shows = said.slice(0, 40) || 'Password', r = el.getBoundingClientRect();
+    // The button may lie in the field, right after it, or be a "Show password" checkbox under it.
+    const near = e => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.top < r.bottom + 48 && b.bottom > r.top - 32 && b.left < r.right + 64 && b.right > r.left - 8; };
+    const nameOf = e => clean(`${e.getAttribute('aria-label') || ''} ${e.getAttribute('title') || ''} ${[...(e.labels || [])].map(text).join(' ')} ${text(e)}`);
+    const eye = [...document.querySelectorAll('button, [role=button], [role=switch], input[type=checkbox], [onclick], svg, img, i')].some(e => {
+      if (!near(e)) return false;
+      if (/\b(show|hide|reveal|view|toggle|visib\w*|eye)\b/i.test(nameOf(e))) return true;
+      const b = e.getBoundingClientRect();
+      // An icon with no name on the right end of the field: a button there is the eye.
+      return b.left > r.left + r.width / 2 && b.width <= 56 && b.top < r.bottom && b.bottom > r.top && (e.matches('button, [role=button], [onclick]') || getComputedStyle(e).cursor === 'pointer');
+    });
+    if (el.type === 'password') { if (!eye && !/\b(pin|code|cvc|cvv|key|token|secret)\b/i.test(said)) add('password-no-eye', el, `"${shows}" has no way to see what was typed`, {}); }
+    else if (el.type === 'text' && !eye && (/^(current|new)-password$/.test(el.autocomplete) || /^(\w+ )?password\b/i.test(said) && !/\b(hint|name|rule|length|policy|search|protect\w*|expires?|reset)\b/i.test(said))) add('password-shown', el, `"${shows}" shows the password to everybody who can see the screen`, {});
+  }
+
   // walk.mjs asks for the fields alone, on each step of a job.
-  if (opts.fields) return { findings: findings.filter(f => /^(wrong-keyboard|number-arrows|phone-not-formatted)$/.test(f.kind)) };
+  if (opts.fields) return { findings: findings.filter(f => /^(wrong-keyboard|number-arrows|phone-not-formatted|password-no-eye|password-shown)$/.test(f.kind)) };
 
   // ---- Too narrow, too wide ------------------------------------------------------------------------
   for (const el of worded) {
