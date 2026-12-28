@@ -32,6 +32,18 @@ We audited our own app, an AI teleprompter, fixed what it found, then ran the re
 
 The audit found the problems and the owner fixed them. The audit changes nothing in your app. The pictures show a test script, not real user data.
 
+## Free: 59 UI rules for your AI coding tool
+
+AI-built apps keep making the same mistakes: a dropdown arrow stuck to the edge, two dividers next to each other, content that jumps when you switch tabs, button text piled up on a phone. [ui-rules.md](ui-rules.md) tells your tool how to avoid them.
+
+Works with Cursor, Claude Code, Codex, Lovable and others. Copy the file into your project and say:
+
+```
+Follow ui-rules.md every time you build or change a screen. Start with my main screen: list what breaks a rule, then fix it.
+```
+
+The audit does not check all of these rules yet.
+
 ## Install
 
 **Claude Code** (two separate prompts):
