@@ -2,7 +2,7 @@
 // Audit 0.15 (BRIEF-audit-0.15.md): views without an address, every control accounted for,
 // the list of checks, and the fix pack with its report.
 // Run one part alone: node tests/v15.mjs views
-import { readFileSync, readdirSync, writeFileSync, existsSync, mkdtempSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, existsSync, mkdtempSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
@@ -94,6 +94,12 @@ if (want('checks')) {
   ok('checks.md: every lead a script can raise has a row, with its exception and its fix', kinds.size > 90 && !stray.length && checks.every(c => c.not && c.fix), stray.join(', ') || `${kinds.size} kinds`);
   ok('checks.md: no check stands there twice', new Set(checks.map(c => c.id)).size === checks.length && new Set(checks.map(c => c.rule)).size === checks.length);
   ok('ui-rules.md: the copy inside the skill is the same as the free one', rules === text('skills/shipright-audit/references/ui-rules.md'));
+  // The app's own values: a value is one to use or one to replace, never both. A rejected lead replaces nothing.
+  const { valuesText } = await import('../skills/shipright-audit/scripts/report.mjs'), vals = tmp('values');
+  mkdirSync(join(vals, 'consistency'));
+  writeFileSync(join(vals, 'consistency', 'consistency.json'), JSON.stringify({ design_system: { tokens: { font_sizes: [{ value: '16px', count: 9 }, { value: '15px', count: 2 }], spacing: [{ value: '8px', count: 9 }, { value: '10px', count: 2 }] }, off_system: [{ token: 'font size', value: '15px', near: [{ value: '16px' }] }, { token: 'spacing', value: '10px', near: [{ value: '8px' }] }] } }));
+  const odd = valuesText(vals, { rejected: [] }).join('\n'), kept = valuesText(vals, { rejected: [{ lead: 'off-system-value', why: 'on purpose' }] }).join('\n');
+  ok('fix pack: an odd value is replaced and not listed as one to use, and a rejected one stays', /Font sizes: 16px$/m.test(odd) && /Spacing: 8px$/m.test(odd) && /font size: 15px becomes 16px/.test(odd) && /Font sizes: 16px, 15px$/m.test(kept) && !/becomes/.test(kept), odd.replace(/\n+/g, ' / ').slice(0, 300));
   const skill = text('skills/shipright-audit/SKILL.md'), words = skill.split(/\s+/).length, refs = [...skill.matchAll(/(?:references|templates)\/[\w-]+\.\w+/g)].map(m => m[0]);
   ok('SKILL.md: at most 4,000 words, and every file it names is there', words <= 4000 && refs.every(r => existsSync(join(root, 'skills/shipright-audit', r))), `${words} words`);
 }

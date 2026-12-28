@@ -261,6 +261,9 @@ export async function run09(ok, { hasPw, only = [] } = {}) {
     const small = visual('tests/fixtures/checks-app/overflow-small.html', ['--no-click']), big = visual('tests/fixtures/checks-app/overflow.html', ['--no-click']);
     const out = j => j.leads.filter(l => l.kind === 'overflow-box');
     ok('overflow-box: 6px outside a 358px card stays quiet, 114px outside is still a lead', out(small.json).length === 0 && small.json.leads.length === 0 && out(big.json).length === 1, `small: ${say(small.json.leads)}; big: ${say(out(big.json))}`);
+    // A table has used up the card's padding before it crosses the border, so 9px is already a lead (new in 0.15).
+    const wide = visual('tests/fixtures/checks-app/overflow-table.html', ['--no-click']), fits = visual('tests/fixtures/checks-app/overflow-table-fits.html', ['--no-click']);
+    ok('overflow-box: a table 9px outside its card is a lead, and one that fits is not', out(wide.json).length === 1 && /A table sticks out of its box by 9px/.test(out(wide.json)[0].what) && out(fits.json).length === 0, `wide: ${say(wide.json.leads)}; fits: ${say(fits.json.leads)}`);
   }
 
   // Step 10. Updates without the manual steps. The plugin ships a SessionStart hook (hooks/hooks.json)

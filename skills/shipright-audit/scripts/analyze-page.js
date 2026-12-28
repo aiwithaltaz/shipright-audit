@@ -23,9 +23,9 @@
 //   faint-icon           icons in controls or next to labels with under 3:1 contrast against their real
 //                        background (WCAG 1.4.11), measured from the SVG stroke or fill or the icon font
 //                        color, with opacity included
-//   overflow-box         a chip, pill, badge or button that sticks out of its card by more than 2px
+//   overflow-box         a chip, pill, badge, button or table that sticks out of its card by more than 2px
 //                        and more than 4% of the card's width (since 0.9: a few pixels of font
-//                        difference between computers stay quiet)
+//                        difference between computers stay quiet). A table counts from 2px on.
 //   duplicate-on-screen  the same text block (40 characters or more) in two sections, or the same
 //                        control in two navigations
 //   stacked-controls     2 rows of controls above one list, each under half the width: could be one row
@@ -501,7 +501,7 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
   {
     const OUT = 2, SHARE = 0.04;
     const POPUP = '[role=menu], [role=tooltip], [role=listbox], [popover], dialog, [class*=tooltip i], [class*=popover i], [class*=dropdown i]';
-    const cands = new Set([...pills, ...document.querySelectorAll('button, [role=button], a[class*=btn i], a[class*=button i], [class*=chip i], [class*=badge i], [class*=pill i]')]);
+    const cands = new Set([...pills, ...document.querySelectorAll('table, button, [role=button], a[class*=btn i], a[class*=button i], [class*=chip i], [class*=badge i], [class*=pill i]')]);
     const boxed = el => {
       const r = el.getBoundingClientRect();
       if (r.width < 100 || r.height < 40) return false;
@@ -541,7 +541,8 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
       // More than 2px, and more than 4% of the box it sticks out of (its width for sideways, its height
       // for up and down). A few pixels come and go with the font a computer happens to have: the same
       // chip can sit inside its card on a Mac and 6px outside it on Linux.
-      if (out <= OUT || out <= SHARE * (sideways >= updown ? b.width : b.height)) continue;
+      // A table is different: it has already used up the card's own padding before it crosses the border.
+      if (out <= OUT || !c.matches('table') && out <= SHARE * (sideways >= updown ? b.width : b.height)) continue;
       const have = hits.get(box);
       if (!have || out > have.out) hits.set(box, { el: c, box, out: Math.round(out), text: text(c).slice(0, 40), n: (have ? have.n : 0) + 1 });
       else have.n++;
@@ -549,7 +550,7 @@ var SHIPRIGHT_ANALYZE = (opts = {}) => {
     if (hits.size) {
       const all = [...hits.values()].sort((a, b) => b.out - a.out), h = all[0];
       const total = all.reduce((a, x) => a + x.n, 0);
-      const word = h.el.matches('button, [role=button], a') ? 'button' : 'chip';
+      const word = h.el.matches('table') ? 'table' : h.el.matches('button, [role=button], a') ? 'button' : 'chip';
       add({ kind: 'overflow-box', group: 'overflow-box', what: `A ${word} sticks out of its box by ${h.out}px: "${h.text}"${total > 1 ? ` (and ${total - 1} more like it)` : ''}`, detail: { count: total, out_px: h.out, items: all.slice(0, 8).map(x => ({ text: x.text, out_px: x.out, in: describe(x.box) })) }, crop: pageBox([h.box.getBoundingClientRect(), h.el.getBoundingClientRect()], 12) }, h.box);
     }
   }

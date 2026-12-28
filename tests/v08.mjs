@@ -204,6 +204,8 @@ export async function run08(ok, { hasPw, only = [] } = {}) {
     for (const [name, target, extra] of sweep) {
       for (const l of visual(target, extra).leads.filter(x => QUIET.includes(x.kind))) {
         if (name === 'benchmark s2' && l.kind === 'template-text' && /lorem ipsum/i.test(l.what) && l.pages.join() === '/index.html#/reports') real++;
+        // True and seen by eye: at 390 the bookings table of s1 and the dashboard table of s2 cross their card's border.
+        else if (/^benchmark s[12]$/.test(name) && l.kind === 'overflow-box' && /^A table /.test(l.what) && (l.widths || []).join() === '390') continue;
         else loud.push(`${name}: ${l.kind} ${l.what.slice(0, 60)}`);
       }
     }

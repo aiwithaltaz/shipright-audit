@@ -43,8 +43,10 @@ export function rulesText(width) {
 const px = v => /^\d+(\.\d+)?$/.test(String(v)) ? `${v}px` : String(v);
 export function valuesText(audit, f, t = x => x) {
   const ds = (readJson(join(audit, 'consistency', 'consistency.json')) || {}).design_system, motion = (readJson(join(audit, 'explore', 'explore.json')) || {}).motion_system, tk = ds?.tokens || {};
-  const list = (name, xs, n = 8, show = px) => { const own = (xs || []).filter(x => x.count > 1).slice(0, n); return own.length ? [`- ${name}: ${own.map(x => show(x.value)).join(', ')}`] : []; };
-  const odd = (ds?.off_system || []).filter(o => o.near?.length).map(o => `- ${o.token}: ${px(o.value)} becomes ${px(o.near[0].value)}${o.used_as ? ` (${o.used_as})` : ''}`), chosen = (f.replace || []).map(r => `- ${r.what}: ${r.from} becomes ${r.to}`);
+  // A value is one to use or one to replace, never both. When the audit rejected the lead, nothing is odd.
+  const off = (f.rejected || []).some(x => x.lead === 'off-system-value') ? [] : (ds?.off_system || []).filter(o => o.near?.length);
+  const list = (name, xs, n = 8, show = px) => { const drop = new Set([...off.filter(o => name.toLowerCase().startsWith(o.token) || o.token === 'radius' && name === 'Corners').map(o => String(o.value)), ...(f.replace || []).map(x => String(x.from))]), own = (xs || []).filter(x => x.count > 1 && !drop.has(String(x.value))).slice(0, n); return own.length ? [`- ${name}: ${own.map(x => show(x.value)).join(', ')}`] : []; };
+  const odd = off.map(o => `- ${o.token}: ${px(o.value)} becomes ${px(o.near[0].value)}${o.used_as ? ` (${o.used_as})` : ''}`), chosen = (f.replace || []).map(r => `- ${r.what}: ${r.from} becomes ${r.to}`);
   const moves = [...new Set(['open', 'close'].flatMap(d => (motion?.durations?.[d] || []).map(x => `${x.ms}ms to ${d}`)))], curves = (motion?.easings || []).map(e => e.curve);
   const lines = [...list('Colors', tk.colors, 12, String), ...list('Font sizes', tk.font_sizes), ...list('Font weights', tk.font_weights, 5, String), ...list('Spacing', tk.spacing, 10), ...list('Corners', tk.radius, 6), ...list('Shadows', tk.shadows, 4, String), ...(moves.length || curves.length ? [`- Motion: ${[...moves, ...curves].slice(0, 6).join(', ')}`] : [])];
   if (!lines.length && !chosen.length) return [];

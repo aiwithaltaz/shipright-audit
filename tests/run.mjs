@@ -140,7 +140,9 @@ if (hasPw) {
   const lorem = busy.leads.filter(listed);
   ok('visual checker finds the placeholder text the answer key lists on Reports', lorem.length === 1 && lorem[0].pages.join() === '/index.html#/reports', lorem.map(l => l.pages.join()).join(' | ') || 'not found');
   // At 390 the only other lead is the one the answer key lists for this app: tables wider than a phone screen.
-  const phoneLeads = busy.leads.filter(l => l.widths.includes(390) && !listed(l));
+  // The Dashboard's table does the same inside its card by some 14px (new in 0.15, the exact number hangs on the font).
+  const inCard = l => l.kind === 'overflow-box' && /^A table /.test(l.what) && l.widths.join() === '390';
+  const phoneLeads = busy.leads.filter(l => l.widths.includes(390) && !listed(l) && !inCard(l));
   ok('visual checker at 390: only the sideways tables the answer key lists', phoneLeads.length === 1 && phoneLeads[0].kind === 'clipped-text' && phoneLeads[0].detail.how === 'screen' && phoneLeads[0].pages.every(p => /#\/(shifts|volunteers)$/.test(p)), phoneLeads.map(l => `${l.kind} on ${l.pages.join(', ')}`).join(' | ') || 'none');
   // 8b. Clipped text: a reply footer cut off at 390 and fine at 1280 is one lead, at 390 only.
   // The same page holds things that must not be flagged: long chat titles shortened in a list, a row
