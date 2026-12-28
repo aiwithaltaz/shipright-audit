@@ -102,6 +102,15 @@ Follow these every time you build or change a screen. Reuse the app's existing c
 60. Every field fits what goes in it, so a phone opens the right keyboard. Phone number: `type="tel"`. Email: `type="email"`. Web address: `type="url"`. Money: `inputmode="decimal"`. Codes, PIN, card number and US ZIP: `inputmode="numeric"`. A date gets a date picker. Never `type="number"` for a phone number, code, card or ZIP: it adds up and down arrows and drops a zero at the front. Add `autocomplete` when people fill in their own details.
 61. A field formats while people type: a phone number becomes (555) 010-1234, a card number gets groups of 4, money gets commas. Follow the country's own format, and accept a number that starts with +. Pasting, deleting and typing in the middle keep working, and the cursor stays in place. Save the plain value. Never show an error for spaces, dashes or brackets: clean them up.
 
+## One design system
+
+62. Design system first, screens second. Before the first screen, write down the colors, text sizes, spacing, corners, shadows and motion in one file. Then make the shared parts with all their states: button, input, dropdown, tabs, card, dialog, menu, message. Only then build screens, and only from these. In an app that exists already, list what is there first, and keep one version of each part.
+63. No one-off styles on a screen. When a screen needs something new, add it to the shared part once, so every screen gets it. No color or size typed straight into a screen.
+
+## Actions people can't take back
+
+64. An action that can't be undone always has a second step: delete, remove someone's access, publish, pay, send to many people. The dialog names the thing and what is lost: "Delete 'Summer menu'? Its 12 dishes go too." Its button says what happens ("Delete menu", not "OK" or "Yes"), and Cancel is the safe choice that Enter picks. For very big ones, like a whole account, people type the name first. When an action can be undone, don't ask: do it at once and show Undo. People stop reading a question they see all day.
+
 ## Before you say it's done
 
 Open each changed screen at 390, 1280 and 1920 wide, with real data, and check:
@@ -112,6 +121,8 @@ Open each changed screen at 390, 1280 and 1920 wide, with real data, and check:
 - Look for double lines, sharp corners and text nobody needs.
 - Go down to 320 wide: does any button text break into two lines, or anything get squeezed?
 - Open a long list: did the scrollbar push the content?
+- Is every button, field and card the shared part, with no one-off copy?
+- Press each Delete with sample data: does it ask first, or offer Undo?
 - Type in every field: does a phone show the right keyboard, and does a phone number format itself?
 
 Fix what you find, then list what you changed.

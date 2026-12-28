@@ -10,7 +10,8 @@
 - **One list of checks** (`references/checks.md`). Every rule of `ui-rules.md` is in it. New ones that scripts measure: the arrow on the edge, uneven padding, buttons that don't line up, a grey line around a clicked button, content that jumps, a message that says "nothing here" while it is still loading, menus the bar covers, and more.
 - **Craft problems are findings.** Four kinds: Broken, Hard to use, Looks unfinished, Missing. One finding per cause, no limit on the number. A craft problem on every screen is never "polish".
 - **A table that sticks out of its card** is a lead from the first few pixels. Before, only buttons and chips were measured.
-- **Fields that fit.** A phone number field that opens the full keyboard, a code or ZIP field with up and down arrows, and a phone number that stays 2025550142 instead of (202) 555-0142 are leads now, also in dialogs. `ui-rules.md` got 2 rules for it, 61 in all.
+- **Fields that fit.** A phone number field that opens the full keyboard, a code or ZIP field with up and down arrows, and a phone number that stays 2025550142 instead of (202) 555-0142 are leads now, also in dialogs. `ui-rules.md` got 2 rules for it.
+- **3 more rules in `ui-rules.md`,** 64 in all: make the design system and the shared parts before the screens, no one-off styles, and a second step before anything that can't be undone.
 - **Private data stays private.** Names, emails, phone numbers, private links and keys are hidden in the text and covered in the pictures. The folders with raw screenshots say: do not share.
 - **One question, in the first message.** After that it only stops for a sign-in, a cost over your limit, or a danger.
 - **Less to read for the AI.** The skill went from about 14,000 words to under 3,000, the scripts run side by side, and one ranked list replaces a report per script.
