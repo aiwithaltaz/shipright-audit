@@ -37,7 +37,7 @@
 // Needs Node 18+ and Playwright with Chromium.
 // If Playwright is missing: prints one install command and exits 2.
 import { createRequire } from 'node:module';
-import { openContext, loadPlaywright, signInFlags, settle, normUrl, linkPattern, landedOn, auditFolder, uncover, dialogList, dialogNote, dialogsClosed, guardOutside, guardReady, notFollowed, notFollowedList, notFollowedNote, localUrl, DANGER, CHANGES, neverTouch, useLimits, heldBy, holdText, viewUrl, splitView, viewKey, VIEW_ITEMS } from './browser.mjs';
+import { openContext, loadPlaywright, signInFlags, settle, normUrl, linkPattern, landedOn, auditFolder, uncover, dialogList, dialogNote, dialogsClosed, guardOutside, guardReady, notFollowed, notFollowedList, notFollowedNote, localUrl, DANGER, CHANGES, PAGE_NAME, signsOut, openScrollBox, neverTouch, useLimits, heldBy, holdText, viewUrl, splitView, viewKey, VIEW_ITEMS } from './browser.mjs';
 import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve, join, dirname, extname, sep, basename } from 'node:path';
@@ -325,9 +325,11 @@ async function snapshot(page, id, signedIn) {
     // problems below the fold. Capped at 6000px so a 20,000px list does not make a 3 MB image.
     // The top ${vp.height}px of each image is what a user sees before scrolling.
     await page.waitForTimeout(150);
+    const close = await openScrollBox(page, vp, MAX_SHOT_PX);
     const full = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight || 0)).catch(() => vp.height);
     const height = Math.min(full, MAX_SHOT_PX);
     await page.screenshot({ path: join(outDir, file), fullPage: true, clip: { x: 0, y: 0, width: vp.width, height } }).catch(() => page.screenshot({ path: join(outDir, file) }));
+    await close();
     shot[vp.name] = file;
     shot[`${vp.name}_page_height`] = full;
   }
@@ -591,7 +593,7 @@ try {
   const itemQueue = [];
   const pushLinks = (links, fromApp = false) => {
     for (const href of links || []) {
-      if (!sameApp(href, page.url())) continue;
+      if (!sameApp(href, page.url()) || signsOut(new URL(href, page.url()).href)) continue;
       const abs = normUrl(new URL(href, page.url()).href);
       if (seen.has(abs) || queue.includes(abs) || itemQueue.includes(abs) || first.includes(abs) || firstItems.includes(abs)) continue;
       const pat = linkPattern(abs);
@@ -656,7 +658,7 @@ try {
       for (const item of g.items) {
         const never = neverTouch(item.label), owner = heldBy(limits, item.label);
         const allowed = limits && limits.allow_controls.some(a => item.label.toLowerCase().includes(a));
-        const why = owner ? holdText(owner) : allowed ? null : DANGER.test(item.label) ? 'risky word' : CHANGES.test(item.label) || /\b(create|add|new)\b/i.test(item.label) ? 'could change data' : never ? `never touched: ${never}` : null;
+        const why = owner ? holdText(owner) : allowed || PAGE_NAME.test(item.label.trim()) ? null : DANGER.test(item.label) ? 'risky word' : CHANGES.test(item.label) || /\b(create|add|new)\b/i.test(item.label) ? 'could change data' : never ? `never touched: ${never}` : null;
         if (why) { if (!item.on) viewsHeld.push({ label: item.label, screen: s.id, why }); continue; }
         if (item.on || clicks.some(c => viewKey(c) === viewKey(item.label))) continue;
         const path = [...clicks, item.label], url = viewUrl(real, path);

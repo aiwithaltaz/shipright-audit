@@ -124,6 +124,8 @@ Write `<audit>/findings.json`. `templates/findings.json` is an example: copy its
 - `{ "was": "2026-12-28/P07", "now": "still", "as": "P12" }`: it is there. Add it to `findings` when you did not have it.
 - `"now": "fixed"`, `"wrong"` (it never was a problem) or `"not seen"`, each with `"saw"`: what you saw, or why you could not look. Never write "fixed" because you did not come across it.
 
+**The owner says a finding is wrong?** Execute `earlier.mjs --audit <audit> --not-a-problem P07 --because "<their words>"`, take it out of `findings.json` and make the report again. No later audit brings it back.
+
 For every Blocker and Major, open the picture once more: does it show exactly what the sentence says?
 
 ## Step 7: Make the report

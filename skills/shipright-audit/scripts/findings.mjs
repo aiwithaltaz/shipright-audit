@@ -26,7 +26,7 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { masker } from './privacy.mjs';
-import { earlierFindings } from './earlier.mjs';
+import { earlierFindings, notProblems } from './earlier.mjs';
 
 export const KINDS = ['Broken', 'Hard to use', 'Looks unfinished', 'Missing'];
 export const SEVERITY = { 4: 'Blocker', 3: 'Major', 2: 'Minor', 1: 'Polish' };
@@ -126,6 +126,8 @@ export function check(audit) {
   const judged = f.judged || {}, open = eyeRows().filter(r => !String(judged[r.id] ?? '').trim());
   if (open.length) errors.push(`judged: ${open.length} row(s) of references/checks.md have no answer. Look, then write "ok", "none", the finding's id, or why it is no finding: ${open.slice(0, 40).map(r => `${r.id} (${r.rule.length > 60 ? `${r.rule.slice(0, 57)}...` : r.rule})`).join('; ')}.`);
   for (const [row, a] of Object.entries(judged)) if (/^P\d+$/.test(String(a).trim()) && !seen.has(String(a).trim())) errors.push(`judged ${row}: there is no finding ${a}.`);
+  // What the owner said is not a problem is not reported to them again.
+  for (const x of notProblems(audit)) for (const p of f.findings || []) if (p.problem === x.problem) errors.push(`${p.id}: the owner said this is not a problem ("${x.because}"). Take it out.`);
   // Nothing an earlier audit found gets lost without a word.
   const before = earlierFindings(audit), answers = new Map((f.earlier || []).map(e => [e.was, e])), lost = before.filter(p => !answers.has(p.was));
   if (lost.length) errors.push(`earlier: ${lost.length} finding(s) of an earlier audit have no answer (${lost.slice(0, 6).map(p => p.was).join(', ')}${lost.length > 6 ? ', ...' : ''}). Run earlier.mjs --audit <audit>, look at each one again, and answer it.`);

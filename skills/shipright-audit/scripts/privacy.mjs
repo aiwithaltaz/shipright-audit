@@ -52,11 +52,13 @@ export function watchShots(page) {
 }
 
 const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
-// A phone number: +, brackets or a leading 0, or 3-3-4 digits. "16 24 32 48" and dates are not one.
-const PHONE = /(?<![\w.\-/])(?:\+\d[\d\s().-]{7,17}\d|\(\d{2,5}\)[\s.-]?\d[\d\s.-]{4,12}\d|0\d{1,4}[\s.-]\d{3,4}[\s.-]?\d{3,5}|\d{3}[\s.-]\d{3}[\s.-]\d{4}|\d{3}-\d{4})(?![\w-])/g;
+// A phone number: +, brackets or a leading 0, 3-3-4 digits, or 10 digits in
+// a row that can be a US number (new in 0.17.1). "16 24 32 48" and dates are not one.
+const PHONE = /(?<![\w.\-/])(?:\+\d[\d\s().-]{7,17}\d|\(\d{2,5}\)[\s.-]?\d[\d\s.-]{4,12}\d|0\d{1,4}[\s.-]\d{3,4}[\s.-]?\d{3,5}|\d{3}[\s.-]\d{3}[\s.-]\d{4}|\d{3}-\d{4}|[2-9]\d{2}[2-9]\d{6}|1[2-9]\d{2}[2-9]\d{6})(?![\w-])/g;
 export const KEYS = [/sk_(?:live|test)_[0-9a-zA-Z]{10,}/g, /sk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}/g, /AKIA[0-9A-Z]{16}/g, /AIza[0-9A-Za-z_-]{35}/g, /gh[pousr]_[A-Za-z0-9]{30,}/g, /xox[baprs]-[A-Za-z0-9-]{10,}/g, /-----BEGIN [A-Z ]*PRIVATE KEY-----/g, /eyJ[A-Za-z0-9_-]{6,}\.eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}/g];
 // A link that lets anyone in who has it: a long random part in the path or the query.
-const LINK = /https?:\/\/[^\s"'<>)\]]*(?:[/=](?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{12,}|[?&](?:token|key|code|invite|secret|sig)=[^\s"'<>)\]]+)[^\s"'<>)\]]*/g;
+// A help article ("/11547607-extend-a-service") is a number and plain words: anyone may read it.
+const LINK = /https?:\/\/[^\s"'<>)\]]*(?:[/=](?!\d+(?:-[a-z]+){2,}(?![\w-]))(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{12,}|[?&](?:token|key|code|invite|secret|sig)=[^\s"'<>)\]]+)[^\s"'<>)\]]*/g;
 const RULES = [[LINK, '(private link hidden)'], ...KEYS.map(k => [k, '(key hidden)']), [EMAIL, '(email hidden)'], [PHONE, '(phone hidden)']];
 const NAME = /^\p{Lu}[\p{L}'’.-]+(?:\s+(?:\p{Lu}[\p{L}'’.-]*|de|van|der|von|bin|al|da|di)){1,3}$/u, ONE = /^\p{Lu}[\p{L}'’.-]+(?:\s+\p{Lu}[\p{L}'’.-]*){0,3}$/u;
 const WHO = '(?:full |first |last |guest |customer |client |contact |tenant |patient |user |member |host )?name|guests?|customers?|clients?|tenants?|patients?|members?|contacts?|attendees?|volunteers?|assignee|assigned to|owner|host|from|signed in as|created by|booked by';

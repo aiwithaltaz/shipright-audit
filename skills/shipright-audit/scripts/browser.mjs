@@ -806,6 +806,35 @@ export function outsideSignIn(url, appUrl) {
 export const notFollowed = [];
 const guarded = new WeakMap(); // page -> the promise that its guard is on
 // Put the guard on every page of a context, now and later. Returns once the pages open now are guarded.
+// The audit also never asks for a sign-out address (new in 0.17.1). Admins behind Cloudflare Access and many
+// others sign out with a plain link: following it, or the app loading it ahead, ends the owner's session.
+export const SIGN_OUT = /[/=_-](log-?_?out|sign-?_?out|log-?off|sign-?off|end-?_?session)(?![a-z])/i;
+export const signsOut = url => { try { const u = new URL(url, 'http://x'); return SIGN_OUT.test(u.pathname + u.search); } catch { return false; } };
+// Plain names of pages. In a menu or a row of tabs, "Payments" opens a page: the word is not an action there.
+export const PAGE_NAME = /^(payments?|payouts?|payroll|posts|published|saved|archived|records|recordings|connections|connectors|subscribers|subscriptions|favou?rites|followers|following|feedback|schedules?|invites|likes)( \(?\d+\)?)?$/i;
+// Many admins scroll inside a box and not as a page, so a full-page picture ends at the first screen (new in
+// 0.17.1). This makes the window as tall as that box needs, for a picture. Call what it returns to put it back.
+export async function openScrollBox(page, { width, height }, max = 6000) {
+  const more = () => page.evaluate(() => {
+    const doc = document.documentElement;
+    if (Math.max(doc.scrollHeight, document.body ? document.body.scrollHeight : 0) > innerHeight + 40) return 0;
+    let best = null;
+    for (const el of document.querySelectorAll('body *')) {
+      if (el.scrollHeight - el.clientHeight < 60 || el.clientHeight < innerHeight * 0.5 || el.clientWidth < innerWidth * 0.5) continue;
+      if (!/auto|scroll|overlay/.test(getComputedStyle(el).overflowY) || el.closest('dialog, [role=dialog], [aria-modal=true]')) continue;
+      if (!best || el.clientWidth * el.clientHeight > best.clientWidth * best.clientHeight) best = el;
+    }
+    return best ? best.scrollHeight - best.clientHeight : 0;
+  }).catch(() => 0);
+  const back = async () => { await page.setViewportSize({ width, height }).catch(() => {}); };
+  const extra = await more();
+  if (!extra) return async () => {};
+  await page.setViewportSize({ width, height: Math.min(max, height + extra) }).catch(() => {});
+  await page.waitForTimeout(250);
+  // A box with a height of its own did not grow: a taller window only adds empty space.
+  if (await more() > extra * 0.9) { await back(); return async () => {}; }
+  return back;
+}
 export async function guardOutside(context, appUrl, name = 'audit') {
   if (!context || !/^https?:/.test(appUrl || '')) return;
   const record = (target, from, followed) => {
@@ -838,14 +867,15 @@ export async function guardOutside(context, appUrl, name = 'audit') {
       s.on('Fetch.requestPaused', e => {
         // Only the page itself is stopped. A frame inside it (a "sign in with" button drawn by the
         // provider) loads as before: nothing is clicked in it.
-        if (!kids.has(e.frameId) && outsideSignIn(e.request.url, appUrl)) {
+        if (signsOut(e.request.url)) s.send('Fetch.fulfillRequest', { requestId: e.requestId, responseCode: 204 }).catch(() => {});
+        else if (!kids.has(e.frameId) && outsideSignIn(e.request.url, appUrl)) {
           record(e.request.url, /^https?:/.test(page.url()) ? page.url() : last, false);
           // An empty 204 answer: the browser stays on the page it was on, and no request leaves.
           s.send('Fetch.fulfillRequest', { requestId: e.requestId, responseCode: 204 }).catch(() => {});
         } else s.send('Fetch.continueRequest', { requestId: e.requestId }).catch(() => {});
       });
       // First the pause on page loads (a new tab starts loading at once), then the list of frames.
-      await s.send('Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Document' }] });
+      await s.send('Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Document' }, ...['*logout*', '*log-out*', '*log_out*', '*signout*', '*sign-out*', '*sign_out*', '*logoff*', '*sign-off*', '*log-off*', '*signoff*', '*end-session*', '*end_session*', '*endsession*'].map(urlPattern => ({ urlPattern }))] });
       await s.send('Page.enable');
       const mark = t => { for (const c of t.childFrames || []) { kids.add(c.frame.id); mark(c); } };
       mark((await s.send('Page.getFrameTree')).frameTree);
