@@ -22,6 +22,8 @@
 // never counts. When no sign-in form was seen at all, the page must also stay the same for 6 seconds: the
 // form may still be on its way. (Before 0.14.1 the window closed while such an app was loading, before the
 // owner could type.)
+// The page that asks for a code from an email or a message does not count, and neither does any page of a
+// sign-in service (Cloudflare Access, Google, Okta and others). Before 0.15.2 the code page did.
 // A public start page that still shows a "Sign in" or "Log in" link does not count: the owner has not
 // signed in yet, and saving then would save a signed-out session.
 // Closing the window saves only if it was signed in by then.
@@ -99,6 +101,8 @@ const pageNow = () => page.evaluate(() => {
   return {
     loading: (!text && !all('button, a, input, img, canvas, svg').length) || (text.length < 300 && words.test(text)) || all(busy).length > 0,
     emailStep: fields.length === 1 && fields[0].matches('[type=email], [autocomplete*=username], [autocomplete*=email], [name*=email i]') && text.length < 600 && all('button, [type=submit]').some(b => step.test((b.innerText || b.value || '').trim())),
+    // "Enter the code we sent you": one field for a code, or a row of boxes with one character each.
+    codeStep: text.length < 600 && fields.length > 0 && fields.length <= 8 && fields.every(f => f.matches('[autocomplete="one-time-code"], [name*=otp i], [name=code i], [id=code i], [name*="verification" i]') || f.maxLength === 1),
     key: `${location.pathname}|${text.length}`,
   };
 }).catch(() => null);
@@ -106,7 +110,7 @@ let sawForm = false, formGone = Date.now(), sameSince = Date.now(), key = null;
 const looksSignedIn = async () => {
   const now = await pageNow();
   if (!now) return false;
-  if (!(await signedInOn(page)) || now.emailStep || await stillPublic()) { sawForm = true; key = null; formGone = sameSince = Date.now(); return false; }
+  if (!(await signedInOn(page)) || now.emailStep || now.codeStep || await stillPublic()) { sawForm = true; key = null; formGone = sameSince = Date.now(); return false; }
   if (now.key !== key) { key = now.key; sameSince = Date.now(); }
   // A page that never stops loading must not keep the owner waiting for ever.
   if (now.loading && Date.now() - formGone < (sawForm ? 20000 : 45000)) { sameSince = Date.now(); return false; }
@@ -146,7 +150,8 @@ if (ok) {
   if (audit) {
     const note = writeSignIn(audit, { site: new URL(url).hostname, start_url: url, landed_url: landed, profile, channel: used, browser: LABEL[used], session: out, signed_in_at: new Date().toISOString() });
     console.log(`login: wrote ${note}. Next scripts: --audit "${audit}" (no other sign-in flags needed).`);
-    if (landed) console.log(`login: after sign-in the app landed on ${landed}. The crawl starts there too.`);
+    if (landed && new URL(landed).origin !== new URL(url).origin) console.log(`login: this app lives on another address: ${landed}. Give that address to scan.mjs and every other script, not ${url}.`);
+    else if (landed) console.log(`login: after sign-in the app landed on ${landed}. The crawl starts there too.`);
   } else console.log(`login: next scripts: --profile "${profile}" --session "${out}" (or run login.mjs with --audit <audit folder> and pass only --audit to them)`);
   console.log('login: the profile always holds the newest sign-in. The session file is the fallback: apps that swap their sign-in token make it stale within seconds.');
   console.log('login: both hold your login cookies. Keep them out of git and delete them after the audit.');

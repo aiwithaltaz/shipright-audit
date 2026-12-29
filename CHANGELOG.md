@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.2-beta.1 (2026-12-28)
+
+- **Sign-in with a code.** The sign-in window stays open while an app waits for the code from your email. Before, it took that page for the app and closed. This is how Cloudflare Access and many "no password" apps work.
+- **An app on another address.** When sign-in ends on a different address than the one you gave, the audit says so and goes on there.
+
 ## 0.15.1-beta.1 (2026-12-28)
 
 - **Passwords.** A password field with no way to see what was typed, and one that shows the password to everybody, are leads now. Nothing is ever typed into them.

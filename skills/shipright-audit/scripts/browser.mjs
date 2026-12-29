@@ -472,10 +472,13 @@ export function readProfileNote(profile) { try { return JSON.parse(readFileSync(
 
 // Signed in means: no password field on screen, and not on a login URL.
 const LOGIN_URL = /login|sign-?in|signin|auth|sso|oauth/i;
+// A host that only does sign-ins: whatever it shows, nobody is in the app yet (new in 0.15.2).
+const LOGIN_HOST = /(^|\.)(cloudflareaccess\.com|accounts\.google\.com|appleid\.apple\.com|login\.microsoftonline\.com|login\.live\.com|okta\.com|auth0\.com|accounts\.dev|workos\.com)$/i;
 export async function looksSignedIn(page) {
   if (page.isClosed()) return false;
   const hasPassword = await page.locator('input[type=password]').first().isVisible().catch(() => false);
-  return !hasPassword && !LOGIN_URL.test(new URL(page.url()).pathname);
+  const at = new URL(page.url());
+  return !hasPassword && !LOGIN_HOST.test(at.hostname) && !LOGIN_URL.test(at.pathname);
 }
 
 // One file per audit says how to sign in: <audit>/signin.json, written by login.mjs --audit <audit>.
