@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Garden visits</title>
+<!-- One page with 3 screens behind #addresses. The home page stays in the page, hidden. A calendar of pressed
+     days, a list of tips where one is open, one real checkbox, and a field whose ring sits on its box. -->
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0}main{padding:24px;max-width:900px}[hidden]{display:none!important}button,select{font:inherit;min-height:44px;padding:0 12px;border:1px solid #777;border-radius:8px;background:#fff}button:hover{background:#eee}button:active{background:#ddd}:focus-visible{outline:2px solid #06c;outline-offset:2px}.box{border:2px solid #777;border-radius:8px;width:240px;padding:4px}.box select{border:0;width:100%;outline:none}.box:focus-within{outline:3px solid #06c}[aria-pressed=true]{background:#cde}.tips>div{margin:8px 0}</style></head>
+<body><nav><a href="#">Start</a> <a href="#bring">What to bring</a> <a href="#tips">Tips</a></nav>
+<main>
+<section id="v-home"><h1>Visit a garden</h1><p>Pick a day and the kind of garden.</p>
+<div class="calendar"><button aria-pressed="false">Dec 28, 2026</button> <button aria-pressed="false">Dec 29, 2026</button></div>
+<div class="box"><label>Garden kind<br><select><option>Rose</option><option>Herb</option></select></label></div></section>
+<section id="v-bring" hidden><h2>Before you come</h2><label><input type="checkbox"> Leash and name tag</label><p>Dogs stay on the path. Bring water and a towel for muddy paws.</p></section>
+<section id="v-tips" hidden><h2>A tip a day</h2><div class="tips"><div><button aria-pressed="true">Water early</button></div><div><button aria-pressed="false">Cut the dead roses</button></div><div><button aria-pressed="false">Feed the soil</button></div></div><p id="tip">Water before nine, so the leaves dry in the sun.</p></section>
+</main><script>
+const T = { '': 'Garden visits', bring: 'What to bring | Garden visits', tips: 'Daily tips | Garden visits' };
+const go = () => { const h = location.hash.slice(1); for (const v of ['home', 'bring', 'tips']) document.querySelector('#v-' + v).hidden = v !== (h || 'home'); document.title = T[h] || T['']; };
+addEventListener('hashchange', go); go();
+document.querySelector('.calendar').onclick = e => { if (e.target.matches('button')) for (const b of e.currentTarget.children) b.setAttribute('aria-pressed', String(b === e.target)); };
+document.querySelector('.tips').onclick = e => { if (e.target.matches('button')) { for (const b of e.currentTarget.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b === e.target)); document.querySelector('#tip').textContent = 'The tip about: ' + e.target.textContent.toLowerCase() + '.'; } };
+</script></body></html>

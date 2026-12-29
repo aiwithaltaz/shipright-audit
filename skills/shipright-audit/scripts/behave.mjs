@@ -98,9 +98,12 @@ const KINDS = ([danger, done]) => {
 const LOOK = i => {
   const el = document.querySelector(`[data-srq="${i}"]`); if (!el) return null;
   const one = (e, p) => { const s = getComputedStyle(e, p); return [s.backgroundColor, s.backgroundImage, s.borderTopColor, s.color, s.transform, s.scale, s.opacity, s.filter, s.boxShadow, s.outlineStyle === 'none' ? '' : s.outlineWidth + s.outlineColor, s.textDecorationLine, s.translate].join('~'); };
+  // The ring may sit on the box that holds the field (:focus-within).
+  const ring = e => { const q = getComputedStyle(e); return [q.outlineStyle === 'none' ? '' : q.outlineWidth + q.outlineColor, q.boxShadow, q.borderTopColor, q.backgroundColor].join('~'); };
+  const around = [el.parentElement, el.parentElement && el.parentElement.parentElement].filter(p => p && p !== document.body && p.querySelectorAll('input, select, textarea, button, a[href]').length <= 2).map(ring).join('^');
   const s = getComputedStyle(el), r = el.getBoundingClientRect();
   const ringShadow = s.boxShadow !== 'none' && s.boxShadow.split(/,(?![^(]*\))/).some(x => { const n = (x.replace(/(rgba?|color|oklch|lab|hsla?)\([^)]*\)/g, '').match(/-?[\d.]+px/g) || []).map(parseFloat); return n.length >= 4 && n[3] >= 1 && n[2] <= 1 && !/, 0\)/.test(x); });
-  return { all: [el, ...el.children].map(e => one(e)).join('^') + one(el, '::before') + one(el, '::after'), outline: s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth) || 0, shadow: s.boxShadow, ringShadow, focused: document.activeElement === el, x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  return { all: [el, ...el.children].map(e => one(e)).join('^') + one(el, '::before') + one(el, '::after'), outline: s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth) || 0, shadow: s.boxShadow, ringShadow, around, focused: document.activeElement === el, x: r.left + r.width / 2, y: r.top + r.height / 2 };
 };
 const kindsDone = [];
 let pressable = 0; const flat = [];
@@ -128,7 +131,7 @@ async function pressPass(url, width) {
     await page.evaluate(i => { const el = document.querySelector(`[data-srq="${i}"]`); if (el) { el.blur(); el.focus({ preventScroll: true }); } }, k.i).catch(() => {});
     await page.waitForTimeout(220);
     const key = await look();
-    if (key && key.focused && key.all === rest.all && key.outline === rest.outline) { await mark(k.i); await record({ kind: 'no-focus-ring', what: `"${k.name}" shows no ring or other change when it is reached with the keyboard`, sig: k.key, mark: `q${k.i}` }, url, width); }
+    if (key && key.focused && key.all === rest.all && key.outline === rest.outline && key.around === rest.around) { await mark(k.i); await record({ kind: 'no-focus-ring', what: `"${k.name}" shows no ring or other change when it is reached with the keyboard`, sig: k.key, mark: `q${k.i}` }, url, width); }
     // A menu that opened when the mouse went down.
     const layer = await page.evaluate(() => [...document.querySelectorAll('[role=menu], [role=listbox], [role=dialog], dialog[open]')].some(el => el.getBoundingClientRect().height > 0)).catch(() => false);
     if (layer) { await page.keyboard.press('Escape').catch(() => {}); await page.waitForTimeout(200); }

@@ -3,6 +3,11 @@
 ## 0.15.2-beta.1 (2026-12-28)
 
 - **Sign-in with a code.** The sign-in window stays open while an app waits for the code from your email. Before, it took that page for the app and closed. This is how Cloudflare Access and many "no password" apps work.
+- **The biggest problems come first.** Part 1 of the fix pack starts with every blocker and major problem, whatever its kind.
+- **Screens get their own name** in apps where every screen is a part of one page.
+- **A date you pick is not a switch,** and neither is a list where one item is open at a time. Both were reported as "not turned back".
+- **Limits match whole phrases.** "Sign and send" no longer holds every control with "and" in its name.
+- **Pictures you add stay** when the scan runs again, and a ring around the box of a field counts as a focus ring.
 - **An app on another address.** When sign-in ends on a different address than the one you gave, the audit says so and goes on there.
 
 ## 0.15.1-beta.1 (2026-12-28)
