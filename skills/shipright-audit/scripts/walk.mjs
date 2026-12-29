@@ -52,13 +52,21 @@
 //     question to ask. Stop and ask the owner in the chat before you skip the step. Their yes goes
 //     on that one step as "cost_ok": "<the owner's words>", or as a higher "spend" in the limits file.
 //     walk.json lists what was spent and what was held under "spend".
+// The one test that reaches a person (new in 0.16): the last button of a booking, an order or a contact
+// form carries "test_send": "<the owner's own words>". The walk presses it only when
+//   - a field filled earlier in this walk says TEST, so the person on the other side knows,
+//   - no payment field is on the page and the button does not pay,
+//   - this audit has not sent one before.
+// "owner_said_yes" is not enough for such a button once the form is filled in. And a step with no yes at
+// all that would send what was typed is stopped on its way out, and held.
+// Otherwise the step is held and the walk says why. walk.json lists it under "test_sent".
 // Forms in the middle of a job (new in 0.15): after each step the fields on the screen are checked. Does each
 // one open the right keyboard on a phone, and does a phone number stay bare digits? Each problem is a lead.
 // Writes <out>/<width>-NN.png per step, walk.json (full log, and since 0.11.1 the plan's steps, so a
 // re-check can walk to the same screen again) and walk.md (summary table).
 // Needs Node 18+ and Playwright with Chromium. Exit 0 walk finished at both widths, 1 a width broke, 2 usage.
 import { createRequire } from 'node:module';
-import { openContext, signInFlags, settle, viewsOn, normUrl, analyzeScript, mergeLeads, useLimits, heldBy, holdText, holdFields, auditFolder, landedOn, DANGER, CHANGES, PAGER, QUESTION, CLICK_KIND, COST_TEXT, COST_TEXT_AT_CURSOR, costCheck, spendLimit, askCost, SPENDS, outsideSource, guardOutside, guardReady, notFollowedList, notFollowedNote } from './browser.mjs';
+import { openContext, signInFlags, settle, viewsOn, normUrl, analyzeScript, mergeLeads, useLimits, heldBy, holdText, holdFields, auditFolder, landedOn, DANGER, CHANGES, PAGER, QUESTION, REACHES, COUNTERS, CLICK_KIND, COST_TEXT, COST_TEXT_AT_CURSOR, costCheck, spendLimit, askCost, SPENDS, outsideSource, guardOutside, guardReady, notFollowedList, notFollowedNote } from './browser.mjs';
 import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, statSync, readdirSync } from 'node:fs';
 import { resolve, join, dirname, extname, sep, basename } from 'node:path';
@@ -90,11 +98,13 @@ const limits = useLimits(args, outDir, 'walk');
 // The most this audit may spend, and what its earlier walks already spent (the walks next to this one).
 const spendCap = spendLimit(limits);
 const spentSoFar = {}, spent = [], spendHeld = [];
+let testSent = null, sentBefore = null;
 try {
   for (const d of readdirSync(dirname(outDir))) {
     if (d === basename(outDir)) continue;
     const f = join(dirname(outDir), d, 'walk.json');
     if (!existsSync(f)) continue;
+    sentBefore = sentBefore || (JSON.parse(readFileSync(f, 'utf8')).test_sent || null);
     for (const x of (JSON.parse(readFileSync(f, 'utf8')).spend || {}).spent || []) if (typeof x.amount === 'number' && x.unit) spentSoFar[x.unit] = (spentSoFar[x.unit] || 0) + x.amount;
   }
 } catch {}
@@ -192,6 +202,10 @@ async function checkResult(page, n, width) {
   }
   await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
 }
+// Does this page take a payment? A card field, or a payment company's own frame.
+const PAYMENT = () => { const seen = e => { const r = e.getBoundingClientRect(); return r.width > 20 && r.height > 10 && getComputedStyle(e).visibility !== 'hidden'; };
+  return [...document.querySelectorAll('input')].some(e => seen(e) && (/^cc-/.test(e.autocomplete || '') || /card.?(number|no)|cvc|cvv|iban/i.test([e.name, e.id, e.placeholder, e.getAttribute('aria-label')].join(' '))))
+    || [...document.querySelectorAll('iframe')].some(f => seen(f) && /stripe|paypal|adyen|braintree|squareup|checkout\.com|klarna/i.test(f.src || '')); };
 async function walkAt(opened, startUrl, width) {
   const viewport = { width, height: width === 390 ? 844 : 800 };
   const own = opened.mode === 'profile' ? null : await opened.browser.newContext({ viewport, ...(opened.mode === 'session' ? { storageState: carried || await opened.context.storageState() } : {}) });
@@ -202,6 +216,15 @@ async function walkAt(opened, startUrl, width) {
   const errors = [];
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
   page.on('pageerror', e => errors.push(e.message.slice(0, 300)));
+  // After something was typed with the owner's yes, a click without it may press nothing that sends.
+  const typed = plan.steps.findIndex(s => s.do === 'fill' && s.owner_said_yes);
+  let shut = false, stopped = [];
+  if (remote && typed >= 0 && plan.steps.slice(typed).some(s => ['click', 'press'].includes(s.do) && !s.owner_said_yes && !s.test_send)) await page.route('**/*', route => {
+    const r = route.request();
+    if (!shut || /^(GET|HEAD|OPTIONS)$/.test(r.method()) || COUNTERS.test(r.url())) return route.fallback().catch(() => {});
+    stopped.push(r.method());
+    return route.abort('blockedbyclient').catch(() => {});
+  });
   await page.goto(startUrl, { waitUntil: 'domcontentloaded', timeout: 20000 });
   await settle(page);
   const log = [];
@@ -209,7 +232,9 @@ async function walkAt(opened, startUrl, width) {
   const shot = async n => { const file = `${width}-${String(n).padStart(2, '0')}.png`; await page.screenshot({ path: join(outDir, file) }); return file; };
   log.push({ n: 0, do: 'start', ok: true, url: page.url(), h1: await h1(page), shot: await shot(0) });
   for (let i = 0; i < plan.steps.length; i++) {
-    const s = plan.steps[i], n = i + 1;
+    const s = { ...plan.steps[i] }, n = i + 1;
+    // A test that reaches a person is a yes to this one button, with rules of its own.
+    if (s.test_send) s.owner_said_yes = true;
     const entry = { n, do: s.do, target: s.text || s.field || s.to || s.key || '', ok: true };
     const held = remote && !s.owner_said_yes && (
       (s.do === 'click' && DANGER.test(s.text || '') && !QUESTION.test((s.text || '').trim())) ||
@@ -226,6 +251,7 @@ async function walkAt(opened, startUrl, width) {
       entry.error = s.do === 'click' ? `held back: "${s.text}" could change the live app. Needs the owner's yes.` : `held back: typing into "${s.field}" in a live app may autosave. Needs the owner's yes.`;
       log.push(entry); heldAt = n; break;
     }
+    shut = !s.owner_said_yes && typed >= 0 && i > typed; stopped = [];
     // Owner-approved actions run once, at the first width. Later widths stop here.
     if (s.owner_said_yes && width !== WIDTHS[0]) {
       entry.once = true; entry.note = `not repeated at ${width}: owner-approved actions run once, at ${WIDTHS[0]}. The result was checked at both widths there.`;
@@ -258,12 +284,25 @@ async function walkAt(opened, startUrl, width) {
           entry.held = true; entry.held_by = 'audit'; entry.held_rule = 'a button that could change data needs the owner\'s yes';
           throw new Error(`held back: "${s.text}" could change data${kind.posts ? ' (it submits a form that posts)' : ''}. Needs the owner's yes.`);
         }
-        if (s.owner_said_yes) await priced(await el.evaluate(COST_TEXT, SPENDS.source).catch(() => null));
+        const last = s.owner_said_yes && !s.test_send && REACHES.test(s.text || '') && log.some(x => x.do === 'fill' && x.ok) && await el.evaluate(e => { const b = e.closest('button, input, [role=button]'); return !!b && (b.type === 'submit' ? !!b.form : false); }).catch(() => false);
+        if (last) { entry.held = true; entry.held_by = 'audit'; entry.held_rule = 'one test that reaches a person, marked as a test'; throw new Error(`held back: "${s.text}" sends the form to a person. Put the owner's own words in "test_send" on this step, or stop here.`); }
+        if (s.test_send) {
+          const pays = await page.evaluate(PAYMENT).catch(() => null), says = log.some(x => x.do === 'fill' && x.ok && /\btest\b/i.test(x.value || ''));
+          const why = s.do !== 'click' || typeof s.test_send !== 'string' || !s.test_send.trim() ? 'write the owner\'s own words in "test_send"'
+            : sentBefore || testSent ? 'this audit already sent its one test' : pays || SPENDS.test(s.text || '') ? 'this form asks for a payment, and the audit never pays'
+              : !says ? 'nothing filled in says TEST, so the person who gets it would take it for real' : null;
+          if (why) { entry.held = true; entry.held_by = 'audit'; entry.held_rule = 'one test that reaches a person, marked as a test'; throw new Error(`held back: ${why}.`); }
+        }
+        // The price of a stay on a booking form is not a cost of the test: nothing is paid here.
+        // Nor is it a cost of "Continue" on the way there, as long as nothing on the page takes a payment.
+        else if (s.owner_said_yes && !(/^(continue|next|back|previous)\b/i.test((s.text || '').trim()) && !(await page.evaluate(PAYMENT).catch(() => true)))) await priced(await el.evaluate(COST_TEXT, SPENDS.source).catch(() => null));
         await el.click({ timeout: 5000 }); actions++;
+        if (s.test_send) testSent = { step: n, target: entry.target, owner_words: s.test_send, filled: log.filter(x => x.do === 'fill' && x.ok).map(x => `${x.target}: ${x.value}`) };
       } else if (s.do === 'fill') {
         const el = await findField(page, s.field);
         if (!el) throw new Error(`no visible field labeled "${s.field}"`);
         await el.fill(String(s.value ?? ''), { timeout: 5000 }); actions++;
+        entry.value = String(s.value ?? '');
       } else if (s.do === 'select') {
         const el = await findField(page, s.field);
         if (!el) throw new Error(`no visible field labeled "${s.field}"`);
@@ -281,6 +320,7 @@ async function walkAt(opened, startUrl, width) {
       entry.ok = false; entry.error = String(e.message || e).split('\n')[0].slice(0, 200);
     }
     if (s.do !== 'note') await settle(page, { timeout: 6000 });
+    if (stopped.length && entry.ok) { entry.ok = false; entry.held = true; entry.held_by = 'audit'; entry.held_rule = 'sending what was typed needs the owner\'s yes'; entry.error = `held back: "${entry.target}" would send the form. It was stopped before anything left.`; }
     if (cost && entry.ok) {
       // It ran: count what it cost. A step the owner cleared by hand carries their words.
       spent.push({ step: n, target: entry.target, shown: cost.shown || null, ...(typeof cost.amount === 'number' ? { amount: cost.amount, unit: cost.unit } : {}), ...(!cost.ok ? { owner_said: String(s.cost_ok), was_unclear: cost.why } : {}) });
@@ -316,7 +356,7 @@ finally { await opened.close(); if (server) server.close(); }
 
 const leads = mergeLeads(resultFindings, WIDTHS, local);
 leads.forEach((l, i) => { l.id = `W-${slug.slice(0, 20)}-${i + 1}`; });
-const report = { task: plan.task || slug, target, plan: plan.steps, signed_in_with: opened.mode !== 'none' ? opened.label : null, used_actions: usedActions, limits: limits ? { file: limits.file, owner_words: limits.owner_words, held_actions: limits.held.map(h => h.action) } : null, spend: { limit: spendCap, spent, held: spendHeld }, leads, not_followed: notFollowedList(local), widths: Object.fromEntries(runs.map(r => [r.width, r])) };
+const report = { task: plan.task || slug, target, plan: plan.steps, signed_in_with: opened.mode !== 'none' ? opened.label : null, used_actions: usedActions, test_sent: testSent, limits: limits ? { file: limits.file, owner_words: limits.owner_words, held_actions: limits.held.map(h => h.action) } : null, spend: { limit: spendCap, spent, held: spendHeld }, leads, not_followed: notFollowedList(local), widths: Object.fromEntries(runs.map(r => [r.width, r])) };
 writeFileSync(join(outDir, 'walk.json'), JSON.stringify(report, null, 2) + '\n');
 const [d, p] = runs;
 const heldWhy = e => !e ? "needs the owner's yes" : e.held_by === 'owner' ? 'held by the owner\'s limit' : e.held_cost ? 'its cost needs the owner\'s answer' : e.held_action ? `held by the audit's safety rules: ${e.held_rule}` : "needs the owner's yes";
@@ -326,6 +366,7 @@ const md = [`# Walk: ${report.task}`, '', `Desktop: ${state(d)}, ${d.actions} ac
   '| Step | Action | 1280 | 390 |', '| --- | --- | --- | --- |',
   ...plan.steps.map((s, i) => `| ${i + 1} | ${s.do} ${(s.text || s.field || s.to || s.key || '').replace(/\|/g, '/')} | ${cell(d, i + 1)} | ${cell(p, i + 1)} |`)];
 if (usedActions.length) md.push('', '## Used as a user (the owner said yes)', '', `${usedActions.length} action(s). List each one in Left behind and count them in the header's "Used as a user: yes (N actions)".`, '', ...usedActions.map(a => `- Step ${a.step}: ${a.do} "${a.target}"${a.value !== undefined ? `, value "${a.value}"` : ''}`));
+if (testSent) md.push('', '## The test that was sent', '', `"${testSent.target}" was pressed once, at ${WIDTHS[0]}. The owner said: "${testSent.owner_words}". Tell the owner it is there, how to find it (its name says TEST), and whether it was cancelled. List it in left_behind.`, '', ...testSent.filled.map(x => `- ${x}`));
 if (usedActions.length || leads.length) md.push('', '## Result checks (decide each lead in Script leads)', '', '| Lead | Check | What it found | Widths | Screenshot |', '| --- | --- | --- | --- | --- |', ...(leads.length ? leads.map(l => `| ${l.id} | ${l.kind} | ${l.what.replace(/\|/g, '/')} | ${l.widths.join(', ')} | ${l.shot || 'none'} |`) : ['| none | | The result loaded its media, no text was cut off and every action had a name | | |']), '', 'Open the `*-result.png` screenshots too: the checks cannot judge whether the result is right.');
 const money = (n, unit) => (unit === 'usd' ? `$${n}` : `${n} ${unit}`);
 if (spent.length || spendHeld.length) md.push('', '## What it cost', '', `The owner's limit: ${Object.entries(spendCap).map(([u, n]) => money(n, u)).join(', ')}${limits && limits.spend ? '' : ' (the owner named no other limit, so under $1 or 10 credits, as the first question says)'}.`, '',

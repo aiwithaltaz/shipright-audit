@@ -21,7 +21,7 @@ The owner gets 2 files: `<audit>/report.html` to read, and `<audit>/fix-pack.md`
 - **Read-only code.** Do not edit app files, add packages to the app's project, deploy or push. Write only inside `<audit>/`. If any tool you use saves files elsewhere (for example a browser tool's own folder such as `.playwright-mcp`), move them into `<audit>/` before you finish and list them in `left_behind`. Prefer the scripts here over other browser tools.
 - **Guest in a live app.** On a live app you are using the owner's real account. Never click anything that publishes, posts, sends, deletes, archives, pays, invites, connects an account, saves settings, flips a switch, or generates content (it can spend the owner's credits and adds records), unless the owner said yes to that exact action. Opening menus, reading pages and typing in search boxes are fine. Do not type into composers, editors or forms: many autosave. Keep a list of everything you create or change. **Before any action that spends, read the cost the app shows (credits or $).** If it is over the owner's limit (under \$1 or 10 credits unless they named another), or the app shows no cost or more than one, hold it, then stop and ask the owner in the chat before you skip it.
 - **A held cost is a question, not a skip.** When a script holds a step or a setting for its cost, or you meet such a cost yourself, stop. Ask the owner in the chat, as the last thing on screen, with the name, the cost shown and the limit (the scripts print the question: "Before I skip it: "Generate HD" spends, and it costs 30 credits, over your limit of 10 credits. May I run it once? Reply yes or no."), and end your turn. If your tool has a way to ask the owner a question, use it. On yes: add `"cost_ok": "<their words>"` to the walk step, or the setting's name to `"cost_ok"` in `use-limits.json`, and run it again. On no: skip it and name it in `not_seen` with their answer. Never skip it unasked, and never treat silence as a yes. Unattended only (nobody can answer): skip it and write in `not_seen` "<name>: held for its cost, nobody to ask".
-- **Never, even on yes:** publish, send email or messages to other people, delete, pay, invite, connect an account, or change account settings. Each of those needs its own exact yes.
+- **Never, even on yes:** publish, send email or messages to other people, delete, pay, invite, connect an account, or change account settings. Each of those needs its own exact yes. The one exception for messages is a single test, marked TEST, that the owner asked for (`references/using-it.md`, "One test that reaches a person"). It never pays.
 - **Never touch, whatever the owner said yes to:** delete or close account; payment, billing or plan; API keys, tokens, secrets, passwords or two-step sign-in; the email address; sharing; roles or permissions; exporting data. The scripts hold these. By hand you hold them too.
 - **Never write a key or token in full:** only its last 4 characters, as the scripts print it. Tell the owner to replace a key that was in the page, because moving it is not enough.
 - **Never create data to see a state** (an empty list, an error) without the owner's yes. Say it was not seen.
@@ -30,11 +30,13 @@ The owner gets 2 files: `<audit>/report.html` to read, and `<audit>/fix-pack.md`
 
 ## Step 0: Start
 
-1. **Your first message** is these three paragraphs, word for word. Then go on at once:
+1. **Your first message** is these four paragraphs, word for word. Then go on at once:
 
    "Auditing <url>. Read-only: I won't publish, send, delete, generate or save anything.
 
    One question while I start: may I use the app like a real user? I'd flip switches and change settings (pressing Save where a page has one), then put each one back, send up to 3 short test messages and make 1 test item, spending under \$1 or 10 credits, and list everything I create. Reply yes, no, or yes with limits (for example: yes, but don't generate a video, or: yes, up to \$5 or 50 credits).
+
+   If your app has a form that reaches a person (a booking, an order, a contact form), I stop before the last button. To test what comes after it, I can send one, clearly marked TEST, and pay nothing. Then reply: yes, and send one test.
 
    Tip: drop a file with your design decisions (a changelog, a style guide) into this folder, so I don't flag your choices."
 
@@ -43,7 +45,7 @@ The owner gets 2 files: `<audit>/report.html` to read, and `<audit>/fix-pack.md`
 3. Execute `node <skill>/scripts/setup.mjs --site <url or index.html>`. It installs Playwright in ShipRight's own tools folder, never in the app. Its last line names `<audit>`. In ShipRight's own source folder the audit goes to `~/shipright-audits/`: tell the owner where.
 4. Execute `node <skill>/scripts/owner-rules.mjs <project folder> --app <url> --out <audit>/owner-rules.md` and read the result. A decision the owner wrote down beats every rule here. When nothing there is about this app, use nothing from it. Never open a file that may list the owner's complaints (`*complaints*`, `*notes*`, `*issues*`, `*feedback*`) before the report is made: it biases what you look for.
 
-**That is the only question.** After its answer you do not stop until the reply, except for a sign-in, a cost over the limit, or a danger.
+**That is the only question.** After its answer you do not stop until the reply, except for a sign-in, a cost over the limit, a form that reaches a person, or a danger.
 
 ## Step 1: Scan everything
 
@@ -96,7 +98,7 @@ Name the 3 apps this audience knows best. For each core job, look up how they do
 
 Steps 1 to 4 don't need the answer. When they are done and there is none, ask once more as the last thing on screen, "Before I go on: may I use the app like a real user? Reply yes, no, or yes with limits.", and end your turn. **Never treat silence as no.** Only when nobody can answer (a scheduled run), go on read-only and say so in `use`.
 
-- **Yes, or yes with limits:** read `references/using-it.md`, write `<audit>/use-limits.json` when there are limits, then execute `node <skill>/scripts/scan.mjs <url> --audit <audit> --use`. It only runs what needs the yes, and refreshes `leads.md`. Then walk the steps that need it.
+- **Yes, or yes with limits:** read `references/using-it.md`, write `<audit>/use-limits.json` when there are limits, then execute `node <skill>/scripts/scan.mjs <url> --audit <audit> --use`. It only runs what needs the yes, and refreshes `leads.md`. Then walk the steps that need it. A core job that ends in a form that reaches a person: walk it to the last button, and send the one test when the owner said so.
 - **No:** use nothing, and put "How features behave when used (switches, sending, results)" in `not_seen`.
 
 ## Step 6: Write the findings

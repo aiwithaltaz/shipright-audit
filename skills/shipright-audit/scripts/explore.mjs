@@ -156,7 +156,7 @@
 // format is in browser.mjs). --use reads it (--limits <file>, or the nearest one above --out) and holds
 // every switch whose name matches a held action: it is listed as held, with the owner's words, never flipped.
 // Writes explore.json, explore.md and E##-*.png to --out. Exit 0 ran, 2 usage or missing Playwright.
-import { linkPattern, openContext, signInFlags, openTarget, pagesToVisit, widthsFlag, viewportFor, analyzeScript, mergeLeads, settle, useLimits, heldBy, holdText, holdFields, markAuditHolds, auditPaths, landedOn, normUrl, uncover, dialogList, dialogNote, notFollowedList, notFollowedNote, parkMouse, DANGER, CHANGES, PAGER, QUESTION, neverTouch, costsIn, SPENDS, costOk } from './browser.mjs';
+import { linkPattern, openContext, signInFlags, openTarget, pagesToVisit, widthsFlag, viewportFor, analyzeScript, mergeLeads, settle, useLimits, heldBy, holdText, holdFields, markAuditHolds, auditPaths, landedOn, normUrl, uncover, dialogList, dialogNote, notFollowedList, notFollowedNote, parkMouse, DANGER, CHANGES, PAGER, QUESTION, neverTouch, costsIn, SPENDS, costOk, COUNTERS } from './browser.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 
@@ -1924,7 +1924,6 @@ function motionSystem() {
 // reading gets out, and the window is closed for good after each button, so nothing can be sent later
 // either. Never with a sign-in: a second window could end the owner's session. Risky words, buttons
 // that spend, submit buttons and the owner's limits stay held as before.
-const COUNTERS = /google-analytics|googletagmanager|doubleclick|cloudflareinsights|\/cdn-cgi\/|_vercel\/(insights|speed-insights)|posthog|segment\.(io|com)|mixpanel|amplitude|sentry|hotjar|clarity\.ms|plausible|usefathom|umami|datadoghq|logrocket|fullstory|facebook\.com\/tr/i;
 // What the page says and holds right now, numbers included: a plus button changes only a number.
 const FACE = () => (document.body ? document.body.innerText : '') + [...document.querySelectorAll('input, select, textarea')].map(e => e.value + e.checked).join() + [...document.querySelectorAll('[aria-expanded], [aria-pressed], [aria-checked], [aria-selected]')].map(e => ['aria-expanded', 'aria-pressed', 'aria-checked', 'aria-selected'].map(a => e.getAttribute(a)).join()).join();
 const MAX_GUARDED = 40;

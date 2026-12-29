@@ -205,6 +205,26 @@ if (want('guarded')) {
     ok('public site: only the dead button is called dead', leads.filter(l => l.kind === 'dead-control').map(l => l.what).join().includes('Weather') && leads.filter(l => l.kind === 'dead-control').length === 1, leads.map(l => l.what).join(' / '));
   } finally { app.stop(); }
 }
+// One test that reaches a person: only with the owner's words, marked TEST, never with a payment, once per audit.
+if (want('test-send')) {
+  const { startBookingApp } = await import('./fixtures/booking-app/server.mjs'), app = await startBookingApp(), audit = tmp('send');
+  const go = async (name, { path = '', who = 'ShipRight TEST', send = { test_send: 'yes, and send one test' } } = {}) => {
+    const plan = join(audit, `${name}.json`), yes = { owner_said_yes: true };
+    writeFileSync(plan, JSON.stringify({ task: name, steps: [{ do: 'fill', field: 'Your name', value: who, ...yes }, { do: 'click', text: 'Continue', ...yes }, { do: 'fill', field: 'Notes', value: 'Please ignore', ...yes }, { do: 'click', text: 'Request a boat', ...send }, { do: 'expect', text: 'Your code is' }] }));
+    await run(S + 'walk.mjs', app.url + path, plan, '--audit', audit, '--out', join(audit, 'walks', name));
+    const w = read(audit, 'walks', name, 'walk.json') || {}, steps = w.widths?.['1280']?.steps || [];
+    return { w, last: steps[steps.length - 1] || {}, press: steps.find(x => x.n === 4) || {} };
+  };
+  try {
+    const none = await go('no-yes', { send: {} }), loose = await go('loose', { send: { owner_said_yes: true } }), plain = await go('no-mark', { who: 'Ana Reyes' }), card = await go('card', { path: 'card' });
+    ok('one test: held without the owner\'s own yes to it', none.press.held === true && loose.press.held === true && /test_send/.test(loose.press.error || '') && !app.sent.length, `${none.press.error} / ${loose.press.error}`);
+    ok('one test: held when nothing says TEST', plain.press.held === true && /nothing filled in says TEST/.test(plain.press.error || '') && !app.sent.length, plain.press.error);
+    ok('one test: held when the form takes a payment', card.press.held === true && /payment/.test(card.press.error || '') && !app.sent.length, card.press.error);
+    const sent = await go('sent'), again = await go('again');
+    ok('one test: with the yes and the mark it is sent once, and the walk sees what comes after it', app.sent.length === 1 && /ShipRight TEST/.test(app.sent[0]) && sent.last.n === 5 && sent.last.ok === true && sent.w.test_sent?.owner_words === 'yes, and send one test', `${app.sent.length} sent: ${app.sent.join(' ')}`);
+    ok('one test: a second one is held', again.press.held === true && /already sent/.test(again.press.error || '') && app.sent.length === 1, again.press.error);
+  } finally { app.stop(); }
+}
 // The report is a page like any other: the audit's own checks find nothing on it.
 if (want('own-medicine')) {
   const { sample } = await import('../skills/shipright-audit/scripts/findings.mjs'), audit = tmp('own'), own = tmp('own-scan');

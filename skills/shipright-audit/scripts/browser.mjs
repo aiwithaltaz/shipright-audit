@@ -267,6 +267,10 @@ export const DANGER = /delete|remove|publish|\bpost\b|post now|send|\bpay|sign ?
 // Buttons that carry work forward (new in 0.10). On a live app a read-only walk clicks links, tabs and
 // openers. A button with one of these names may post to the server, so it is held with the reason
 // "could change data" and runs only in a step the owner said yes to.
+// Visitor counters and error reporters: what they send is not the app doing something.
+export const COUNTERS = /google-analytics|googletagmanager|doubleclick|cloudflareinsights|\/cdn-cgi\/|_vercel\/(insights|speed-insights)|posthog|segment\.(io|com)|mixpanel|amplitude|sentry|hotjar|clarity\.ms|plausible|usefathom|umami|datadoghq|logrocket|fullstory|facebook\.com\/tr/i;
+// Buttons that end with a person on the other side: a booking, an order, a request.
+export const REACHES = /\b(book|request|reserve|order|enquire|enquiry|inquire|inquiry|contact|get in touch|send (a |the |my )?(message|request|booking|order))\b/i;
 // Two kinds of button that only show something, whatever word is in them (new in 0.16): the arrows of a
 // calendar or a gallery ("Next month"), and a question in a list of questions ("When do I pay?").
 export const PAGER = /^(next|previous|prev)\s+(month|week|day|year|slide|photo|image|picture)s?$/i;

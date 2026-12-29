@@ -31,8 +31,11 @@ Another tool? See [INSTALL.md](INSTALL.md).
 | You want | Reply |
 |---|---|
 | A full test | `Yes` |
+| A full test, and one real test booking or order | `Yes, and send one test` |
 | A test with limits | `Yes, but don't send any messages and spend nothing` |
 | Only look, touch nothing | `No` |
+
+The test booking says TEST in its name, so the person who gets it knows. It is sent once, and nothing is ever paid.
 
 If your app has a login, a browser window opens and you sign in there. Your password never goes into the chat.
 
@@ -58,14 +61,16 @@ I ran it on my own apps while I built it, and checked its findings by hand.
 
 | App | Screens | Findings | Right | For example |
 |---|---|---|---|---|
-| AI video tool | 16 | 32 | 32 | Settings said the channel was active. Its sign-in had expired. |
-| AI chat app | 31 | 39 | 36 | Opening an old paid chat quietly switched new chats to a paid model. |
+| [SocialGhost](https://trysocialghost.com), AI video tool | 16 | 32 | 32 | Settings said the channel was active. Its sign-in had expired. |
+| [Everthread](https://www.everthread.dev), AI chat app | 31 | 39 | 36 | Opening an old paid chat quietly switched new chats to a paid model. |
 | Content planner | 24 | 28 | not counted | Making a new post removed the last draft, with no warning. |
 | Instagram reply tool | 13 | 29 | 27 | The form said "once per person". One person got the same reply twice. |
 | AI teleprompter | 4 | 17 | 16 | Retake threw away the only recording, with no question. |
 | Pet sitting site | 14 | 26 | 25 | A reload wiped a half-filled booking. |
 
 **171 findings. Of the 143 I checked, 136 were right.** It misses things too, and I list those as well.
+
+I fix my apps from these lists. Open one and see what you can still find.
 
 ### [→ See every finding, app by app](FINDINGS.md)
 

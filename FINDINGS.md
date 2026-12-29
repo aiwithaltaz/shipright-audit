@@ -2,23 +2,25 @@
 
 These are my own projects. I ran the audit on each one while I built it, then went through the findings by hand and counted how many were right (for all but one). Five of the runs used earlier versions, and a good part of these problems is fixed by now.
 
+**I fix my apps from these lists. Open SocialGhost or Everthread and see what you can still find.** If you find something that isn't on the list, [tell me](https://github.com/aiwithaltaz/shipright-audit/issues).
+
 | App | Screens | Findings | Right |
 |---|---|---|---|
-| [AI video tool](#ai-video-tool) (SocialGhost) | 16 | 32 | 32 |
-| [AI chat app](#ai-chat-app) (Everthread) | 31 | 39 | 36 |
+| [SocialGhost](#socialghost), AI video tool | 16 | 32 | 32 |
+| [Everthread](#everthread), AI chat app | 31 | 39 | 36 |
 | [Content planner](#content-planner) | 24 | 28 | not counted |
 | [Instagram reply tool](#instagram-reply-tool) | 13 | 29 | 27 |
 | [AI teleprompter](#ai-teleprompter) | 4 | 17 | 16 |
 | [Pet sitting site](#pet-sitting-site) | 14 | 26 | 25 |
 | **All** | **102** | **171** | **136 of the 143 I checked** |
 
-**How to read the lists.** Blocker: it stops people or loses their work. Major: it slows many people down. Minor: it annoys. Polish: small things that make an app look unfinished. The words are shortened. Three findings about security settings and privacy texts are left out on purpose.
+**How to read the lists.** Blocker: it stops people or loses their work. Major: it slows many people down. Minor: it annoys. Polish: small things that make an app look unfinished. The words are shortened. It also found 3 security and privacy issues. Those I don't list here.
 
 Click a line with a ▸ to open it.
 
-## AI video tool
+## SocialGhost
 
-SocialGhost makes videos for YouTube channels without a face on camera. 16 screens, 32 findings, all 32 right.
+[SocialGhost](https://trysocialghost.com) makes videos for YouTube channels without a face on camera. 16 screens, 32 findings, all 32 right.
 
 <details>
 <summary><b>12 major problems</b></summary>
@@ -70,9 +72,9 @@ SocialGhost makes videos for YouTube channels without a face on camera. 16 scree
 
 **I found, and it missed:** unfinished template text on the screen ("How to [action] with AI"), icons too light to see, and labels spilling out of their card. All three are checks now.
 
-## AI chat app
+## Everthread
 
-Everthread is a chat app for many AI models. 31 screens, 39 findings, 36 right.
+[Everthread](https://www.everthread.dev) is a chat app for many AI models. 31 screens, 39 findings, 36 right.
 
 <details>
 <summary><b>6 major problems</b></summary>
