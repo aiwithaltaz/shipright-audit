@@ -8,9 +8,6 @@
 
 You built an app with AI and something feels off. ShipRight goes through it like a senior product designer: it opens each page, takes screenshots on desktop and phone, clicks through the menus, tabs and buttons, and judges what it sees. Then it gives you the fixes to paste into Claude Code, Cursor, Lovable or any other tool. Free and open source.
 
-> "Whatever the skill found, even I couldn't find those things."<br>
-> Altaz, UX design manager and maker of ShipRight, after the first test on his own app
-
 ![The audit report of a sample app: what is great, a "Copy part 1" button, and a card for each finding with its picture, the fix and a "Copy fix" button.](examples/report/report.png)
 
 Install it in **Claude Code** (two separate prompts):
