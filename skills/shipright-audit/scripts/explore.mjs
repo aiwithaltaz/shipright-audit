@@ -340,7 +340,9 @@ const FIND_TOGGLES = ([sel, layers, inLayer]) => {
     // switch. Clicking it again does not turn it off. The option check picks and restores those.
     const sibs = el.hasAttribute('aria-pressed') && el.parentElement ? [...el.parentElement.children].filter(vis) : [];
     const option = sibs.length >= 2 && sibs.length <= 6 && sibs.every(k => k.hasAttribute('aria-pressed')) && sibs.filter(k => k.getAttribute('aria-pressed') === 'true').length === 1;
-    out.push({ i, name: name || '(no name)', state: state(el), place: place.slice(0, 60), clickLabel: !vis(el), perItem, option });
+    // A day in a calendar is a choice, not a switch (new in 0.15.2).
+    const day = !!el.closest('[role=grid], [role=gridcell], [class*=calendar i], [class*=datepicker i], [class*=date-picker i]') || /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}(,? \d{4})?\b|\b\d{1,2} (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(name) && el.hasAttribute('aria-pressed');
+    out.push({ i, name: name || '(no name)', state: state(el), place: place.slice(0, 60), clickLabel: !vis(el), perItem, option, day });
   });
   return out;
 };
@@ -359,6 +361,8 @@ const TOGGLE_STATE = ([sel, name, index]) => {
   el.dataset.srback = '1';
   return { state: state(el), clickLabel: !(el.getBoundingClientRect().width > 0) };
 };
+// The marks of the switches that are on right now.
+const ON_NOW = sel => [...document.querySelectorAll(sel)].filter(el => el.dataset.srt !== undefined && (el.getAttribute('aria-checked') ?? el.getAttribute('aria-pressed') ?? String(el.checked)) === 'true').map(el => Number(el.dataset.srt));
 // Every piece of visible text on screen, with where it sits: inside a layer, near the message box, or elsewhere.
 const SURFACE = (layers) => {
   const vis = el => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05; };
@@ -392,6 +396,7 @@ async function flipToggles({ url, width, routeId, opener, reopen }) {
     const ruledOut = heldBy(limits, t.name);
     if (ruledOut) { row.skipped = holdText(ruledOut); Object.assign(row, holdFields(ruledOut)); }
     else if (t.option) row.skipped = 'one option of a segmented control, not a switch: see Option controls';
+    else if (t.day) row.skipped = 'a day in a calendar: a choice, not a switch';
     else if (DANGER.test(t.name)) row.skipped = 'risky word';
     else if (ACCOUNT_NAME.test(t.name)) row.skipped = 'an account-wide setting: needs its own yes';
     else if (t.perItem || ITEM_ACTION.test(t.name)) row.skipped = 'changes one of the user\'s items, not a setting: needs its own yes';
@@ -410,6 +415,7 @@ async function flipToggles({ url, width, routeId, opener, reopen }) {
     if (!before) { row.skipped = 'could not read the page'; continue; }
     row.shots.before = `${id}-before.png`;
     await page.screenshot({ path: join(outDir, row.shots.before) }).catch(() => { delete row.shots.before; });
+    const on = await page.evaluate(ON_NOW, TOGGLES).catch(() => []);
     errs = [];
     if (!(await press(sel, t.clickLabel))) { row.skipped = 'could not click (covered or moved)'; continue; }
     row.flipped = true;
@@ -441,6 +447,13 @@ async function flipToggles({ url, width, routeId, opener, reopen }) {
       // Still not back: a slow page may not have caught up. Wait once more, then try the click once more.
       if (now && !back(now)) { await settle(page, { timeout: 3000 }); now = await read(); }
       if (now && !back(now)) { await press('[data-srback="1"]', now.clickLabel); await settle(page, { timeout: 4000 }); now = await read(); }
+    }
+    // Turning it on turned another one off: a choice of one, like a list of tips where one is open. Pressing it
+    // again does nothing. The one that was on before goes back on (new in 0.15.2).
+    if (now && !back(now)) {
+      const off = on.filter(i => i !== t.i), still = await page.evaluate(ON_NOW, TOGGLES).catch(() => off);
+      const was = off.find(i => !still.includes(i));
+      if (was !== undefined) { row.one_of = true; await press(`[data-srt="${was}"]`, false); await settle(page, { timeout: 3000 }); now = await read(); }
     }
     row.final = now ? now.state : 'unknown';
     row.restored = back(now);

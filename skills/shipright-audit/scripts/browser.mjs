@@ -257,7 +257,7 @@ export { viewsOn };
 
 // One spelling per page, so "https://app.com" and "https://app.com/" are not audited twice.
 export function normUrl(u) {
-  try { const x = new URL(u); if (x.pathname.length > 1) x.pathname = x.pathname.replace(/\/+$/, ''); return x.href; } catch { return u; }
+  try { const x = new URL(u); if (x.pathname.length > 1) x.pathname = x.pathname.replace(/\/+$/, ''); return x.href.replace(/#$/, ''); } catch { return u; }
 }
 
 // Words on buttons a guest in a live app must not click without the owner's yes.
@@ -395,7 +395,8 @@ export function costCheck(seen, name, limit = DEFAULT_SPEND, spent = {}) {
 //     "allow_controls": ["New project"],
 //     "spend": { "usd": 1, "credits": 20 } }
 // held: what is held back. A switch or an owner-approved step is held when its name matches one:
-//   with "match", when the name holds any of those words; without it, when the name holds every
+//   with "match", when the name holds any of those phrases, each with all its words ("send request" holds
+//   "Send my request", not "Send". Before 0.15.2 one word was enough, so "sign and" held "Leash and tag"); without it, when the name holds every
 //   meaningful word of the action ("generate a video" holds "Generate video", not "Video settings").
 //   Who set it (new in 0.11.1): "held_by": "owner" (the owner's answer; the default) or "audit" (a hold
 //   the audit adds itself, under one of its own rules: a safety rule, a cost rule, the never-touch
@@ -431,7 +432,7 @@ export function useLimits(args, outDir = null, name = 'audit') {
   let raw;
   try { raw = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { console.error(`${name}: ${file} is not valid JSON: ${e.message}. Fix it before using the app: it holds the owner's limits.`); process.exit(2); }
   const held = (Array.isArray(raw.held) ? raw.held : []).map(h => typeof h === 'string' ? { action: h } : h).filter(h => h && h.action)
-    .map(h => ({ action: String(h.action), by: h.held_by === 'audit' ? 'audit' : 'owner', rule: h.rule ? String(h.rule) : null, any: Array.isArray(h.match) && h.match.length > 0, words: (Array.isArray(h.match) && h.match.length ? h.match.flatMap(tokens) : tokens(h.action).filter(w => !LIMIT_STOP.has(w))).map(stem) }))
+    .map(h => ({ action: String(h.action), by: h.held_by === 'audit' ? 'audit' : 'owner', rule: h.rule ? String(h.rule) : null, any: Array.isArray(h.match) && h.match.length > 0, phrases: (Array.isArray(h.match) ? h.match : []).map(m => tokens(m).map(stem)).filter(m => m.length), words: (Array.isArray(h.match) && h.match.length ? h.match.flatMap(tokens) : tokens(h.action).filter(w => !LIMIT_STOP.has(w))).map(stem) }))
     .filter(h => h.words.length);
   return { file, answer: String(raw.answer || ''), owner_words: String(raw.owner_words || ''), allowed: (raw.allowed || []).map(String), held, allow_controls: (raw.allow_controls || []).map(s => String(s).trim().toLowerCase()).filter(Boolean),
     spend: raw.spend && typeof raw.spend === 'object' ? Object.fromEntries(Object.entries(raw.spend).filter(([, v]) => typeof v === 'number' && v >= 0).map(([k, v]) => [k.toLowerCase().replace(/^\$$|^dollars?$/, 'usd').replace(/^credit$/, 'credits'), v])) : null,
@@ -453,7 +454,7 @@ export function heldBy(limits, name) {
   if (!limits || !limits.held.length) return null;
   const have = tokens(name).map(stem);
   const has = w => have.some(t => t === w || (Math.min(t.length, w.length) >= 4 && (t.startsWith(w) || w.startsWith(t))));
-  return limits.held.find(h => h.any ? h.words.some(has) : h.words.every(has)) || null;
+  return limits.held.find(h => h.any ? h.phrases.some(m => m.every(has)) : h.words.every(has)) || null;
 }
 
 // ---- Staying signed in -------------------------------------------------------------------------
@@ -472,10 +473,13 @@ export function readProfileNote(profile) { try { return JSON.parse(readFileSync(
 
 // Signed in means: no password field on screen, and not on a login URL.
 const LOGIN_URL = /login|sign-?in|signin|auth|sso|oauth/i;
+// A host that only does sign-ins: whatever it shows, nobody is in the app yet (new in 0.15.2).
+const LOGIN_HOST = /(^|\.)(cloudflareaccess\.com|accounts\.google\.com|appleid\.apple\.com|login\.microsoftonline\.com|login\.live\.com|okta\.com|auth0\.com|accounts\.dev|workos\.com)$/i;
 export async function looksSignedIn(page) {
   if (page.isClosed()) return false;
   const hasPassword = await page.locator('input[type=password]').first().isVisible().catch(() => false);
-  return !hasPassword && !LOGIN_URL.test(new URL(page.url()).pathname);
+  const at = new URL(page.url());
+  return !hasPassword && !LOGIN_HOST.test(at.hostname) && !LOGIN_URL.test(at.pathname);
 }
 
 // One file per audit says how to sign in: <audit>/signin.json, written by login.mjs --audit <audit>.

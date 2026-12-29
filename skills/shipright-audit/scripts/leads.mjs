@@ -75,7 +75,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const audit = auditFolder(process.argv.slice(2));
   if (!audit || !existsSync(audit)) { console.error('usage: node <skill>/scripts/leads.mjs --audit <audit folder>'); process.exit(2); }
   const g = gather(audit), sheets = join(audit, 'sheets');
-  rmSync(sheets, { recursive: true, force: true }); mkdirSync(sheets, { recursive: true });
+  // Only the sheets this script makes go away. A picture the reviewer added here stays, with its entry.
+  mkdirSync(sheets, { recursive: true });
+  const OWN = /^(s\d+|leads-\d+)$/, added = (() => { try { return Object.fromEntries(Object.entries(JSON.parse(readFileSync(join(sheets, 'sheets.json'), 'utf8'))).filter(([n]) => !OWN.test(n))); } catch { return {}; } })();
+  for (const n of readdirSync(sheets)) if (/\.png$/.test(n) && OWN.test(n.replace(/\.png$/, ''))) rmSync(join(sheets, n), { force: true });
 
   const { chromium } = loadPlaywright('leads'), browser = await launch(chromium, {}, 'leads');
   const page = await browser.newPage({ viewport: { width: 1240, height: 800 } });
@@ -84,7 +87,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   // The top of each screenshot, up to 2 screens long: what comes later is in the raw picture.
   const half = (file, w, h) => file && existsSync(join(audit, 'screens', file)) ? `<div style="width:${w}px;max-height:${h}px;overflow:hidden"><img style="width:100%" src="${dataUrl(join(audit, 'screens', file))}"></div>` : `<div style="width:${w}px">no picture</div>`;
   // Where each picture sits on its sheet, so report.mjs can find a box given in sheet pixels.
-  const onSheet = {};
+  const onSheet = { ...added };
   for (const s of g.screens) {
     await shoot(`<p>${esc(s.id)} ${esc(s.name)} (1280 and 390)</p><div style="display:flex;gap:16px;align-items:flex-start">${half(s.shots.desktop, 880, 1100)}${half(s.shots.phone, 300, 1100)}</div>`, `${s.id}.png`);
     onSheet[s.id] = (await page.evaluate(() => [...document.images].map(i => { const r = i.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, scale: i.naturalWidth / r.width }; }))).map((r, i) => ({ ...r, file: `screens/${[s.shots.desktop, s.shots.phone][i]}` }));

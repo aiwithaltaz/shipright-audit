@@ -21,11 +21,13 @@ const here = dirname(fileURLToPath(import.meta.url));
 const readJson = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
 const PART = 8;
 
-// Broken first, then hard to use, then what sits in a shared component, then single screens.
+// Blockers and major problems first, whatever their kind (new in 0.15.2: a major "Missing" ended up in part 3).
+// Then what is broken, what is hard to use, what sits in a shared component, and single screens.
 const groupOf = p => p.kind === 'Broken' ? 0 : p.kind === 'Hard to use' ? 1 : p.component || p.screens === 'all' ? 2 : 3;
 const GROUP = ['what is broken', 'what is hard to use', 'shared components', 'single screens'];
 export function partsOf(findings) {
-  const list = [...findings].sort((a, b) => groupOf(a) - groupOf(b) || b.severity - a.severity), parts = [];
+  const big = p => p.severity >= 3 ? p.severity : 0;
+  const list = [...findings].sort((a, b) => big(b) - big(a) || groupOf(a) - groupOf(b) || b.severity - a.severity), parts = [];
   for (let i = 0; i < list.length; i += PART) {
     const fixes = list.slice(i, i + PART), groups = [...new Set(fixes.map(groupOf))];
     parts.push({ title: i ? groups.map(g => GROUP[g]).join(', ').replace(/, ([^,]*)$/, ' and $1') : 'the biggest problems', fixes });

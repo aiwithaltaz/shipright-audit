@@ -311,7 +311,7 @@ async function snapshot(page, id, signedIn) {
     const password = [...document.querySelectorAll('input[type=password]')].some(vis);
     const main = document.querySelector('main') || document.body;
     const empty = /\b(no ([\w-]+ ){0,3}(yet|found)|nothing (here|yet)|get started|create your first|you (don't|do not) have any|is empty)\b/i.test(text(main));
-    return { h1, h2, actions, fields, links, linkLabels, password, empty, title: document.title, hadH1: !!document.querySelector('h1') };
+    return { h1, h2, actions, fields, links, linkLabels, password, empty, title: document.title, hadH1: !!document.querySelector('h1'), shownH1: text([...document.querySelectorAll('h1')].find(vis) || { innerText: '' }).slice(0, 180) };
   });
   const device = await page.evaluate(readDevice).catch(() => []);
   const lines = await page.evaluate(MAIN_LINES).catch(() => []);
@@ -331,7 +331,7 @@ async function snapshot(page, id, signedIn) {
     shot[vp.name] = file;
     shot[`${vp.name}_page_height`] = full;
   }
-  return { id, url: page.url(), route, signed_in: signedIn || usingSignIn, title: facts.title, h1: facts.h1, h2: facts.h2, actions: facts.actions, fields: facts.fields, links: facts.links, link_labels: facts.linkLabels, asks_password: facts.password, looks_empty: facts.empty, shots: shot, console_errors: errors.slice(), device, had_h1: facts.hadH1, lines, groups };
+  return { id, url: page.url(), route, signed_in: signedIn || usingSignIn, title: facts.title, h1: facts.h1, shown_h1: facts.shownH1, h2: facts.h2, actions: facts.actions, fields: facts.fields, links: facts.links, link_labels: facts.linkLabels, asks_password: facts.password, looks_empty: facts.empty, shots: shot, console_errors: errors.slice(), device, had_h1: facts.hadH1, lines, groups };
 }
 
 // ---- The emulated phone --------------------------------------------------------------------------
@@ -723,8 +723,16 @@ const unsettled = screens.filter(s => s.settled === false).map(s => s.id);
 const askedLater = usingSignIn ? screens.filter((s, i) => i > 0 && s.asks_password).map(s => s.id) : [];
 const lists = [...itemLists.values()].map(l => ({ pattern: l.pattern, links: l.links.size, crawled: [...l.links].filter(u => seen.has(u)).length })).filter(l => l.links > l.crawled);
 const features = deviceFeatures(screens);
-// A short name for a screen: its heading, else the last part of its address.
-function screenName(s) { const tail = decodeURIComponent((new URL(s.url).hash.replace(/^#\/?/, '') || new URL(s.url).pathname).split('/').filter(Boolean).pop() || '').replace(/\.html?$/, ''); return (s.had_h1 !== false && s.h1 && s.h1.length <= 50 ? s.h1 : tail && tail !== 'index' ? tail : s.title || 'Home').slice(0, 50); }
+// A short name for a screen: the heading people see, else the first part of its page title, else the last part of
+// its address. A name that several screens would share names none of them (before 0.15.2 every #screen of an app
+// that keeps its home page hidden behind it was called after that home page).
+const headingOf = s => { const h = s.shown_h1 ?? (s.had_h1 !== false ? s.h1 : ''); return h && h.length <= 50 ? h : ''; };
+const titleOf = s => String(s.title || '').split(/\s+[|·–—-]\s+/)[0].trim();
+function screenName(s) {
+  const only = (get, name) => name && !screens.some(o => o.id !== s.id && get(o) === name), at = new URL(s.url);
+  const tail = decodeURIComponent((at.hash.replace(/^#\/?/, '') || at.pathname).split('/').filter(Boolean).pop() || '').replace(/\.html?$/, '');
+  return ((only(headingOf, headingOf(s)) && headingOf(s)) || (only(titleOf, titleOf(s)) && titleOf(s)) || (tail && tail !== 'index' ? tail : '') || headingOf(s) || s.title || 'Home').slice(0, 50);
+}
 // Where a link that was not followed sits: a path inside the app.
 const fromApp = u => { try { const x = new URL(u); return x.origin === new URL(startUrl).origin ? x.pathname + x.search + x.hash : u; } catch { return u; } };
 const report = { target, signed_in_session: usingSignIn, demo_sign_in: demo, signed_in_with: usingSignIn ? opened.label : null, landed_url: landedUrl, login_wall: loginWall, empty_screens: emptyScreens, unsettled, item_lists: lists, dialogs_closed: dialogList(u => u.replace(/^https?:\/\/127\.0\.0\.1:\d+/, '')), not_followed: notFollowedList(fromApp), phone_emulation: phone, views_held: viewsHeld, not_visited: notVisited.map(v => ({ ...v, url: fromApp(v.url) })), ...(signInLost ? { views_note: 'The demo sign-in was gone after a reload, so tabs without an address were not opened.' } : {}), device_features: features.map(({ withFirst, ...f }) => f), screens: screens.map(({ links, link_labels, device, had_h1, lines, groups, ...rest }) => ({ ...rest, name: String(rest.name || screenName(rest)).replace(/\s*\(?\d+\)?$/, '') || rest.id })), label_drift: labelDrift };

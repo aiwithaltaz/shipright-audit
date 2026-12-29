@@ -68,6 +68,30 @@ if (want('craft-one')) await pairOf(third(0));
 if (want('craft-two')) await pairOf(third(1));
 if (want('craft-three')) await pairOf(third(2));
 if (want('craft-alone')) for (const v of ALONE) await pairOf([v], /^(message-jumps|phone-not-formatted)$/.test(v) ? ['--use', '--quick'] : ['--quick']);
+if (want('real-run')) {
+  // What the first real run of 0.15 got wrong, each as a small copy (0.15.2).
+  const app = 'tests/fixtures/paws-app/index.html', audit = tmp('paws');
+  writeFileSync(join(audit, 'use-limits.json'), JSON.stringify({ answer: 'yes', owner_words: 'Yes', held: [{ action: 'send a request', match: ['Send request', 'Sign and'], held_by: 'audit', rule: 'Never send' }] }));
+  const { useLimits, heldBy } = await import('../skills/shipright-audit/scripts/browser.mjs'), lim = useLimits(['--audit', audit]);
+  ok('limits: a phrase holds a control only with all its words', !heldBy(lim, 'Leash and name tag') && !!heldBy(lim, 'Sign and send') && !!heldBy(lim, 'Send my request'));
+  await run(S + 'crawl.mjs', app, '--audit', audit);
+  const names = (read(audit, 'screens.json') || []).map(s => s.name);
+  ok('names: a screen behind a # address gets its own name, not the hidden home heading', names.join() === 'Visit a garden,What to bring,Daily tips', names.join(', '));
+  await Promise.all([run(S + 'explore.mjs', app, '--audit', audit, '--widths', '1280', '--use'), run(S + 'behave.mjs', app, '--audit', audit)]);
+  const ex = read(audit, 'explore', 'explore.json') || { leads: [], toggles: [] }, be = read(audit, 'behave', 'behave.json') || { leads: [{ kind: 'none' }] };
+  const kinds = ex.leads.map(l => l.kind);
+  ok('switches: a picked day and a list with one open tip are not "not turned back"', !kinds.some(k => /^toggle-/.test(k)), ex.leads.filter(l => /^toggle/.test(l.kind)).map(l => l.what).join(' | ').slice(0, 300));
+  ok('switches: the real checkbox is still tried and turned back', JSON.stringify(ex).includes('Leash and name tag') && (ex.toggles || ex.switches || []).some(t => /Leash/.test(t.switch) && t.flipped && t.restored), JSON.stringify((ex.toggles || ex.switches || []).map(t => [t.switch, t.flipped, t.restored, t.skipped])).slice(0, 400));
+  ok('focus ring: a ring on the box around a field counts', !be.leads.some(l => l.kind === 'no-focus-ring'), be.leads.filter(l => l.kind === 'no-focus-ring').map(l => l.what).join(' | '));
+  await run(S + 'leads.mjs', '--audit', audit);
+  writeFileSync(join(audit, 'sheets', 'h01.png'), readFileSync(join(audit, 'sheets', 's01.png')));
+  writeFileSync(join(audit, 'sheets', 'sheets.json'), JSON.stringify({ ...read(audit, 'sheets', 'sheets.json'), h01: [{ x: 0, y: 0, w: 10, scale: 1, file: 'sheets/h01.png' }] }));
+  await run(S + 'leads.mjs', '--audit', audit);
+  ok('sheets: a picture the reviewer added stays when the leads are made again', existsSync(join(audit, 'sheets', 'h01.png')) && !!(read(audit, 'sheets', 'sheets.json') || {}).h01 && !!(read(audit, 'sheets', 'sheets.json') || {}).s01);
+  const { partsOf } = await import('../skills/shipright-audit/scripts/report.mjs');
+  const many = [...Array(9)].map((_, i) => ({ id: `B${i}`, kind: 'Broken', severity: 2, screens: ['s01'] })), first = partsOf([...many, { id: 'M', kind: 'Missing', severity: 3, screens: ['s01'] }])[0];
+  ok('fix pack: a major "Missing" problem comes before a minor broken one', first.fixes[0].id === 'M' && first.title === 'the biggest problems', first.fixes.map(f => f.id).join());
+}
 if (want('craft-fields')) {
   // The form sits in a dialog: explore.mjs opens it, and behave.mjs looks at its fields and tries the phone number.
   const app = 'tests/fixtures/behave-app/fields.html', [seen, used] = [tmp('fields'), tmp('fields-use')];
