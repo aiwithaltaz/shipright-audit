@@ -158,6 +158,7 @@ if (want('report')) {
   while (all.length < 18) all.push(make(all.length, { problem: `The ${WORDS[all.length]} looks loose.`, do: [`Line up the ${WORDS[all.length]} with the left edge.`], component: WORDS[all.length], evidence: { note: 'Tobias was the name in the first row.' }, picture: { sheet: 's01', box: [sheet.x + 40, sheet.y + 150, 200, 60] } }));
   Object.assign(all[17], { screens: ['s02'] });
   const f = { app: 'Helping Hands', date: '2026-12-28', summary: 'A short list of helpers. Marta Oduya is on top.', good: ['One list', 'Clear words', 'Two tabs'], brief: { what: 'A list of helpers', who: 'Organizers', promise: 'Find help fast', jobs: [{ job: 'Reach a helper', why: 'There is no button for it.' }] }, use: { answer: 'no' }, findings: all, rejected: [], replace: [], not_seen: ['The empty list'], questions: ['Is one list enough?'], left_behind: [] };
+  f.judged = Object.fromEntries((await import('../skills/shipright-audit/scripts/findings.mjs')).eyeRows().map(r => [r.id, 'ok']));
   const save = j => writeFileSync(join(audit, 'findings.json'), JSON.stringify(j));
   save({ ...f, findings: all.map((p, i) => (i ? p : { ...p, do: [] })) });
   const refused = await run(S + 'report.mjs', '--audit', audit);
@@ -224,6 +225,26 @@ if (want('test-send')) {
     ok('one test: with the yes and the mark it is sent once, and the walk sees what comes after it', app.sent.length === 1 && /ShipRight TEST/.test(app.sent[0]) && sent.last.n === 5 && sent.last.ok === true && sent.w.test_sent?.owner_words === 'yes, and send one test', `${app.sent.length} sent: ${app.sent.join(' ')}`);
     ok('one test: a second one is held', again.press.held === true && /already sent/.test(again.press.error || '') && app.sent.length === 1, again.press.error);
   } finally { app.stop(); }
+}
+// A second audit of the same address answers for every finding of the ones before it.
+if (want('earlier')) {
+  const { sample, check } = await import('../skills/shipright-audit/scripts/findings.mjs'), { earlierFindings } = await import('../skills/shipright-audit/scripts/earlier.mjs');
+  const home = tmp('earlier'), make = (name, target, change = () => {}) => { const dir = join(home, name); mkdirSync(dir, { recursive: true }); const f = sample(dir); change(f); writeFileSync(join(dir, 'findings.json'), JSON.stringify(f)); writeFileSync(join(dir, 'scan.json'), JSON.stringify({ target })); return { dir, f, save: () => writeFileSync(join(dir, 'findings.json'), JSON.stringify(f)) }; };
+  const site = 'https://green.example/';
+  make('2026-11-01-green-example', site, f => { f.findings[0].problem = 'An old one that a later audit answered for.'; });
+  make('2026-11-05-green-example', site, f => { f.earlier = [{ was: '2026-11-01/P01', now: 'fixed', saw: 'Gone.' }]; f.findings[1].problem = 'The season list is empty.'; });
+  make('2026-11-06-green-example', `${site}admin`, f => { f.findings[0].problem = 'Only the admin has this.'; });
+  make('2026-11-08-green-example', 'https://www.green.example', f => { f.findings[0].problem = 'The title is too small.'; });
+  make('2026-11-20-green-example', site, f => { f.findings[0].problem = 'A later audit.'; });
+  const now = make('2026-11-10-green-example', site), keys = earlierFindings(now.dir).map(p => p.was);
+  ok('earlier: the audits of the same address, up to the one that answered for the rest, and never the admin or a later one', keys.join() === '2026-11-08/P01,2026-11-08/P02,2026-11-05/P01,2026-11-05/P02', keys.join(', '));
+  ok('earlier: the gate names what has no answer', check(now.dir).errors.some(e => /^earlier: 4 finding/.test(e)), check(now.dir).errors.join(' | ').slice(0, 200));
+  now.f.earlier = [{ was: keys[0], now: 'still', as: 'P09' }, { was: keys[1], now: 'fixed' }, { was: keys[2], now: 'gone', saw: 'x' }, { was: keys[3], now: 'wrong', saw: 'It lists 4 seasons.' }]; now.save();
+  const bad = check(now.dir).errors.join(' | ');
+  ok('earlier: "still" needs its finding, "fixed" needs what was seen, and only 4 answers count', /P09 is not one/.test(bad) && /2026-11-08\/P02: say in "saw"/.test(bad) && /2026-11-05\/P01: now is one of/.test(bad), bad.slice(0, 300));
+  now.f.earlier = [{ was: keys[0], now: 'fixed', saw: 'It is 28px now.' }, { was: keys[1], now: 'still', as: 'P02' }, { was: keys[2], now: 'still', as: 'P01' }, { was: keys[3], now: 'not seen', saw: 'The list did not load.' }]; now.save();
+  const done = await run(S + 'report.mjs', '--audit', now.dir), html = readFileSync(join(now.dir, 'report.html'), 'utf8');
+  ok('earlier: the report says what is fixed, what is still there and what is new', /Since the audit of 2026-11-08: 1 fixed, 2 still there, 0 new\./.test(html) && /Fixed since the last audit<\/h2><ul class="good"><li>The title is too small\./.test(html) && /not looked at now: The season list is empty/.test(html), (html.match(/Since the audit[^<]*/) || [String(done.stdout || done.out || '').slice(0, 200)])[0]);
 }
 // The report is a page like any other: the audit's own checks find nothing on it.
 if (want('own-medicine')) {

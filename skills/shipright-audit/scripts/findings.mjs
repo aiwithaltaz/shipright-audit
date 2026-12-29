@@ -12,6 +12,9 @@
 //     evidence: { leads: ["arrow-on-edge" or "V03"], note: "what I saw" }, picture (optional): { sheet: "s01", box: [x, y, w, h] }
 //     as seen on that contact sheet, compare (optional): { app, does, link } }]
 //   rejected: [{ lead, why }]   replace (optional): [{ what, from, to }]   private (optional): names to hide
+//   judged (new in 0.17): one entry per `eye` row of references/checks.md: "ok" when it is right, "none" when the
+//     app has nothing like it, the id of the finding when it is wrong, or a few words on why it is no finding
+//   earlier (new in 0.17): one entry per finding of an earlier audit of this address (see earlier.mjs)
 //   compare (--deep): [{ job, app, does, link, changes }]   questions (for the owner), not_seen, left_behind: lists of lines
 //
 // The gate checks what matters, not the form: coverage (every lead decided, every core job walked or explained,
@@ -21,13 +24,18 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { masker } from './privacy.mjs';
+import { earlierFindings } from './earlier.mjs';
 
 export const KINDS = ['Broken', 'Hard to use', 'Looks unfinished', 'Missing'];
 export const SEVERITY = { 4: 'Blocker', 3: 'Major', 2: 'Minor', 1: 'Polish' };
 const readJson = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
 const said = t => String(t || '').trim().length > 2;
+// The rows a person judges by eye, from the one list of checks.
+const CHECKS = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'references', 'checks.md');
+export const eyeRows = () => { try { return [...readFileSync(CHECKS, 'utf8').matchAll(/^\| ([A-Z]+\d+) \| ([^|]+) \| eye \|/gm)].map(m => ({ id: m[1], rule: m[2].trim() })); } catch { return []; } };
+export const NOW = ['still', 'fixed', 'wrong', 'not seen'];
 
 // A markdown file as "## Heading" sections, with the first table of a section.
 export function parse(md) {
@@ -114,6 +122,18 @@ export function check(audit) {
     if (p.severity === 1 && (p.screens === 'all' || leads.some(l => l.everywhere && (e.leads || []).includes(l.lead)))) bad('it shows on every screen, so it is at least a 2.');
     if (p.compare && !/^https?:\/\//.test(p.compare.link || '')) bad('compare needs a link to where you read it.');
   }
+  // Every row of the list that needs an eye was judged. A row nobody answered is a problem nobody looked for.
+  const judged = f.judged || {}, open = eyeRows().filter(r => !String(judged[r.id] ?? '').trim());
+  if (open.length) errors.push(`judged: ${open.length} row(s) of references/checks.md have no answer. Look, then write "ok", "none", the finding's id, or why it is no finding: ${open.slice(0, 40).map(r => `${r.id} (${r.rule.length > 60 ? `${r.rule.slice(0, 57)}...` : r.rule})`).join('; ')}.`);
+  for (const [row, a] of Object.entries(judged)) if (/^P\d+$/.test(String(a).trim()) && !seen.has(String(a).trim())) errors.push(`judged ${row}: there is no finding ${a}.`);
+  // Nothing an earlier audit found gets lost without a word.
+  const before = earlierFindings(audit), answers = new Map((f.earlier || []).map(e => [e.was, e])), lost = before.filter(p => !answers.has(p.was));
+  if (lost.length) errors.push(`earlier: ${lost.length} finding(s) of an earlier audit have no answer (${lost.slice(0, 6).map(p => p.was).join(', ')}${lost.length > 6 ? ', ...' : ''}). Run earlier.mjs --audit <audit>, look at each one again, and answer it.`);
+  for (const e of f.earlier || []) {
+    if (!NOW.includes(e.now)) errors.push(`earlier ${e.was}: now is one of ${NOW.join(', ')}.`);
+    else if (e.now === 'still' && !seen.has(e.as)) errors.push(`earlier ${e.was}: it is still there, so "as" names the finding of this audit. ${e.as || 'Nothing'} is not one.`);
+    else if (e.now !== 'still' && !said(e.saw)) errors.push(`earlier ${e.was}: say in "saw" what you saw.`);
+  }
   // One cause is one finding.
   const twice = new Map(); for (const p of list) { const k = String(p.problem).toLowerCase().replace(/[^a-z]+/g, ' ').trim(); if (twice.has(k)) errors.push(`${p.id} says the same as ${twice.get(k)}: one finding per cause.`); else twice.set(k, p.id); }
   return { errors, findings: list.length };
@@ -131,12 +151,12 @@ export function sample(dir) {
   writeFileSync(join(dir, 'sheets', 's01.png'), '');
   const f = { app: 'Green Patch', date: '2026-12-27', summary: 'A clear garden planner that hides its next step.', good: ['Fast', 'Clear words', 'Calm colors'], brief: { what: 'A garden planner', who: 'Home gardeners', promise: 'Never miss a watering', jobs: [{ job: 'Plan a bed', walk: 'plan' }] }, use: { answer: 'no' },
     findings: [{ id: 'P01', kind: 'Looks unfinished', severity: 2, screens: 'all', component: 'Dropdown', problem: 'The arrow of every dropdown sits on the edge.', do: ['Put the arrow 12px from the right edge.'], keep: 'The height of 40px.', check: 'Open Beds: the arrow has 12px of room.', evidence: { leads: ['arrow-on-edge'] } },
-      { id: 'P02', kind: 'Broken', severity: 3, screens: ['s01'], problem: '"Print" does nothing.', do: ['Open the print view, or take the button away.'], keep: 'The other buttons.', check: 'Press Print: the print view opens.', evidence: { leads: ['E01'] } }], rejected: [{ lead: 'E02', why: 'It is the tab that is already open.' }] };
+      { id: 'P02', kind: 'Broken', severity: 3, screens: ['s01'], problem: '"Print" does nothing.', do: ['Open the print view, or take the button away.'], keep: 'The other buttons.', check: 'Press Print: the print view opens.', evidence: { leads: ['E01'] } }], rejected: [{ lead: 'E02', why: 'It is the tab that is already open.' }], judged: Object.fromEntries(eyeRows().map(r => [r.id, 'ok'])) };
   put('findings.json', f);
   return f;
 }
 function selfTest() {
-  const cases = [['a full audit passes', () => {}, null], ['a lead nobody decided', f => { f.rejected = []; }, /"dead-control" \(E02\) is not decided/], ['a finding with no fix', f => { f.findings[0].do = []; }, /P01: do:/], ['a finding with no evidence', f => { f.findings[1].evidence = {}; f.rejected.push({ lead: 'E01', why: 'seen it' }); }, /P02: no evidence/], ['5 lines of fix', f => { f.findings[0].do = ['one line', 'one line', 'one line', 'one line', 'one line']; }, /P01: do:/],
+  const cases = [['a full audit passes', () => {}, null], ['an eye row nobody judged', f => { delete f.judged.U17; }, /judged: 1 row\(s\).*U17/], ['a row that names no finding', f => { f.judged.U17 = 'P09'; }, /judged U17: there is no finding P09/], ['a lead nobody decided', f => { f.rejected = []; }, /"dead-control" \(E02\) is not decided/], ['a finding with no fix', f => { f.findings[0].do = []; }, /P01: do:/], ['a finding with no evidence', f => { f.findings[1].evidence = {}; f.rejected.push({ lead: 'E01', why: 'seen it' }); }, /P02: no evidence/], ['5 lines of fix', f => { f.findings[0].do = ['one line', 'one line', 'one line', 'one line', 'one line']; }, /P01: do:/],
     ['a craft problem on every screen as a 1', f => { f.findings[0].severity = 1; }, /P01: it shows on every screen/], ['a screen nobody has', f => { f.findings[1].screens = ['s09']; }, /P02: screens is/], ['a job with no walk and no reason', f => { f.brief.jobs = [{ job: 'Share a bed' }]; }, /"Share a bed" has no walk/], ['a kind nobody knows', f => { f.findings[0].kind = 'Ugly'; }, /P01: kind is one of/], ['2 good things', f => { f.good.pop(); }, /good: name 3/], ['a comparison without a link', f => { f.findings[0].compare = { app: 'Joy', does: 'Lets the host reply' }; }, /compare needs a link/], ['one cause in 2 findings', f => { f.findings.push({ ...f.findings[0], id: 'P03' }); }, /P03 says the same as P01/]];
   let bad = 0;
   for (const [name, change, want] of cases) {
