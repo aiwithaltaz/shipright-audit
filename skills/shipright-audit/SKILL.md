@@ -76,7 +76,7 @@ Ask the big question first: does the app do the whole job? A polished screen in 
 
 1. Read `<audit>/leads.md`. It is the only script output you need: ranked, with repeats merged, and with the exception and the fix of each rule next to it. Never read the JSON files.
 2. Open the contact sheets, one per screen, and the sheets with crops. All of them.
-3. Read `references/checks.md` and judge its `eye` rows on the sheets, screen by screen: is the most important thing first and biggest, does the order make sense, does the screen do its job at that moment, is something missing, does it feel made with care?
+3. Read `references/checks.md` and judge its `eye` rows on the sheets, screen by screen: is the most important thing first and biggest, does the order make sense, does the screen do its job at that moment, is something missing, does it feel made with care? **Every one of these rows gets an answer** in `judged` of `findings.json`: `"ok"`, `"none"` when the app has nothing like it, the id of the finding, or a few words on why it is no finding. Look first, then answer: a row you skip is a problem the owner finds instead of you.
 4. **Decide every lead:** a finding, or rejected with what you saw. The lead's exception is the most common reason to reject. A lead you drop without a reason is what the owner sees in a second.
 5. For each kind of item with states (Draft, Ready, Failed), check each state: one clear next step, a way back into unfinished work, final actions only when it is ready, and a reason when it failed.
 6. Where AI decides something for the user, check that they can change each choice, at the level they work at, and add their own.
@@ -119,13 +119,18 @@ Write `<audit>/findings.json`. `templates/findings.json` is an example: copy its
 - **`left_behind`:** everything you made or changed in the app, each dialog a script closed on load, and the sign-in files.
 - **`private`:** names of people you saw in the app that the scripts could miss.
 
+**Audited before?** When your own list is done, and not earlier, execute `node <skill>/scripts/earlier.mjs --audit <audit>`. It prints what earlier audits of this address found. Look at each one again in the app and answer it in `earlier`:
+
+- `{ "was": "2026-12-28/P07", "now": "still", "as": "P12" }`: it is there. Add it to `findings` when you did not have it.
+- `"now": "fixed"`, `"wrong"` (it never was a problem) or `"not seen"`, each with `"saw"`: what you saw, or why you could not look. Never write "fixed" because you did not come across it.
+
 For every Blocker and Major, open the picture once more: does it show exactly what the sentence says?
 
 ## Step 7: Make the report
 
 `node <skill>/scripts/report.mjs --audit <audit>`
 
-It checks `findings.json` first: every screen and lead accounted for, evidence and a fix for each finding, nothing private in the text. It names what to fix and writes nothing until that is done. Then it makes `fix-pack.md`, `report.html` and a copy of `ui-rules.md`.
+It checks `findings.json` first: every screen, lead, eye row and earlier finding accounted for, evidence and a fix for each finding, nothing private in the text. It names what to fix and writes nothing until that is done. Then it makes `fix-pack.md`, `report.html` and a copy of `ui-rules.md`.
 
 Open `report.html` once and look at each picture: is the right thing marked, and is every name, email and phone number covered? Add a missed name to `private`, or a better `picture`, and run it again.
 

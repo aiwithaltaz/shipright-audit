@@ -123,5 +123,23 @@
   ],
   "private": [
     "Priya"
+  ],
+  "judged": {
+    "U4": "P03",
+    "U17": "none",
+    "W3": "ok",
+    "W8": "The title is the name of the garden, and the count stands right under it."
+  },
+  "earlier": [
+    {
+      "was": "2026-11-02/P04",
+      "now": "still",
+      "as": "P02"
+    },
+    {
+      "was": "2026-11-02/P06",
+      "now": "fixed",
+      "saw": "Saving a bed now shows \"Saved\"."
+    }
   ]
 }

@@ -12,6 +12,7 @@
 import { auditFolder, loadPlaywright, launch } from './browser.mjs';
 import { check, readFindings, screensOf, SEVERITY } from './findings.mjs';
 import { masker } from './privacy.mjs';
+import { earlierFindings } from './earlier.mjs';
 import { dataUrl, esc, pngSize } from './pair.mjs';
 import { readFileSync, writeFileSync, existsSync, readdirSync, copyFileSync, statSync } from 'node:fs';
 import { join, dirname, resolve, relative, basename } from 'node:path';
@@ -167,7 +168,7 @@ const level = n => `<span class="level l${n}">${SEVERITY[n]}</span>`;
 // "3 Major, 5 Minor", the worst first.
 const levels = fixes => [4, 3, 2, 1].map(n => [n, fixes.filter(p => p.severity === n).length]).filter(([, k]) => k);
 
-function html({ f, t, screens, parts, pictures, coverage, texts, held, unseen, id }) {
+function html({ f, t, screens, parts, pictures, coverage, texts, held, unseen, id, since }) {
   const arrow = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#57606a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg>';
   const pick = (id, label, all, options) => `<div><span class="name" id="${id}">${label}</span><div class="pick"><button type="button" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="${id} ${id}-now"><span id="${id}-now">${all}</span>${arrow}</button><ul role="listbox" aria-labelledby="${id}" hidden>${[['', all], ...options].map(([v, n], i) => `<li role="option" tabindex="-1" data-v="${esc(v)}" aria-selected="${!i}">${esc(t(n))}</li>`).join('')}</ul></div></div>`;
   const inPart = new Map(parts.flatMap((p, i) => p.fixes.map(x => [x.id, i + 1])));
@@ -184,8 +185,8 @@ function html({ f, t, screens, parts, pictures, coverage, texts, held, unseen, i
 <h1>${esc(t(f.app))}</h1><p class="lead">${esc(t(f.summary))}</p>
 ${all.length ? `<div class="tally" role="group" aria-label="Show the problems by priority">${levels(all).map(([n, k]) => `<button type="button" data-level="${n}">${level(n)}${many(k, 'problem')}</button>`).join('')}</div>` : ''}
 <p class="cover soft">${esc(coverage)}</p>
-<h2>What is great</h2>${list(f.good)}
-${parts.length ? `<div class="top"><h2>Fix it</h2><p class="meta" id="progress" role="status">0 of ${all.length} fixed</p></div>
+${since.line ? `<p class="cover">${esc(since.line)}</p>` : ''}<h2>What is great</h2>${list(f.good)}
+${since.fixed.length ? `<h2>Fixed since the last audit</h2>${list(since.fixed)}` : ''}${parts.length ? `<div class="top"><h2>Fix it</h2><p class="meta" id="progress" role="status">0 of ${all.length} fixed</p></div>
 <p class="how">Copy part 1 and paste it into your coding tool. When it is done, look at your app, tick off what is fixed, and go on with the next part. Want only one fix? Click a problem and copy just that one.</p>
 <div class="parts">${parts.map(part).join('')}${parts.length > 1 ? `<section class="part"><div class="head"><div><h3>All parts in one go</h3><p class="meta">For tools that can work for a long time. Your AI still does them part by part.</p></div><button type="button" data-copy="all">Copy all ${all.length}</button></div></section>` : ''}</div>
 ${f.questions?.length ? `<h2>${many(f.questions.length, 'question')} only you can answer</h2><p class="why">These may be on purpose, so they are not in the fixes. Copy them, write your answers, and paste them into your coding tool. Fine as it is? Then skip them.</p>${list(f.questions)}<button type="button" class="ask" data-copy="questions">Copy the questions</button>` : ''}
@@ -232,7 +233,13 @@ export async function report(audit) {
   const held = [...(left('held').length ? [some(left('held'))] : []), ...steps];
   const unseen = [...(left('could not').length ? [`Would not open: ${some(left('could not'))}`] : []), ...((readJson(join(audit, 'screens', 'crawl.json')) || {}).not_followed || []).map(n => n.note), ...(f.not_seen || [])];
   const c = coverage.controls, plain = coverage.screens && c ? `The audit saw ${coverage.screens.seen} of ${coverage.screens.of} screens and ${many(c.controls, 'button, link and field', 'buttons, links and fields')}. It opened ${c.opened}, ${c.same} work the same as those${c.held ? `, and it left ${c.held} alone to be safe` : ''}${c.could_not ? `. ${c.could_not} would not open` : ''}.` : coverage.line;
-  const page = html({ f, t, screens, parts, pictures, coverage: plain, texts, held, unseen, id: basename(audit) });
+  // What became of the findings of earlier audits. Two of them may be one finding now.
+  const before = f.earlier || [], still = new Set(before.filter(e => e.now === 'still').map(e => e.as)), known = new Map(earlierFindings(audit).map(p => [p.was, p]));
+  const fixedNow = before.filter(e => e.now === 'fixed' && known.has(e.was)), fixedText = [...new Set(fixedNow.map(e => known.get(e.was).problem))];
+  const days = [...new Set([...known.values()].map(p => p.date))].sort(), fresh = (f.findings || []).filter(p => !still.has(p.id)).length;
+  const since = { fixed: fixedText, line: before.length && days.length ? `Since the audit of ${days[days.length - 1]}: ${fixedText.length} fixed, ${still.size} still there, ${fresh} new.` : '' };
+  unseen.push(...before.filter(e => e.now === 'not seen' && known.has(e.was)).map(e => `Found last time, not looked at now: ${known.get(e.was).problem} ${e.saw}`));
+  const page = html({ f, t, screens, parts, pictures, coverage: plain, texts, held, unseen, id: basename(audit), since });
   // The last look: nothing private in the words of either file.
   const left2 = [...new Set([pack, page.replace(/data:image\/[^"]+/g, '')].flatMap(m.private))];
   if (left2.length) return { errors: [`Something private is still in the text (${left2.length} place(s)). Take it out of findings.json, or add it to "private".`] };

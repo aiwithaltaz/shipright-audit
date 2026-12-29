@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.0-beta.1 (2026-12-29)
+
+- **A second audit loses nothing.** Two audits of one site used to give two different lists. Now the audit looks at every finding of the earlier audits again, and says for each one: still there, fixed, wrong, or not seen. The report starts with "Since the audit of <date>: 3 fixed, 20 still there, 4 new", and lists what is fixed.
+- **Every rule gets an answer.** The 38 rules that need an eye, not a script, are now answered one by one before there is a report. A rule that was skipped is named.
+
 ## 0.16.0-beta.1 (2026-12-29)
 
 - **A clearer report.** On top you see how many problems there are per priority, and a click shows them. Each part lists the problems it fixes, so you know what you paste. New: copy all parts at once, tick off what is fixed, filter by priority, and a count that follows the filters.
