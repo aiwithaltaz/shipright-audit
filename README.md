@@ -6,7 +6,10 @@
 [![Stars](https://img.shields.io/github/stars/aiwithaltaz/shipright-audit?label=Star%20this%20repo&color=2f6f4f)](https://github.com/aiwithaltaz/shipright-audit)
 [![License: MIT](https://img.shields.io/badge/License-MIT-555)](LICENSE)
 
-You built an app with AI and something feels off. ShipRight opens every screen, tries the buttons, and tells you what is broken, what is hard to use and what looks unfinished. Then it gives you the fixes to paste into Claude Code, Cursor, Lovable or any other tool. Free and open source.
+You built an app with AI and something feels off. ShipRight goes through it like a senior product designer: it opens each page, takes screenshots on desktop and phone, clicks through the menus, tabs and buttons, and judges what it sees. Then it gives you the fixes to paste into Claude Code, Cursor, Lovable or any other tool. Free and open source.
+
+> "Whatever the skill found, even I couldn't find those things."<br>
+> Altaz, UX design manager and maker of ShipRight, after the first test on his own app
 
 ![The audit report of a sample app: what is great, a "Copy part 1" button, and a card for each finding with its picture, the fix and a "Copy fix" button.](examples/report/report.png)
 
@@ -38,7 +41,7 @@ Names, emails, phone numbers, private links and keys are hidden in both files, i
 
 ## How it works
 
-1. **It opens every screen,** also the ones behind tabs and menus, on desktop and phone.
+1. **It opens every screen** and takes screenshots of it on desktop and phone, also the ones behind tabs and menus.
 2. **It tries every safe control** and lists each one: opened, the same as another, held for safety, or could not be opened.
 3. **It walks your app's main jobs** like a first-time user, and looks at how the 3 best-known apps of your kind do them.
 4. **It measures and looks,** against [one list of checks](skills/shipright-audit/references/checks.md).
@@ -49,18 +52,6 @@ Names, emails, phone numbers, private links and keys are hidden in both files, i
 **App behind a login?** A browser window opens and you sign in there. The audit never sees your password. Never type a password into a chat with any AI. Use an account with real-looking data: empty screens hide the problems you care about.
 
 **Want it deeper?** Add `--deep`: 3 more looks at every screen, more comparisons, and every component held against its standard. It takes longer and costs more.
-
-## Free: 66 UI rules for your AI coding tool
-
-AI-built apps keep making the same mistakes: a dropdown arrow stuck to the edge, two dividers next to each other, content that jumps when you switch tabs, button text piled up on a phone. [ui-rules.md](ui-rules.md) tells your tool how to avoid them.
-
-Works with Cursor, Claude Code, Codex, Lovable and others. Copy the file into your project and say:
-
-```
-Follow ui-rules.md every time you build or change a screen. Start with my main screen: list what breaks a rule, then fix it.
-```
-
-The audit checks all 66, and puts a copy of this file next to every fix pack.
 
 ## Check what got fixed
 
@@ -88,11 +79,27 @@ We audited our own app, an AI teleprompter, fixed what it found, then ran the re
 
 The audit found the problems and the owner fixed them. The audit changes nothing in your app. The pictures show a test script, not real user data.
 
-## How often is it right?
+## I tested it against my own notes
 
-**About 95% of the time.** In 6 test audits on 4 of our own apps, the owner checked all 162 findings one by one. About 155 were real problems. Those tests were run on versions 0.5 to 0.9.
+I'm a UX design manager. For each test I listed the problems I knew about in my own app, then judged every finding and compared the audit with my list.
 
-It does not catch everything, so keep your own eyes open too. Version 0.15 is new and in testing now: it opens more screens, checks more, and writes the fixes for you. Found something it got wrong or missed? [Open an issue](https://github.com/aiwithaltaz/shipright-audit/issues).
+| My app | Version | Findings that were real problems | Problems on my list it also found |
+|---|---|---|---|
+| AI chat app | 0.5 | 18 of 18 | 5 of 21 |
+| AI chat app | 0.6 | 26 of 27 | about 2 of 8 |
+| AI video tool | 0.7 | 32 of 32 | about 2.5 of 16 (I wrote this list after reading the audit) |
+| AI chat app | 0.8 | about 36 of 39 | about 11.5 of 19 |
+| Teleprompter | 0.9 | about 16 of 17 | 3 of 6 |
+| Instagram reply tool | 0.9 | about 27 of 29 | about 8 of 13 |
+
+**About 95% of what it found was real,** and a lot of it I had missed myself. In the first test, all 18 findings were real and about 13 of them were not on my list. For example:
+
+- a cost of "$0.27" with no word about what it was for
+- another product's name in the browser tab
+- settings for a developer tool, shown to every user
+- the brand color missing from the app
+
+**It doesn't replace your own eyes.** I also saw things it missed, and many of those are checks now. A half point means it found part of the problem. Version 0.15 is new and in testing now, so it has no row yet. Did it get something wrong in your app? [Open an issue](https://github.com/aiwithaltaz/shipright-audit/issues).
 
 ## Improve: see the better version
 
