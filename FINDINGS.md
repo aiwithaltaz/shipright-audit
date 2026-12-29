@@ -324,4 +324,4 @@ A booking site for people who leave their pet with a sitter. 14 screens, 26 find
 
 ---
 
-**Want this list for your app?** [Start here](README.md#step-by-step).
+**Want this list for your app?** [Start here](README.md#start-here).

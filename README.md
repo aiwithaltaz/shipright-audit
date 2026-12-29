@@ -1,15 +1,10 @@
 # ShipRight Audit
 
-![Your app, checked like a senior designer would. A booking page with one line marked in red, and next to it the finding with a Copy fix button.](examples/audits/hero.png)
+**Something feels off in the app you built with AI? Give this your link. It checks every screen like a senior designer would, and hands you the fixes to paste.** Free and open source. You don't need to read code.
 
-**Give it a link. It opens every screen of your app, finds what is broken, confusing or unfinished, and writes the fixes. You paste them into Claude Code, Cursor, Lovable or any other tool.** Free and open source.
+## Start here
 
-[![Stars](https://img.shields.io/github/stars/aiwithaltaz/shipright-audit?label=Star%20this%20repo&color=2f6f4f)](https://github.com/aiwithaltaz/shipright-audit)
-[![Follow @ai.with.altaz on Instagram](https://img.shields.io/badge/Instagram-@ai.with.altaz-E4405F?logo=instagram&logoColor=white)](https://www.instagram.com/ai.with.altaz/)
-
-## Step by step
-
-**1. Install it.** In Claude Code, send these one after the other:
+Open **Claude Code** and send these 3 messages, one at a time. Put your own link in the last one.
 
 ```
 /plugin marketplace add aiwithaltaz/shipright-audit
@@ -17,37 +12,52 @@
 ```
 /plugin install shipright-audit@shipright-audit
 ```
-
-Another tool? See [INSTALL.md](INSTALL.md).
-
-**2. Give it your app.** A live address, or a file on your computer:
-
 ```
 /shipright-audit:audit https://your-app.com
 ```
 
-**3. Answer its one question.** It asks if it may use your app like a real user. You can copy one of these:
+**Using Cursor, Codex or another AI coding tool?** Send this one message instead:
+
+```
+Clone https://github.com/aiwithaltaz/shipright-audit
+into a folder outside my project. Read skills/shipright-audit/SKILL.md in it,
+and follow it to audit my app: https://your-app.com
+```
+
+<details>
+<summary><b>Never used Claude Code? Start with this.</b></summary>
+<br>
+
+1. Get the [Claude desktop app](https://claude.com/download) and sign in. Claude Code is part of it, and needs a paid Claude plan.
+2. Open the **Code** tab and pick any folder, a new empty one is fine. The report is saved there.
+3. Send the 3 messages from above, one after the other.
+
+You don't need the terminal, and it never changes your code.
+</details>
+
+![Your app, checked like a senior designer would. A booking page with one line marked in red, and next to it the finding with a Copy fix button.](examples/audits/hero.png)
+
+## What happens next
+
+**1. It asks one question:** may it use your app like a real user? Copy one of these.
 
 | You want | Reply |
 |---|---|
 | A full test | `Yes` |
-| A full test, and one real test booking or order | `Yes, and send one test` |
-| A test with limits | `Yes, but don't send any messages and spend nothing` |
+| A full test, and one test booking or order | `Yes, and send one test` |
 | Only look, touch nothing | `No` |
-
-The test booking says TEST in its name, so the person who gets it knows. It is sent once, and nothing is ever paid.
 
 If your app has a login, a browser window opens and you sign in there. Your password never goes into the chat.
 
-**4. Let it work.** It writes many small messages on the way. That is normal, and it is **not finished** until it says where `report.html` is. If it stops and asks something, answer it, and it goes on.
+**2. It works by itself.** You see many small messages. It is **not finished** until it says where `report.html` is. If it asks something on the way, answer it, and it goes on.
 
-**5. Open `report.html`.** You see every problem, the worst first, each with its picture.
+**3. You open `report.html`** and see every problem, the worst first.
 
 ![The report: problems counted by priority, a part with its list of problems and a Copy part 1 button, and one problem with its picture and a Copy fix button.](examples/audits/report.png)
 
-**6. Paste the fixes.** Press **Copy part 1**, paste it into your coding tool, look at your app, and tick off what is fixed. Then part 2. Or copy only the one fix you want.
+**4. You copy and paste.** Press **Copy part 1** and paste it into your coding tool: Claude Code, Cursor, Lovable or any other. Or copy only the one fix you want.
 
-**7. Check it.** This looks at the same screens again and says what is fixed and what is not:
+**5. You check it.** This looks at the same screens again and says what is fixed:
 
 ```
 /shipright-audit:audit https://your-app.com --recheck
@@ -77,10 +87,17 @@ I fix my apps from these lists. Open one and see what you can still find.
 ## Good to know
 
 <details>
+<summary><b>Will pasting the fixes break other screens?</b></summary>
+<br>
+
+That is the usual trouble with pasting fixes one by one, so each fix also says what must stay as it is. A problem that is on many screens is one fix, in the shared part, not ten. The pack comes with your app's own colors, sizes and spacing, so your AI doesn't invent new ones. After each part, look at your app, and use `--recheck` at the end.
+</details>
+
+<details>
 <summary><b>Is it safe on a live app?</b></summary>
 <br>
 
-It never changes your code. Without your yes it does not send, publish or generate anything. Even with your yes it never publishes, deletes, pays, invites people, or touches passwords, API keys and billing. A button it is not sure about is left alone, or pressed in a window that can't send anything. The report lists what it did not press.
+It never changes your code. Without your yes it does not send, publish or generate anything. A test booking goes out only when you ask for it: once, with TEST in its name, and never with a payment. Even with your yes it never publishes, deletes, pays, invites people, or touches passwords, API keys and billing. A button it is not sure about is left alone, or pressed in a window that can't send anything. The report lists what it did not press.
 
 It is not a security test, and it does not replace a full accessibility audit or real users.
 </details>
@@ -124,10 +141,15 @@ You need Node 18 or later. The audit installs its browser in its own folder, nev
 An extra step after an audit, still in testing. It plans a better structure and draws a new look for 3 of your screens, and you choose along the way. [How it works](skills/shipright-improve/SKILL.md).
 </details>
 
-## Who makes this
+## Try it, and tell me what it missed
 
-Altaz Lavji. I've been a UX designer for 12 years, and I build apps with AI. I show how I build and test this on Instagram: [@ai.with.altaz](https://www.instagram.com/ai.with.altaz/).
+This is a beta, and I'm looking for people who build apps with AI. [Open an issue](https://github.com/aiwithaltaz/shipright-audit/issues) or write me on Instagram: [@ai.with.altaz](https://www.instagram.com/ai.with.altaz/).
 
-**Did it help your app? Give it a star, so others find it.** Did it get something wrong? [Tell me](https://github.com/aiwithaltaz/shipright-audit/issues).
+**Did it help? A star helps others find it.**
+
+[![Stars](https://img.shields.io/github/stars/aiwithaltaz/shipright-audit?label=Star%20this%20repo&color=2f6f4f)](https://github.com/aiwithaltaz/shipright-audit)
+[![Follow @ai.with.altaz on Instagram](https://img.shields.io/badge/Instagram-@ai.with.altaz-E4405F?logo=instagram&logoColor=white)](https://www.instagram.com/ai.with.altaz/)
+
+Made by Altaz Lavji. I've been a UX designer for 12 years, and I build apps with AI.
 
 More skills for people who build with AI: [shipright-skills](https://github.com/aiwithaltaz/shipright-skills). License: [MIT](LICENSE).
