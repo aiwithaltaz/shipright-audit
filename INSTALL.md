@@ -2,7 +2,7 @@
 
 | Tool | How | Tested |
 |---|---|---|
-| Claude Code | Plugin (below) | Tested on Windows in the desktop app, with Edge as the browser |
+| Claude Code | Plugin (below) | Tested in the desktop app on Mac and Windows |
 | Skills CLI (many agents) | `npx skills add aiwithaltaz/shipright-audit` | Not yet. Please report |
 | Codex | Plugin (below) | Not yet. Please report |
 | Antigravity CLI | `agy plugin install https://github.com/aiwithaltaz/shipright-audit` | Not yet. Please report |
