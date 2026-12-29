@@ -113,6 +113,13 @@ Follow these every time you build or change a screen. Reuse the app's existing c
 
 66. An action that can't be undone always has a second step: delete, remove someone's access, publish, pay, send to many people. The dialog names the thing and what is lost: "Delete 'Summer menu'? Its 12 dishes go too." Its button says what happens ("Delete menu", not "OK" or "Yes"), and Cancel is the safe choice that Enter picks. For very big ones, like a whole account, people type the name first. When an action can be undone, don't ask: do it at once and show Undo. People stop reading a question they see all day.
 
+## Forms, questions and prices
+
+67. A form with several steps or more than about 8 fields gets its own page with its own address, not a dialog. A dialog is for one quick thing. What people typed is still there after a reload or a wrong click, and leaving asks first.
+68. In a list of questions and answers, opening one closes the one before. The question people clicked stays where it is on the screen, and nothing jumps.
+69. When a choice changes the price, the new price shows right there, before people send anything: pick a pickup address, and see "12 miles, about $18". Say when it is an estimate.
+70. The answers people can pick from cover the real cases, not only the easy one. Not one tick for "House-trained", but "Yes", "Mostly" and "Not yet", and say what each answer means for them. When none fits, there is room to write.
+
 ## Before you say it's done
 
 Open each changed screen at 390, 1280 and 1920 wide, with real data, and check:
@@ -125,6 +132,7 @@ Open each changed screen at 390, 1280 and 1920 wide, with real data, and check:
 - Open a long list: did the scrollbar push the content?
 - Is every button, field and card the shared part, with no one-off copy?
 - Press each Delete with sample data: does it ask first, or offer Undo?
+- Fill in half of every long form and reload: is everything still there?
 - Type in every field: does a phone show the right keyboard, and does a phone number format itself, and can a password be shown and hidden?
 
 Fix what you find, then list what you changed.

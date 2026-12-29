@@ -35,4 +35,19 @@ Write `<audit>/use-limits.json` before you use anything. Keep the owner's own wo
 - **Cost first.** Before a click that spends, the walker reads the cost the app shows. It holds the step when that is over the limit, when no cost or more than one is shown, or when the unit has no limit. Ask the owner the question it prints, and only after their yes add `"cost_ok": "<the owner's words>"` to the step.
 - **Create, Add and New** may make the item at once. Press one only when it shows that it opens something, or when the owner allowed it.
 
+## One test that reaches a person
+
+A booking, an order, a sign-up or a contact form ends with a person on the other side. What comes after the last button (the confirmation, the code, the email, the waiting state) is often the weakest part of an app, so it is worth one real try. It needs its own yes, on top of the yes to use the app.
+
+1. **Walk the form to its last button first,** without pressing it. Judge every step on the way.
+2. **Has the owner said "and send one test"?** Go on. If not, ask once, as the last thing on screen, with what is really on the form: "The last step is "Request a stay". May I send one test? The sitter gets it, it says TEST, for one night on <a date far away>. I'd tick the terms. Nothing is paid. Reply yes or no." On no, or with nobody there, name it in `not_seen`.
+3. **Mark it as a test** where the other person sees it first: the name ("ShipRight TEST"), and in the notes "TEST from the owner's audit. Please ignore, this is not a real request." Pick a date far away, the smallest amount, and one item, so nobody loses a place. Phone number: 555-0100 to 555-0199 with a real area code. Email: the owner's if they gave one, else `test@example.com`.
+4. **Send it once.** Put `"test_send": "<the owner's words>"` on that click in the walk. The walker holds it when nothing filled in says TEST, when the form takes a payment, or when this audit already sent one. Never work around that by hand.
+5. **Look at everything after it:** what the confirmation says and whether it tells what happens next, the code or link, a reload, the list of bookings, the same on a phone, changing it and cancelling it.
+6. **Then ask what to do with it,** in the reply: "Your test is still there, so you can see it on the other side. Cancel it when you are done." Cancel it yourself only when the owner asked for that.
+
+Auditing the other side too (the admin)? Look for the test there: does it stand out, does it carry everything that was typed, what can be done with it? Approve, decline or cancel only that one test, and only with the owner's yes.
+
+## What to write down
+
 `left_behind` lists every test message and item, every switch and setting and whether it is back, every option, and what was spent.

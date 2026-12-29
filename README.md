@@ -1,16 +1,10 @@
 # ShipRight Audit
 
-**Audit your app, get a fix pack, paste it in.**
+**Something feels off in the app you built with AI? Give this your link. It checks every screen like a senior designer would, and hands you the fixes to paste.** Free and open source. You don't need to read code.
 
-[![Follow @ai.with.altaz on Instagram](https://img.shields.io/badge/Instagram-@ai.with.altaz-E4405F?logo=instagram&logoColor=white)](https://www.instagram.com/ai.with.altaz/)
-[![Stars](https://img.shields.io/github/stars/aiwithaltaz/shipright-audit?label=Star%20this%20repo&color=2f6f4f)](https://github.com/aiwithaltaz/shipright-audit)
-[![License: MIT](https://img.shields.io/badge/License-MIT-555)](LICENSE)
+## Start here
 
-You built an app with AI and something feels off. ShipRight goes through it like a senior product designer: it opens each page, takes screenshots on desktop and phone, clicks through the menus, tabs and buttons, and judges what it sees. Then it gives you the fixes to paste into Claude Code, Cursor, Lovable or any other tool. Free and open source.
-
-![The audit report of a sample app: what is great, a "Copy part 1" button, and a card for each finding with its picture, the fix and a "Copy fix" button.](examples/report/report.png)
-
-Install it in **Claude Code** (two separate prompts):
+Open **Claude Code** and send these 3 messages, one at a time. Put your own link in the last one.
 
 ```
 /plugin marketplace add aiwithaltaz/shipright-audit
@@ -18,139 +12,144 @@ Install it in **Claude Code** (two separate prompts):
 ```
 /plugin install shipright-audit@shipright-audit
 ```
-
-Then:
-
 ```
 /shipright-audit:audit https://your-app.com
 ```
 
-Or just ask: *"Review my app and tell me what to fix."* Cursor, Codex, Copilot and others: [INSTALL.md](INSTALL.md).
+**Using Cursor, Codex or another AI coding tool?** Send this one message instead:
 
-## What you get
+```
+Clone https://github.com/aiwithaltaz/shipright-audit
+into a folder outside my project. Read skills/shipright-audit/SKILL.md in it,
+and follow it to audit my app: https://your-app.com
+```
 
-Two files, in `docs/shipright/audits/<date>-<site>/`:
+<details>
+<summary><b>Never used Claude Code? Start with this.</b></summary>
+<br>
 
-- **`report.html`**: open it in your browser. It shows what is great, and a card for each problem with its picture, the fix and a **Copy fix** button.
-- **`fix-pack.md`**: the same fixes as text for your coding tool, in parts of at most 8. Each fix says where it is, what to do, what must stay the same, and how to check it.
+1. Get the [Claude desktop app](https://claude.com/download) and sign in. Claude Code is part of it, and needs a paid Claude plan.
+2. Open the **Code** tab and pick any folder, a new empty one is fine. The report is saved there.
+3. Send the 3 messages from above, one after the other.
 
-Names, emails, phone numbers, private links and keys are hidden in both files, in the words and in the pictures. Look through the pictures once before you share the report. The folders with raw screenshots hold a note: do not share.
+You don't need the terminal, and it never changes your code.
+</details>
 
-## How it works
+![Your app, checked like a senior designer would. A booking page with one line marked in red, and next to it the finding with a Copy fix button.](examples/audits/hero.png)
 
-1. **It opens every screen** and takes screenshots of it on desktop and phone, also the ones behind tabs and menus.
-2. **It tries every safe control** and lists each one: opened, the same as another, held for safety, or could not be opened.
-3. **It walks your app's main jobs** like a first-time user, and looks at how the 3 best-known apps of your kind do them.
-4. **It measures and looks,** against [one list of checks](skills/shipright-audit/references/checks.md).
-5. **It writes the fixes.** Four kinds: **Broken**, **Hard to use**, **Looks unfinished** and **Missing**. One finding per cause, and no limit on how many.
+## What happens next
 
-**One question, then it works.** In its first message it asks if it may use your app like a real user: flip switches, change settings, send a test message. Say yes, no, or yes with limits ("yes, but don't generate a video"). After your answer it only stops for a sign-in, a cost over your limit, or a danger.
+**1. It asks one question:** may it use your app like a real user? Copy one of these.
 
-**App behind a login?** A browser window opens and you sign in there. The audit never sees your password. Never type a password into a chat with any AI. Use an account with real-looking data: empty screens hide the problems you care about.
+| You want | Reply |
+|---|---|
+| A full test | `Yes` |
+| A full test, and one test booking or order | `Yes, and send one test` |
+| Only look, touch nothing | `No` |
 
-**Want it deeper?** Add `--deep`: 3 more looks at every screen, more comparisons, and every component held against its standard. It takes longer and costs more.
+If your app has a login, a browser window opens and you sign in there. Your password never goes into the chat.
 
-## Check what got fixed
+**2. It works by itself.** You see many small messages. It is **not finished** until it says where `report.html` is. If it asks something on the way, answer it, and it goes on.
+
+**3. You open `report.html`** and see every problem, the worst first.
+
+![The report: problems counted by priority, a part with its list of problems and a Copy part 1 button, and one problem with its picture and a Copy fix button.](examples/audits/report.png)
+
+**4. You copy and paste.** Press **Copy part 1** and paste it into your coding tool: Claude Code, Cursor, Lovable or any other. Or copy only the one fix you want.
+
+**5. You check it.** This looks at the same screens again and says what is fixed:
 
 ```
 /shipright-audit:audit https://your-app.com --recheck
 ```
 
-Or say "re-check my app". It visits the same screens again and says for each problem: **Fixed**, **Partly fixed** or **Still there**, with a before and after picture. It reads older audits too.
+![Before: on a phone, words ran off the edge and the camera box covered the script. After: the whole script fits.](examples/audits/fixed.png)
 
-## Real example: one audit, then a re-check
+## What it found in 6 real apps
 
-We audited our own app, an AI teleprompter, fixed what it found, then ran the re-check. **13 of 17 pains fixed.** The re-check took every picture below by itself, at the same screen size, before and after.
+I ran it on my own apps while I built it, and checked its findings by hand.
 
-**On a phone, words ran off the edge and the camera box covered the script.**
+| App | Screens | Findings | Right | For example |
+|---|---|---|---|---|
+| [SocialGhost](https://trysocialghost.com), AI video tool | 16 | 32 | 32 | Settings said the channel was active. Its sign-in had expired. |
+| [Everthread](https://www.everthread.dev), AI chat app | 31 | 39 | 36 | Opening an old paid chat quietly switched new chats to a paid model. |
+| Content planner | 24 | 28 | not counted | Making a new post removed the last draft, with no warning. |
+| Instagram reply tool | 13 | 29 | 27 | The form said "once per person". One person got the same reply twice. |
+| AI teleprompter | 4 | 17 | 16 | Retake threw away the only recording, with no question. |
+| Pet sitting site | 14 | 26 | 25 | A reload wiped a half-filled booking. |
 
-![Before: words cut off and covered by the camera box. After: the script fits the screen.](examples/teleprompter/phone-text-fits.png)
+**171 findings. Of the 143 I checked, 136 were right.** It misses things too, and I list those as well.
 
-**On a phone, the bottom buttons ran into each other.**
+I fix my apps from these lists. Open one and see what you can still find.
 
-![Before: Record overlaps the microphone button. After: the buttons are spaced out.](examples/teleprompter/phone-buttons-spaced.png)
+### [→ See every finding, app by app](FINDINGS.md)
 
-**On desktop, the camera box covered the end of each line.**
+## Good to know
 
-![Before: the camera box sits on top of the script. After: the script stops above it.](examples/teleprompter/camera-box-clear.png)
+<details>
+<summary><b>Will pasting the fixes break other screens?</b></summary>
+<br>
 
-The audit found the problems and the owner fixed them. The audit changes nothing in your app. The pictures show a test script, not real user data.
+That is the usual trouble with pasting fixes one by one, so each fix also says what must stay as it is. A problem that is on many screens is one fix, in the shared part, not ten. The pack comes with your app's own colors, sizes and spacing, so your AI doesn't invent new ones. After each part, look at your app, and use `--recheck` at the end.
+</details>
 
-## What it found, and what I found
+<details>
+<summary><b>Is it safe on a live app?</b></summary>
+<br>
 
-I'm a UX design manager. I ran earlier versions on my own apps and compared them with my own notes.
+It never changes your code. Without your yes it does not send, publish or generate anything. A test booking goes out only when you ask for it: once, with TEST in its name, and never with a payment. Even with your yes it never publishes, deletes, pays, invites people, or touches passwords, API keys and billing. A button it is not sure about is left alone, or pressed in a window that can't send anything. The report lists what it did not press.
 
-| My app | ShipRight found | I found, and it missed |
-|---|---|---|
-| [Everthread](https://www.everthread.dev), an AI chat app | A cost of "$0.27" with no word about what it was for. Settings for a developer tool, shown to every user. The brand color missing from the app. | The model picker sits far from the message box. No sign-up with Google. Tips too faint to read. |
-| [SocialGhost](https://trysocialghost.com), an AI video tool | 32 problems, and all of them were real. | Unfinished template text on the screen. Icons too light to see. Labels spilling out of their card. |
-| AI teleprompter | On a phone, words ran off the edge and the bottom buttons ran into each other. On desktop, the camera box covered the script. | Settings were lost after a reload. It wasn't clear how to cut a video. |
-| IVC 2026, an event registration desk | On a phone, the desk screen didn't fit, and a bar covered the Search button. | Too many headings pushed the search results down. |
+It is not a security test, and it does not replace a full accessibility audit or real users.
+</details>
 
-On Everthread we also both found some of the same things, like no sign that a saved memory was waiting for a yes, and an empty marketplace.
+<details>
+<summary><b>What does it cost?</b></summary>
+<br>
 
-**Almost everything it found was a real problem, and a lot of it I had missed myself.** It missed things too, so keep your own eyes open. Many of my notes are checks in it now.
+ShipRight is free. The AI work comes out of your own Claude plan or API key. The audit of the 14-screen pet sitting site took about 11 minutes and about $9 at API prices. Add `--deep` for a longer look at everything. That costs more.
+</details>
 
-Version 0.15 is new and in testing. Did it get something wrong in your app? [Open an issue](https://github.com/aiwithaltaz/shipright-audit/issues).
+<details>
+<summary><b>Can I share the report?</b></summary>
+<br>
 
-## Improve: see the better version
+Names, emails, phone numbers, private links and keys are hidden in the text and in the pictures. Look through the pictures once before you send it. The folders with raw screenshots are not for sharing.
 
-The audit finds what is wrong. **Improve** designs what is better and shows it next to what you have:
+Everything is in `docs/shipright/audits/<date>-<site>/`: `report.html` to read, `fix-pack.md` with the same fixes as text, and `ui-rules.md`, the design rules your coding tool can follow from now on.
+</details>
 
-```
-/shipright-audit:audit https://your-app.com
-```
-```
-/shipright-audit:improve
-```
+<details>
+<summary><b>What does it check?</b></summary>
+<br>
 
-Or in plain words, after an audit: "improve my app". It takes your latest audit. To pick one, add its folder.
+More than 100 things, in [one list](skills/shipright-audit/references/checks.md): can people finish the job, is the most important thing first, do buttons and menus behave, does it fit a phone, does it work with a keyboard, does it look made with care. It also looks at how the 3 best-known apps of your kind do it. Scripts measure what can be measured, and the AI judges the rest on screenshots.
+</details>
 
-1. **Pain points:** your audit's pains, plus what users of 3 to 5 apps like yours complain about and praise, researched live with links, grouped into themes
-2. **A better structure:** a map of your app now and a new one. Every change names the pain or the finding behind it, and every core job shows its steps now and new
-3. **A look hunt:** first it writes down what your app's world is made of. Then it looks at 15 to 25 designs, most of them outside your category, keeps the 8 best with what each one teaches, and compares them with your app. Seen a design you love? Give it the screenshot or the link, and it starts there
-4. **A cleaned-up page:** every item on your 3 screens gets a verdict (keep, shorten, hide, move or remove) with its reason, so nothing leaves a page in silence. Then 2 layouts per screen in plain grey boxes, and you pick
-5. **3 directions for the look:** one calm, one bold, one wild card. Each has a signature, the one thing people would remember and that belongs only to your app. You see each on your most important screen, on desktop and phone, and pick one, or mix. If your own design system is worth keeping, the calm one is "Your system, done right"
-   - **None of them?** It asks what's off, hunts again in new places and draws 3 new ones. It does not polish what you turned down
-6. **Images, when they help:** your own, drawn in code, or made with an image tool you have connected, and only after your yes to the cost. With no tool you get a ready prompt per picture to paste into ChatGPT
-7. **3 redesigned screens,** on desktop and phone, with their empty, loading and error states, real copy and live motion. In Claude they are made in Claude Design, everywhere else they are HTML files you open in a browser
-8. **Checked by the audit's own scripts,** then shown as before and after pairs
-9. **You choose per theme:** "fix in code" or "mockup first"
+<details>
+<summary><b>How do I update it?</b></summary>
+<br>
 
-It asks you 4 things and waits for each answer: which 3 screens, which layout for each, which direction, and what to do with each theme. Before it makes images with a tool that costs credits, it asks too. It changes nothing in your app, never signs in to another app, and copies no logos, text or images from one: its gate compares the files. It remembers in one line on your computer (`~/.shipright/look-log.md`) which look it made, without any names, so your next app gets another one.
+When a new version is out, Claude Code says so at the start. Type `/plugin`, open **Installed**, pick **Shipright audit** and click **Update**. If the button does not show up: [INSTALL.md](INSTALL.md#updating).
 
-It needs an audit from 0.11 or later. At the end you paste the plan into your coding tool.
+You need Node 18 or later. The audit installs its browser in its own folder, never in your app.
+</details>
 
-Everything lands in `docs/shipright/improve/<date>-<site>/`. How it works: [skills/shipright-improve/SKILL.md](skills/shipright-improve/SKILL.md).
+<details>
+<summary><b>What is <code>/shipright-audit:improve</code>?</b></summary>
+<br>
 
-## What the audit will not do
+An extra step after an audit, still in testing. It plans a better structure and draws a new look for 3 of your screens, and you choose along the way. [How it works](skills/shipright-improve/SKILL.md).
+</details>
 
-- Edit, install into, deploy or push your app. Improve doesn't either.
-- Publish, post, send, delete, pay, save or flip a switch in your live app without asking. It tells you everything it made.
-- Create data to see a state, without your yes.
-- Go on signed out without telling you, or sign in to another site.
-- Attack your backend. It only reads what your app already sends to any visitor. This is not a penetration test.
-- Type into a password, card number or API key field, even with your yes.
-- Invent quotes, complaints or numbers.
-- Replace real users. Its findings are predictions: try the top 3 with a few people.
-- Replace a full accessibility audit. It runs the quick checks and says what it could not check.
+## Try it, and tell me what it missed
 
-## Updates
+This is a beta, and I'm looking for people who build apps with AI. [Open an issue](https://github.com/aiwithaltaz/shipright-audit/issues) or write me on Instagram: [@ai.with.altaz](https://www.instagram.com/ai.with.altaz/).
 
-**Stay up to date.** Claude Code does not auto-update marketplaces outside Anthropic's own. From 0.9 on the plugin checks by itself each time Claude Code starts, in the terminal and in the desktop app: when a newer version is out it fetches it and says "ShipRight audit <new version> is ready: open Plugins and click Update." Then you only click Update. Turn the check off with `SHIPRIGHT_NO_UPDATE_CHECK=1`. Details: [INSTALL.md](INSTALL.md#updating). If Update does not show up, run `git -C ~/.claude/plugins/marketplaces/shipright-audit pull`, restart Claude Code, then click Update.
+**Did it help? A star helps others find it.**
 
-## Requirements
+[![Stars](https://img.shields.io/github/stars/aiwithaltaz/shipright-audit?label=Star%20this%20repo&color=2f6f4f)](https://github.com/aiwithaltaz/shipright-audit)
+[![Follow @ai.with.altaz on Instagram](https://img.shields.io/badge/Instagram-@ai.with.altaz-E4405F?logo=instagram&logoColor=white)](https://www.instagram.com/ai.with.altaz/)
 
-Node 18 or later. The audit installs Playwright itself, in `~/.shipright/tools`, never in your app. The scripts use Playwright's Chromium, then your installed Microsoft Edge or Google Chrome, then Playwright's WebKit. Without Playwright, the audit still runs by hand and says what it could not check.
+Made by Altaz Lavji. I've been a UX designer for 12 years, and I build apps with AI.
 
-## Part of ShipRight
-
-ShipRight is a set of product and design skills for AI builders: [aiwithaltaz/shipright-skills](https://github.com/aiwithaltaz/shipright-skills).
-
-## Who makes this
-
-Altaz Lavji, a UX design manager who builds apps with AI. I share how I build and test ShipRight on Instagram: [@ai.with.altaz](https://www.instagram.com/ai.with.altaz/). If it helped your app, a star on this repo helps others find it.
-
-## License
-
-[MIT](LICENSE)
+More skills for people who build with AI: [shipright-skills](https://github.com/aiwithaltaz/shipright-skills). License: [MIT](LICENSE).
