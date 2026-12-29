@@ -117,8 +117,8 @@ export async function run10(ok, { hasPw, only = [] } = {}) {
       await runNode([S + 'explore.mjs', app.url, '--widths', '1280', '--out', out]);
       const ex = readJson(join(out, 'explore.json'), { controls: [] });
       const rows = (ex.controls || []).filter(c => /^Continue$/.test(c.control || ''));
-      ok('safer clicks: explore.mjs leaves every Continue button alone on a live app, with the reason "could change data"',
-        app.posts.length === 0 && rows.length >= 1 && rows.every(c => c.result === 'not clicked: could change data'), `posts: ${app.posts.join(', ') || 'none'} · ${rows.length} Continue button(s): ${[...new Set(rows.map(c => c.result))].join(', ')}`);
+      ok('safer clicks: explore.mjs leaves every Continue button alone on a live app, with the reason: nothing it sends gets out',
+        app.posts.length === 0 && rows.length >= 1 && rows.every(c => /^not clicked: it sends something when pressed/.test(c.result)), `posts: ${app.posts.join(', ') || 'none'} · ${rows.length} Continue button(s): ${[...new Set(rows.map(c => c.result))].join(', ')}`);
       app.stop();
     }
     // A link that redirects to a sign-in page on another site is recorded and not followed.

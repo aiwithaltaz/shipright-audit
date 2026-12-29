@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.0-beta.1 (2026-12-29)
+
+- **A clearer report.** On top you see how many problems there are per priority, and a click shows them. Each part lists the problems it fixes, so you know what you paste. New: copy all parts at once, tick off what is fixed, filter by priority, and a count that follows the filters.
+- **Questions you can answer.** What only you can decide has its own block, with a button to copy the questions, write your answers under them and paste them in.
+- **"Not checked, and why"** is split into what was not pressed to be safe, and what could not be seen.
+- **Fewer buttons left alone.** On a site without a sign-in, a button like "My stays" or "Check availability" is now pressed in a throwaway window where nothing can be sent. A calendar's "Next month" and a question like "When do I pay?" are plain clicks. Deleting, paying, sending and submitting are held as before.
+- **It no longer says a dropdown doesn't open** when the browser draws the list itself. No script can see that list.
+- **4 more rules in `ui-rules.md`,** 70 in all: a long form gets its own page and keeps what was typed, one open answer at a time in a list of questions, a choice that changes the price shows the new price at once, and answers to pick from cover the real cases.
+- **A new front page** with the steps from install to fixed, and [every finding from 6 real apps](FINDINGS.md).
+
 ## 0.15.2-beta.1 (2026-12-28)
 
 - **Sign-in with a code.** The sign-in window stays open while an app waits for the code from your email. Before, it took that page for the app and closed. This is how Cloudflare Access and many "no password" apps work.

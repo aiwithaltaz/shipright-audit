@@ -251,7 +251,7 @@ export async function run08(ok, { hasPw, only = [] } = {}) {
     const ex = readJson(join(audit, 'explore', 'explore.json'), { controls: [] });
     const res = n => (ex.controls.find(c => c.control === n) || {}).result || 'not found';
     ok('on a live app a plain "Create" is held, and an "Add" with aria-haspopup is opened',
-      res('Create') === 'not clicked: could create an item' && !app.hits.includes('create') && /^opened menu/.test(res('Add')) && app.hits.includes('open-menu') && /^went to .*#\/new-folder$/.test(res('New folder')),
+      /^not clicked: it sends something/.test(res('Create')) && !app.hits.includes('create') && /^opened menu/.test(res('Add')) && app.hits.includes('open-menu') && /^went to .*#\/new-folder$/.test(res('New folder')),
       `Create: ${res('Create')} · Add: ${res('Add')} · New folder: ${res('New folder')}`);
     app.hits.length = 0;
     writeFileSync(join(audit, 'use-limits.json'), JSON.stringify({ answer: 'yes with limits', owner_words: 'Yes, and you may make one test folder.', allow_controls: ['Create'] }));

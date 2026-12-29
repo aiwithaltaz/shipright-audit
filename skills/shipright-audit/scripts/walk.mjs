@@ -58,7 +58,7 @@
 // re-check can walk to the same screen again) and walk.md (summary table).
 // Needs Node 18+ and Playwright with Chromium. Exit 0 walk finished at both widths, 1 a width broke, 2 usage.
 import { createRequire } from 'node:module';
-import { openContext, signInFlags, settle, viewsOn, normUrl, analyzeScript, mergeLeads, useLimits, heldBy, holdText, holdFields, auditFolder, landedOn, DANGER, CHANGES, CLICK_KIND, COST_TEXT, COST_TEXT_AT_CURSOR, costCheck, spendLimit, askCost, SPENDS, outsideSource, guardOutside, guardReady, notFollowedList, notFollowedNote } from './browser.mjs';
+import { openContext, signInFlags, settle, viewsOn, normUrl, analyzeScript, mergeLeads, useLimits, heldBy, holdText, holdFields, auditFolder, landedOn, DANGER, CHANGES, PAGER, QUESTION, CLICK_KIND, COST_TEXT, COST_TEXT_AT_CURSOR, costCheck, spendLimit, askCost, SPENDS, outsideSource, guardOutside, guardReady, notFollowedList, notFollowedNote } from './browser.mjs';
 import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, statSync, readdirSync } from 'node:fs';
 import { resolve, join, dirname, extname, sep, basename } from 'node:path';
@@ -212,7 +212,7 @@ async function walkAt(opened, startUrl, width) {
     const s = plan.steps[i], n = i + 1;
     const entry = { n, do: s.do, target: s.text || s.field || s.to || s.key || '', ok: true };
     const held = remote && !s.owner_said_yes && (
-      (s.do === 'click' && DANGER.test(s.text || '')) ||
+      (s.do === 'click' && DANGER.test(s.text || '') && !QUESTION.test((s.text || '').trim())) ||
       ((s.do === 'fill' || s.do === 'select') && !/search|find|filter/i.test(s.field || '')));
     // The owner's limits win over a step's own yes: "yes, but don't ..." holds every step that matches.
     const ruledOut = s.owner_said_yes ? heldBy(limits, [s.text, s.field, s.value, s.option].filter(Boolean).join(' ')) : null;
@@ -254,7 +254,7 @@ async function walkAt(opened, startUrl, width) {
         // Read-only on a live app: links, tabs and openers are clicked. A button that carries work
         // forward is not.
         const kind = remote && !s.owner_said_yes ? await el.evaluate(CLICK_KIND).catch(() => null) : null;
-        if (kind && kind.button && !kind.link && !kind.opener && (CHANGES.test(kind.name) || CHANGES.test(s.text || '') || kind.posts)) {
+        if (kind && kind.button && !kind.link && !kind.opener && !(PAGER.test((kind.name || s.text || '').trim()) && !kind.posts) && (DANGER.test(s.text || '') || CHANGES.test(kind.name) || CHANGES.test(s.text || '') || kind.posts)) {
           entry.held = true; entry.held_by = 'audit'; entry.held_rule = 'a button that could change data needs the owner\'s yes';
           throw new Error(`held back: "${s.text}" could change data${kind.posts ? ' (it submits a form that posts)' : ''}. Needs the owner's yes.`);
         }

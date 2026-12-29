@@ -26,6 +26,8 @@ The one list of what the audit checks. `leads.md` already carries the rule, the 
 | U14 | A setting does only what it says, stays kept, and can be put back | script: setting-not-kept, setting-not-restored, toggle-side-effect, toggle-not-restored, toggle-back-after-reload, option-vanished, option-not-restored | A demo that says it resets | Save each setting by itself, keep every option in view | Nielsen H3, H4 |
 | U15 | AI choices can be changed one by one, at the level people work at, and people can add their own | eye | A result that is only shown | An edit, undo and add on each choice | Nielsen H3 |
 | U16 | The product covers the whole job, not a part that ends in a spreadsheet or a phone call | eye | A part the product says it does not do | Add the step, or link to where it is done | Jobs to be done |
+| U17 | A long form has its own page, and keeps what was typed | eye | A dialog with 1 to 3 fields | Give it an address, save the draft while people type, ask before leaving | ui 67; Nielsen H3, H5 |
+| U18 | The answers people can pick cover the real cases | eye | A yes or no that really is one | Add the cases in between, say what each one means, leave room to write | ui 70; Nielsen H2 |
 
 ## Structure
 
@@ -51,6 +53,7 @@ The one list of what the audit checks. `leads.md` already carries the rule, the 
 | S18 | A number on a tab matches what is behind it | script: count-mismatch | A count that is still loading | Count what the page shows, or drop the number | Nielsen H1 |
 | S19 | A thing is where people expect it from the apps they know | eye | A difference that helps, on purpose | Move it to the usual place | Jakob's law |
 | S20 | Each state of an item (draft, live, failed) offers its own next step, and nothing it is not ready for | eye | A finished item with nothing left to do | One clear next step per state | Nielsen H1, H5 |
+| S21 | In a list of questions, one is open at a time | eye | A list people compare side by side, or print | Close the one before when the next opens, and keep the clicked one in its place | ui 68; Nielsen H8 |
 
 ## Look
 
@@ -92,7 +95,7 @@ The one list of what the audit checks. `leads.md` already carries the rule, the 
 | ID | Rule | How | Not a problem | Fix | From |
 | --- | --- | --- | --- | --- | --- |
 | B1 | Every control has a normal, hover, pressed, disabled and loading look | script: no-hover-state, no-press-state, disabled-looks-enabled | Hover on a touch screen | Hover a step darker, pressed one more, disabled lighter with a reason | ui 17; Material 3 |
-| B2 | On desktop the open list of a dropdown matches the app | script: native-list | A phone, where its own picker is better. A plain form in an unstyled app | The app's own list, which works with arrows and Escape | ui 14 |
+| B2 | On desktop the open list of a dropdown matches the app | script: native-list | A phone, where its own picker is better. A plain form in an unstyled app. The list itself is never in a screenshot, because the computer draws it: never write that it does not open | The app's own list, which works with arrows and Escape | ui 14 |
 | B3 | A menu opens next to its button, is never cut off and lies above every bar | script: covered-menu, offscreen-menu | A sheet from the bottom on a phone | Open it upward when there is no room, put it above the bars | ui 15; Material 3 |
 | B4 | A bar that stays on the screen never covers the last item | script: bar-covers-last | A button that floats over empty space | Space under the list as high as the bar | ui 10; WCAG 2.4.11 |
 | B5 | A scrollbar never pushes the content | script: scrollbar-push | A scrollbar that floats | `scrollbar-gutter: stable` on the page | ui 29 |
@@ -128,7 +131,7 @@ The one list of what the audit checks. `leads.md` already carries the rule, the 
 | W7 | No template words, no code and no notes for the developer in view | script: template-text | Words the user wrote | Fill in the real words or remove the part | ui 39 |
 | W8 | A heading on a work screen says how things stand: "12 waiting, 3 late" | eye | A page with nothing to count | Put the number in the heading | Nielsen H1 |
 | W9 | One way of writing: capitals, dates, numbers, money | eye | A name | Sentence case, one date form | Nielsen H4; Vercel |
-| W10 | Price, fees and limits show before people commit | eye | A free app | Show them on the step before the last | Nielsen H5 |
+| W10 | Price, fees and limits show before people commit, and a choice that changes the price shows the new one at once | eye | A free app | Show them on the step before the last, and next to the choice that changes them | ui 69; Nielsen H5 |
 
 ## Everyone
 

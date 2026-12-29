@@ -137,6 +137,9 @@
 // A button named create, add or new is clicked only when it shows that it opens something
 // (aria-haspopup, aria-expanded, or it is a link to a new page) or the owner allowed it (--allow, or
 // "allow_controls" in use-limits.json). Otherwise it is held: "could create an item".
+// New in 0.16: on a live site without a sign-in, a button held only because its effect is unknown is
+// tried in a throwaway browser window that can read but can't send (see pressGuarded). When it would
+// have sent something, it stays held.
 // A button that spends money or credits (generate, render, buy, upgrade and the like, or a cost in its
 // name) is never clicked here, even one the owner named: walk.mjs reads its cost first.
 // --allow names extra controls the owner said yes to. Icon-only controls are always hovered, never
@@ -153,7 +156,7 @@
 // format is in browser.mjs). --use reads it (--limits <file>, or the nearest one above --out) and holds
 // every switch whose name matches a held action: it is listed as held, with the owner's words, never flipped.
 // Writes explore.json, explore.md and E##-*.png to --out. Exit 0 ran, 2 usage or missing Playwright.
-import { linkPattern, openContext, signInFlags, openTarget, pagesToVisit, widthsFlag, viewportFor, analyzeScript, mergeLeads, settle, useLimits, heldBy, holdText, holdFields, markAuditHolds, auditPaths, landedOn, normUrl, uncover, dialogList, dialogNote, notFollowedList, notFollowedNote, parkMouse, DANGER, CHANGES, neverTouch, costsIn, SPENDS, costOk } from './browser.mjs';
+import { linkPattern, openContext, signInFlags, openTarget, pagesToVisit, widthsFlag, viewportFor, analyzeScript, mergeLeads, settle, useLimits, heldBy, holdText, holdFields, markAuditHolds, auditPaths, landedOn, normUrl, uncover, dialogList, dialogNote, notFollowedList, notFollowedNote, parkMouse, DANGER, CHANGES, PAGER, QUESTION, neverTouch, costsIn, SPENDS, costOk } from './browser.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 
@@ -1915,6 +1918,79 @@ function motionSystem() {
   }
   return system;
 }
+// ---- A public site: press what might send, in a browser that can't send (new in 0.16) ------------
+// "My stays" may open a list or may change something: its name does not say. On a site without a
+// sign-in, such a button is pressed in a throwaway browser window: from the click on, nothing but
+// reading gets out, and the window is closed for good after each button, so nothing can be sent later
+// either. Never with a sign-in: a second window could end the owner's session. Risky words, buttons
+// that spend, submit buttons and the owner's limits stay held as before.
+const COUNTERS = /google-analytics|googletagmanager|doubleclick|cloudflareinsights|\/cdn-cgi\/|_vercel\/(insights|speed-insights)|posthog|segment\.(io|com)|mixpanel|amplitude|sentry|hotjar|clarity\.ms|plausible|usefathom|umami|datadoghq|logrocket|fullstory|facebook\.com\/tr/i;
+// What the page says and holds right now, numbers included: a plus button changes only a number.
+const FACE = () => (document.body ? document.body.innerText : '') + [...document.querySelectorAll('input, select, textarea')].map(e => e.value + e.checked).join() + [...document.querySelectorAll('[aria-expanded], [aria-pressed], [aria-checked], [aria-selected]')].map(e => ['aria-expanded', 'aria-pressed', 'aria-checked', 'aria-selected'].map(a => e.getAttribute(a)).join()).join();
+const MAX_GUARDED = 40;
+let guardedN = 0;
+async function pressGuarded(c, row, url, width, routeId, layerTexts) {
+  if (!remote || ctx.mode !== 'none' || !ctx.browser || guardedN >= MAX_GUARDED || neverTouch(c.name) || (ownerLimits && heldBy(ownerLimits, c.name))) return;
+  guardedN++;
+  let own = null, armed = false, quiet = 0;
+  const sent = [], seen = [];
+  try {
+    own = await ctx.browser.newContext({ viewport: viewportFor(width), serviceWorkers: 'block', acceptDownloads: false });
+    await own.route('**/*', route => {
+      const r = route.request();
+      if (!armed || /^(GET|HEAD|OPTIONS)$/.test(r.method())) return route.continue().catch(() => {});
+      if (COUNTERS.test(r.url())) quiet++; else sent.push(`${r.method()} ${r.url().replace(/^https?:\/\/[^/]+/, '').split('?')[0].slice(0, 80)}`);
+      return route.abort('blockedbyclient').catch(() => {});
+    });
+    await own.routeWebSocket(/.*/, ws => { const up = ws.connectToServer(); ws.onMessage(m => { if (armed) quiet++; else up.send(m); }); });
+    await own.addInitScript(() => { window.print = () => {}; });
+    const p = await own.newPage();
+    own.on('page', other => other.close().catch(() => {}));
+    p.on('dialog', d => d.dismiss().catch(() => {}));
+    let file = false;
+    p.on('filechooser', () => { file = true; });
+    p.on('pageerror', e => { if (armed) seen.push(e.message.slice(0, 200)); });
+    await p.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    await settle(p, { timeout: 6000 });
+    await uncover(p, 'explore');
+    // The same button in the new window: by its place, and only when its name is the same too.
+    const at = await p.evaluate(([sel, i, name]) => {
+      const nameOf = el => { const t = (el.innerText || '').replace(/\s+/g, ' ').trim(); return ((/[\p{L}\p{N}]/u.test(t) ? t : (el.getAttribute('aria-label') || el.getAttribute('title') || t)).slice(0, 60)) || '(no name)'; };
+      const all = [...document.querySelectorAll(sel)];
+      const el = all[i] && nameOf(all[i]) === name ? all[i] : all.find(e => nameOf(e) === name && e.getClientRects().length);
+      if (el) el.dataset.srg = '1';
+      return !!el;
+    }, [CONTROLS, c.i, c.name]);
+    if (!at) return;
+    const before = await p.evaluate(STATE), face = await p.evaluate(FACE);
+    armed = true;
+    if (!await p.click('[data-srg]', { timeout: 3000 }).then(() => true).catch(() => false)) return;
+    await settle(p, { timeout: 3000, step: 250 });
+    let after = await p.evaluate(STATE);
+    if (!sent.length && after.words === before.words && after.url === before.url && after.open.length === before.open.length) { await p.waitForTimeout(1200); after = await p.evaluate(STATE); }
+    const opened = after.open.filter(o => !before.open.includes(o));
+    const result = file ? 'opened a file picker (cancelled)' : opened.length ? `opened ${opened.join('; ')}` : after.url !== before.url ? `went to ${local(after.url)}` : after.words !== before.words || await p.evaluate(FACE) !== face ? 'changed the page' : null;
+    if (sent.length && !opened.length) { row.result = 'not clicked: it sends something when pressed. It was tried where nothing can be sent, and nothing left'; return; }
+    row.guarded = true;
+    row.result = result || 'nothing visible happened';
+    row.errors = sent.length || quiet ? [] : [...new Set(seen)].slice(0, 5);
+    if (result && !file) {
+      row.shot = `E${String(++shotN).padStart(3, '0')}-${routeId}-${c.name.replace(/[^a-z0-9]+/gi, '-').slice(0, 24)}${width === widths[0] ? '' : `-${width}`}.png`;
+      await p.screenshot({ path: join(outDir, row.shot) }).catch(() => { row.shot = null; });
+    }
+    if (opened.length) {
+      layerTexts.push(await p.evaluate(sel => [...document.querySelectorAll(sel)].map(e => e.innerText || '').join('\n'), LAYERS).catch(() => ''));
+      const inside = await p.evaluate(analyzeScript({ within: LAYERS, only: ['clipped-text'] })).catch(() => ({ findings: [] }));
+      for (const f of inside.findings) lead('clipped-text', `Inside "${c.name}": ${f.what}`, url, width, row.shot, { group: `${c.name}|${f.group}`, detail: f.detail });
+    }
+    // A tap that only changes a look (a color, a number drawn as a picture) is not proof of a dead button.
+    if (!result && !quiet && !c.current && !/\b(increase|decrease|plus|minus|more|less|copy|print|reset|clear)\b|^[-+−–]$/i.test(c.name) && !row.errors.length) {
+      const looks = await p.evaluate(() => { const el = document.querySelector('[data-srg]'); return !!el && (!!el.closest('form') || document.querySelectorAll('video, audio, canvas').length > 0); }).catch(() => true);
+      if (!looks) lead('dead-control', `"${c.name}" did nothing visible when clicked`, url, width);
+    }
+    if (row.errors.length) lead('error-on-click', `Clicking "${c.name}" caused ${row.errors.length} error(s): ${row.errors[0]}`, url, width, row.shot);
+  } catch { /* It stays held, with the reason it had. */ } finally { if (own) await own.close().catch(() => {}); }
+}
 const markControls = () => page.evaluate(sel => { document.querySelectorAll(sel).forEach((el, i) => { el.dataset.sre = String(i); }); }, CONTROLS).catch(() => {});
 
 try {
@@ -1933,8 +2009,8 @@ try {
       await parkMouse(page);
       await page.waitForTimeout(250);
       const controls = await page.evaluate((args) => {
-        const [danger, opener, allow, isRemote, sel, lookName, changes, spends] = args;
-        const D = new RegExp(danger, 'i'), O = new RegExp(opener, 'i'), L = new RegExp(lookName, 'i'), C = new RegExp(changes, 'i'), S = new RegExp(spends, 'i');
+        const [danger, opener, allow, isRemote, sel, lookName, changes, spends, pager, question] = args;
+        const D = new RegExp(danger, 'i'), O = new RegExp(opener, 'i'), L = new RegExp(lookName, 'i'), C = new RegExp(changes, 'i'), S = new RegExp(spends, 'i'), P = new RegExp(pager, 'i'), Q = new RegExp(question, 'i');
         const COST = /[$€£]\s?\d|\d\s?(credits?|tokens?|coins?|points?|usd|eur|gbp|cents?)\b/i;
         const vis = el => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
         const out = [];
@@ -1961,6 +2037,8 @@ try {
           let click = true, why = '';
           if (toggle) { click = false; why = 'a switch: flipped only with the owner\'s yes (--use)'; }
           else if (look) { click = false; why = 'a theme switcher: its options are picked only with the owner\'s yes, or when not signed in (see Option controls)'; }
+          // "Next month" only turns the page, and a question that opens its answer only opens it.
+          else if ((P.test(name) && !submit) || (Q.test(name) && (el.tagName === 'SUMMARY' || el.hasAttribute('aria-expanded')))) click = true;
           else if (D.test(name) && !allowed) { click = false; why = 'risky word'; }
           // A button that spends is never clicked here, even one the owner named: its cost is read first, in a walk.
           else if (!opens && (S.test(name) || COST.test(name))) { click = false; why = 'spends money or credits: run it as a walk step, where the cost is read first'; }
@@ -1974,7 +2052,7 @@ try {
           out.push({ i, current, name: name || '(no name)', iconOnly, hasName: !!name, click, why, y: Math.round(r.top) });
         });
         return out;
-      }, [DANGER.source, OPENER.source, allow, remote, CONTROLS, LOOK_NAME.source, CHANGES.source, SPENDS.source]);
+      }, [DANGER.source, OPENER.source, allow, remote, CONTROLS, LOOK_NAME.source, CHANGES.source, SPENDS.source, PAGER.source, QUESTION.source]);
 
       const here = await page.evaluate(CENSUS, [CONTROLS, LAYERS]).catch(() => []);
       census.push(...here.map(x => ({ page: local(url), url, width, ...x })));
@@ -1997,6 +2075,8 @@ try {
         if (earlier && !/^opened (?!a file picker)/.test(earlier.result || '')) continue;
         const row = { page: local(url), width, control: c.name, icon_only: c.iconOnly, tooltip: null, result: null, errors: [], shot: null };
         const sel = `[data-sre="${c.i}"]`;
+        // What was pressed where nothing can be sent is only ever pressed there, at this width too.
+        if (earlier && earlier.guarded) { await pressGuarded(c, row, url, width, routeId, layerTexts); if (row.guarded) rows.push(row); continue; }
         if (!earlier) {
           explored.set(key, row);
           // Hover icon-only controls: what does a user learn before clicking? A phone has no hover, so
@@ -2024,7 +2104,11 @@ try {
             await parkMouse(page);
             if (!row.tooltip) lead('no-tooltip', `Icon-only control "${c.name}" shows no tooltip on hover${c.hasName ? '' : ' and has no name for screen readers'}`, url, width);
           } else if (c.iconOnly && !c.hasName) lead('no-name', `An icon-only control has no name for screen readers`, url, width);
-          if (!c.click) { row.result = `not clicked: ${c.why}`; rows.push(row); continue; }
+          if (!c.click) {
+            row.result = `not clicked: ${c.why}`;
+            if (firstWidth && /^(could change data|could create an item|no name, unknown effect)$/.test(c.why)) await pressGuarded(c, row, url, width, routeId, layerTexts);
+            rows.push(row); continue;
+          }
         }
         if (clicked >= MAX) { row.result = 'not clicked: page limit reached'; rows.push(row); continue; }
         clicked++;

@@ -267,6 +267,10 @@ export const DANGER = /delete|remove|publish|\bpost\b|post now|send|\bpay|sign ?
 // Buttons that carry work forward (new in 0.10). On a live app a read-only walk clicks links, tabs and
 // openers. A button with one of these names may post to the server, so it is held with the reason
 // "could change data" and runs only in a step the owner said yes to.
+// Two kinds of button that only show something, whatever word is in them (new in 0.16): the arrows of a
+// calendar or a gallery ("Next month"), and a question in a list of questions ("When do I pay?").
+export const PAGER = /^(next|previous|prev)\s+(month|week|day|year|slide|photo|image|picture)s?$/i;
+export const QUESTION = /^(how|what|when|where|which|who|why|can|could|do|does|is|are|will|should|may)\b.{3,}\?$/i;
 export const CHANGES = /^(continue|next|proceed|submit|save|confirm|create|generate|apply)\b/i;
 // What a click target is, read in the page: a real link, an opener (a menu, a tab, a disclosure), or a
 // button, and whether it submits a form that posts.

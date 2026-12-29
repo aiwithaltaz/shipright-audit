@@ -127,7 +127,7 @@ if (want('checks')) {
   const checks = readChecks(), text = f => readFileSync(join(root, f), 'utf8'), rules = text('ui-rules.md');
   const from = new Set(checks.flatMap(c => [...c.from.matchAll(/ui ([\d, -]+)/g)].flatMap(m => m[1].split(',').flatMap(x => { const [a, b] = x.trim().split('-').map(Number); return a ? Array.from({ length: (b || a) - a + 1 }, (_, i) => a + i) : []; }))));
   const numbers = [...rules.matchAll(/^(\d+)\. /gm)].map(m => Number(m[1])), lost = numbers.filter(x => !from.has(x));
-  ok('checks.md: all 66 rules of ui-rules.md have a check', numbers.length === 66 && !lost.length, lost.join(', ') || `${checks.length} checks`);
+  ok('checks.md: all 70 rules of ui-rules.md have a check', numbers.length === 70 && !lost.length, lost.join(', ') || `${checks.length} checks`);
   const kinds = new Set(readdirSync(join(root, S)).flatMap(f => [...text(S + f).matchAll(/(?:kind: |add\(|lead\(|push\()'([a-z]+(?:-[a-z0-9]+)+)'/g)].map(m => m[1]))), known = new Set(checks.flatMap(c => c.kinds)), stray = [...kinds].filter(k => !known.has(k));
   ok('checks.md: every lead a script can raise has a row, with its exception and its fix', kinds.size > 90 && !stray.length && checks.every(c => c.not && c.fix), stray.join(', ') || `${kinds.size} kinds`);
   ok('checks.md: no check stands there twice', new Set(checks.map(c => c.id)).size === checks.length && new Set(checks.map(c => c.rule)).size === checks.length);
@@ -157,7 +157,7 @@ if (want('report')) {
   const WORDS = ['title', 'tabs', 'table head', 'first row', 'second row', 'last row', 'role list', 'print button', 'page edge', 'phone column', 'email column', 'name column', 'row lines', 'intro line', 'empty side', 'tab text', 'arrow', 'top space'];
   while (all.length < 18) all.push(make(all.length, { problem: `The ${WORDS[all.length]} looks loose.`, do: [`Line up the ${WORDS[all.length]} with the left edge.`], component: WORDS[all.length], evidence: { note: 'Tobias was the name in the first row.' }, picture: { sheet: 's01', box: [sheet.x + 40, sheet.y + 150, 200, 60] } }));
   Object.assign(all[17], { screens: ['s02'] });
-  const f = { app: 'Helping Hands', date: '2026-12-28', summary: 'A short list of helpers. Marta Oduya is on top.', good: ['One list', 'Clear words', 'Two tabs'], brief: { what: 'A list of helpers', who: 'Organizers', promise: 'Find help fast', jobs: [{ job: 'Reach a helper', why: 'There is no button for it.' }] }, use: { answer: 'no' }, findings: all, rejected: [], replace: [], not_seen: ['The empty list'], left_behind: [] };
+  const f = { app: 'Helping Hands', date: '2026-12-28', summary: 'A short list of helpers. Marta Oduya is on top.', good: ['One list', 'Clear words', 'Two tabs'], brief: { what: 'A list of helpers', who: 'Organizers', promise: 'Find help fast', jobs: [{ job: 'Reach a helper', why: 'There is no button for it.' }] }, use: { answer: 'no' }, findings: all, rejected: [], replace: [], not_seen: ['The empty list'], questions: ['Is one list enough?'], left_behind: [] };
   const save = j => writeFileSync(join(audit, 'findings.json'), JSON.stringify(j));
   save({ ...f, findings: all.map((p, i) => (i ? p : { ...p, do: [] })) });
   const refused = await run(S + 'report.mjs', '--audit', audit);
@@ -178,12 +178,32 @@ if (want('report')) {
   await pg.goto(pathToFileURL(join(audit, 'report.html')).href);
   const shows = () => pg.evaluate(() => document.querySelectorAll('.card:not([hidden])').length), before = await shows();
   await pg.click('[data-copy="part1"]'); await pg.waitForFunction(() => document.querySelector('[data-copy="part1"]').textContent !== 'Copy part 1'); const said = await pg.textContent('[data-copy="part1"]');
-  await pg.click('.pick button'); await pg.click('.pick li:last-child'); const after = await shows();
-  ok('report: a card per finding, the copy button copies, and the screen filter filters', before === all.length && said === 'Copied' && after < before && after > 0, `${before} cards, "${said}", ${after} on the last screen`);
+  await pg.click('[aria-labelledby^="screen "]'); await pg.click('[aria-labelledby="screen"] li:last-child'); const after = await shows(), told = await pg.textContent('#count');
+  ok('report: a card per finding, the copy button copies, and the screen filter filters', before === all.length && said === 'Copied' && after < before && after > 0 && told === `${after} of ${before} shown`, `${before} cards, "${said}", ${after} on the last screen`);
+  // The priorities on top open their problems, each part lists what it fixes, and a tick counts.
+  const major = all.filter(p => p.severity === 2).length;
+  await pg.click('[data-level="2"]'); const level = await shows();
+  const listed = await pg.evaluate(() => [...document.querySelectorAll('.part .rows')].map(u => u.children.length)), copies = await pg.evaluate(() => JSON.parse(document.getElementById('texts').textContent));
+  await pg.click('.part [data-done]'); await pg.reload(); const progress = await pg.textContent('#progress'), ticked = await pg.evaluate(() => document.querySelectorAll('[data-done]:checked').length);
+  ok('report: a priority button shows its problems, each part lists its own, and a ticked fix is counted and kept', level === major && listed.join() === fixes.join() && progress === `1 of ${all.length} fixed` && ticked === 2, `${level} of ${major}, parts ${listed.join(' + ')}, "${progress}", ${ticked} ticks`);
+  ok('report: "Copy all" holds every fix once, "Copy the questions" every question', all.every(p => copies.all.split(`### ${p.id}`).length === 2) && /Is one list enough\?/.test(copies.questions) && /My answer:/.test(copies.questions) && page.includes('question only you can answer'), copies.questions.slice(0, 200));
   await b.close();
   // The re-check and improve read it like any audit.
   const { readAudit } = await import('../skills/shipright-improve/scripts/read-audit.mjs').catch(() => ({}));
   if (readAudit) { const a = readAudit(audit); ok('improve reads the new audit', JSON.stringify(a).includes('P01')); }
+}
+// A public site: a button whose name doesn't say what it does is pressed in a window that can't send.
+if (want('guarded')) {
+  const { startPublicApp } = await import('./fixtures/public-app/server.mjs'), app = await startPublicApp(), out = tmp('guarded');
+  try {
+    await run(S + 'explore.mjs', app.url, '--out', out);
+    const { controls = [], leads = [] } = read(out, 'explore.json') || {}, of = n => controls.find(c => c.control === n) || {};
+    ok('public site: nothing was sent, not at once, not later, not over an open line', app.sent.length === 0, app.sent.join(', ') || '0 sent');
+    ok('public site: unclear buttons that only show something are opened', /^opened dialog/.test(of('My stays').result) && ['Check availability', 'Start tour', 'Increase nights'].every(n => /^changed/.test(of(n).result) && of(n).guarded), ['My stays', 'Check availability', 'Start tour', 'Increase nights'].map(n => `${n}: ${of(n).result}`).join(' / '));
+    ok('public site: a calendar arrow and a question are plain clicks', ['Next month', 'When do I pay?'].every(n => /^changed/.test(of(n).result) && !of(n).guarded), `${of('Next month').result} / ${of('When do I pay?').result}`);
+    ok('public site: a button that sends is held, with the reason', ['Ring the host', 'Hold these dates'].every(n => /^not clicked: it sends something/.test(of(n).result)), of('Ring the host').result);
+    ok('public site: only the dead button is called dead', leads.filter(l => l.kind === 'dead-control').map(l => l.what).join().includes('Weather') && leads.filter(l => l.kind === 'dead-control').length === 1, leads.map(l => l.what).join(' / '));
+  } finally { app.stop(); }
 }
 // The report is a page like any other: the audit's own checks find nothing on it.
 if (want('own-medicine')) {

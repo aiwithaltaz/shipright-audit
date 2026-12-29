@@ -213,7 +213,7 @@ if (hasPw && part('explore')) {
   const good = /^opened dialog/.test(res('Settings')) && /not clicked/.test(res('Delete')) && /not clicked/.test(res('Send')) && /file picker/.test(res('Attach'))
     && /no-tooltip:.*Handoff/.test(kinds) && /dead-control:.*Bookmark/.test(kinds) && /error-on-click:.*microphone.*transcribe/.test(kinds) && !/no-tooltip:.*Help/.test(kinds);
   ok('explorer opens safe controls and finds dead ones, missing tooltips and errors', good, `${ex.controls.length} controls, ${ex.leads.length} leads`);
-  // On a live app (http), controls whose effect is unknown are listed, not clicked.
+  // On a live app (http), controls whose effect is unknown are only pressed where nothing can be sent.
   const live = createServer((req, res2) => { const f = join(root, 'tests/fixtures/explore-app/index.html'); if (req.url !== '/') { res2.writeHead(404); return res2.end(); } res2.writeHead(200, { 'content-type': 'text/html' }); res2.end(readFileSync(f)); });
   await new Promise(r => live.listen(0, '127.0.0.1', r));
   const lout = mkdtempSync(join(tmpdir(), 'explore-live-'));
@@ -221,7 +221,8 @@ if (hasPw && part('explore')) {
   live.close();
   const lx = JSON.parse(readFileSync(join(lout, 'explore.json'), 'utf8'));
   const lres = n => (lx.controls.find(c => c.control === n) || {}).result || '';
-  ok('explorer on a live app clicks only controls that open something', /could change data/.test(lres('Bookmark')) && /could change data/.test(lres('Handoff')) && /^opened/.test(lres('Settings')), `Bookmark: ${lres('Bookmark')}`);
+  const apart = n => (lx.controls.find(c => c.control === n) || {}).guarded === true;
+  ok('explorer on a live app clicks only controls that open something, and tries the unclear ones apart', apart('Bookmark') && apart('Handoff') && !apart('Settings') && /^opened/.test(lres('Settings')), `Bookmark: ${lres('Bookmark')}`);
 }
 
 // 15. Staying signed in on an app that swaps its sign-in token on every refresh (an old token gets 401).

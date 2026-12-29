@@ -49,7 +49,7 @@ The owner gets 2 files: `<audit>/report.html` to read, and `<audit>/fix-pack.md`
 
 `node <skill>/scripts/scan.mjs <url or index.html> --audit <audit>`
 
-It finds every screen, also the ones behind tabs and menus that have no address of their own, tries every safe control, and measures each screen at 1280 and 390. It runs for minutes: run it in the background and do Step 2 meanwhile. It ends with `leads.md` and the contact sheets.
+It finds every screen, also the ones behind tabs and menus that have no address of their own, tries every safe control (on a site without a sign-in also the unclear ones, in a throwaway window that can read but can't send), and measures each screen at 1280 and 390. It runs for minutes: run it in the background and do Step 2 meanwhile. It ends with `leads.md` and the contact sheets.
 
 - **Login wall** (or only public pages with a sign-in link): read `references/sign-in.md` and follow it. Then scan again.
 - **An app with a login:** also execute `node <skill>/scripts/crawl.mjs <url> --audit <audit> --signed-out`, and look at the sign-in, sign-up and reset pages. New users see those first.
@@ -85,6 +85,7 @@ Before you write that something is wrong:
 - **A brand or library name** in the app may be a credit line or a feature. Only a leftover of a starter kit is a finding.
 - **A hidden requirement:** search the page and its help for "or", "any", "optional", "your own key". When it is a choice, drop it.
 - **Something that may be on purpose** (a tone, a name, a style) is a question for the owner, not a finding.
+- **A dropdown the browser draws itself** (`native-list`) opens a list that no script and no screenshot can see. Never write that it does nothing or does not open. The finding is that its list looks foreign and can run off the screen.
 - **A screen that was still loading** proves nothing. Look again.
 
 ## Step 4: Compare with the best
@@ -134,7 +135,7 @@ At most 12 lines, in plain words:
 2. The coverage line, as `leads.md` prints it. On top, when it is so: "I did not use it like a real user, because you said no."
 3. The top 5, one line each: what is wrong and what to do.
 4. Anything not put back, and any leaked key. Skip it when there is none.
-5. Where the 2 files are, and "Open report.html, press Copy part 1, paste it into your coding tool."
+5. Where the 2 files are, and "Open report.html, press Copy part 1, paste it into your coding tool." When it has questions, add: "It has <n> questions only you can answer."
 6. "Want a better structure, a look hunt and smooth motion? Run improve."
 
 When the app had a sign-in, add: "Delete `<audit>/.session.json` and the profile folder when you are done: they hold your sign-in." When `surface.mjs` raised a lead, say "This is not a penetration test. Nothing was attacked." On a newer version: "ShipRight Audit <new> is out (you have <old>). Say 'update it' and I'll fetch it." Only after that yes, execute `node <skill>/scripts/version.mjs --fetch`.
