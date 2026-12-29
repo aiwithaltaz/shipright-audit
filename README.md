@@ -79,27 +79,22 @@ We audited our own app, an AI teleprompter, fixed what it found, then ran the re
 
 The audit found the problems and the owner fixed them. The audit changes nothing in your app. The pictures show a test script, not real user data.
 
-## I tested it on my own apps, against my own notes
+## What it found, and what I found
 
-I'm a UX design manager. For each test I listed the problems I knew about in my own app, then judged every finding and compared the audit with my list.
+I'm a UX design manager. I ran earlier versions on my own apps and compared them with my own notes.
 
-| My app | Version | Findings that were real problems | Problems on my list it also found |
-|---|---|---|---|
-| [Everthread](https://www.everthread.dev), an AI chat app | 0.5 | 18 of 18 | 5 of 21 |
-| Everthread, second test | 0.6 | 26 of 27 | about 2 of 8 |
-| [SocialGhost](https://trysocialghost.com), an AI video tool | 0.7 | 32 of 32 | about 2.5 of 16 (I wrote this list after reading the audit) |
-| Everthread, third test | 0.8 | about 36 of 39 | about 11.5 of 19 |
-| AI teleprompter | 0.9 | about 16 of 17 | 3 of 6 |
+| My app | ShipRight found | I found, and it missed |
+|---|---|---|
+| [Everthread](https://www.everthread.dev), an AI chat app | A cost of "$0.27" with no word about what it was for. Settings for a developer tool, shown to every user. The brand color missing from the app. | The model picker sits far from the message box. No sign-up with Google. Tips too faint to read. |
+| [SocialGhost](https://trysocialghost.com), an AI video tool | 32 problems, and all of them were real. | Unfinished template text on the screen. Icons too light to see. Labels spilling out of their card. |
+| AI teleprompter | On a phone, words ran off the edge and the bottom buttons ran into each other. On desktop, the camera box covered the script. | Settings were lost after a reload. It wasn't clear how to cut a video. |
+| IVC 2026, an event registration desk | On a phone, the desk screen didn't fit, and a bar covered the Search button. | Too many headings pushed the search results down. |
 
-**About 95% of what it found was real,** and a lot of it I had missed myself. In the first test, all 18 findings were real and about 13 of them were not on my list.
+On Everthread we also both found some of the same things, like no sign that a saved memory was waiting for a yes, and an empty marketplace.
 
-**What it found, for example:**
+**Almost everything it found was a real problem, and a lot of it I had missed myself.** It missed things too, so keep your own eyes open. Many of my notes are checks in it now.
 
-- **Everthread:** a cost of "$0.27" with no word about what it was for, settings for a developer tool shown to every user, and the brand color missing from the app.
-- **Teleprompter:** on a phone, words ran off the edge and the bottom buttons ran into each other. The pictures are above.
-- **IVC 2026, an event registration desk:** on a phone, the desk screen didn't fit, and a bar covered the Search button. This was an early version of ShipRight, before I kept scores.
-
-**It doesn't replace your own eyes.** I also saw things it missed, and many of those are checks now. A half point means it found part of the problem. Version 0.15 is new and in testing now, so it has no row yet. Did it get something wrong in your app? [Open an issue](https://github.com/aiwithaltaz/shipright-audit/issues).
+Version 0.15 is new and in testing. Did it get something wrong in your app? [Open an issue](https://github.com/aiwithaltaz/shipright-audit/issues).
 
 ## Improve: see the better version
 
