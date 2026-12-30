@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.1-beta.1 (2026-12-29)
+
+- **Never signs you out.** Many admins sign out with a plain link, and the audit followed it. Now no script asks for a sign-out address at all.
+- **Sees apps that scroll inside a box to the end.** In many admins the page itself does not scroll, so the pictures stopped at the first screen.
+- **"Payments" in a menu is a page.** It is opened and looked at like any other. Paying, refunding and changing a plan are left alone as before.
+- **Phone numbers without spaces are covered too,** in the text and in the pictures. A link to a public help page is no longer taken for a private one.
+- **You can say "that is not a problem".** Tell the AI that ran the audit which finding is wrong and why. No later audit of that app brings it back.
+
 ## 0.17.0-beta.1 (2026-12-29)
 
 - **A second audit loses nothing.** Two audits of one site used to give two different lists. Now the audit looks at every finding of the earlier audits again, and says for each one: still there, fixed, wrong, or not seen. The report starts with "Since the audit of <date>: 3 fixed, 20 still there, 4 new", and lists what is fixed.

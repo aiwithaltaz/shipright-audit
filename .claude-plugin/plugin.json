@@ -1,6 +1,6 @@
 {
   "name": "shipright-audit",
-  "version": "0.17.0-beta.1",
+  "version": "0.17.1-beta.1",
   "description": "Audit your app, get a fix pack, paste it in. The audit opens every screen like an expert Staff Product Designer, tries every safe control, and writes the fixes as text for your coding tool. Improve, when you want more, designs the better version as mockups. Both change nothing in your app.",
   "author": {
     "name": "Altaz Lavji",

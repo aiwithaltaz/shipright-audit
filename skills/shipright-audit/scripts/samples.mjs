@@ -29,7 +29,7 @@
 // Writes samples.json, samples.md, R-<list>-<item>-<width>.png page screenshots and R##-*.png crops to
 // --out (the skill passes <audit>/samples). Leads are R##: leads.mjs lists them all.
 // Exit 0 ran, 2 usage or missing Playwright, 3 the app signed us out.
-import { openContext, signInFlags, openTarget, pagesToVisit, widthsFlag, viewportFor, analyzeScript, mergeLeads, linkPattern, settle, normUrl, auditPaths, landedOn, shootFinding, checkLayers, uncover, dialogList, dialogNote, notFollowedList, notFollowedNote, DANGER } from './browser.mjs';
+import { openContext, openScrollBox, signInFlags, openTarget, pagesToVisit, widthsFlag, viewportFor, analyzeScript, mergeLeads, linkPattern, settle, normUrl, auditPaths, landedOn, shootFinding, checkLayers, uncover, dialogList, dialogNote, notFollowedList, notFollowedNote, DANGER } from './browser.mjs';
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 
@@ -163,8 +163,10 @@ async function openByButton(it, width) {
     : fresh.length ? 'a menu'
     : after.text - before.text > 40 ? 'a panel' : 'nothing';
   if (went) { await page.evaluate(SCROLL).catch(() => {}); await settle(page, { timeout: 4000 }); }
+  const close = await openScrollBox(page, page.viewportSize(), MAX_SHOT_PX);
   const full = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight || 0)).catch(() => 800);
   await page.screenshot({ path: join(outDir, file), fullPage: true, clip: { x: 0, y: 0, width, height: Math.min(full, MAX_SHOT_PX) } }).catch(() => page.screenshot({ path: join(outDir, file) }).catch(() => null));
+  await close();
   it.shots[width] = file;
   if (it.opened[width] === 'nothing') {
     // The same button doing nothing at both widths is one lead.
@@ -248,8 +250,10 @@ try {
       await page.evaluate(SCROLL).catch(() => {});
       await settle(page, { timeout: 4000 });
       const file = `R-${it.list}-${it.item}-${width}.png`;
+      const close = await openScrollBox(page, page.viewportSize(), MAX_SHOT_PX);
       const full = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight || 0)).catch(() => 800);
       await page.screenshot({ path: join(outDir, file), fullPage: true, clip: { x: 0, y: 0, width, height: Math.min(full, MAX_SHOT_PX) } }).catch(() => page.screenshot({ path: join(outDir, file) }).catch(() => null));
+      await close();
       it.shots[width] = file;
       const a = await page.evaluate(analyzeScript({ results: true })).catch(() => ({ findings: [] }));
       const seenHere = new Set();

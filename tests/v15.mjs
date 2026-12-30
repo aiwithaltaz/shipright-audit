@@ -246,6 +246,35 @@ if (want('earlier')) {
   const done = await run(S + 'report.mjs', '--audit', now.dir), html = readFileSync(join(now.dir, 'report.html'), 'utf8');
   ok('earlier: the report says what is fixed, what is still there and what is new', /Since the audit of 2026-11-08: 1 fixed, 2 still there, 0 new\./.test(html) && /Fixed since the last audit<\/h2><ul class="good"><li>The title is too small\./.test(html) && /not looked at now: The season list is empty/.test(html), (html.match(/Since the audit[^<]*/) || [String(done.stdout || done.out || '').slice(0, 200)])[0]);
 }
+// The owner's "that is not a problem" holds for every later audit of the same address, and only for that one.
+if (want('owner-said')) {
+  const { sample, check } = await import('../skills/shipright-audit/scripts/findings.mjs'), { earlierFindings } = await import('../skills/shipright-audit/scripts/earlier.mjs');
+  const home = tmp('said'), make = (name, target) => { const dir = join(home, name); mkdirSync(dir, { recursive: true }); const f = sample(dir); writeFileSync(join(dir, 'findings.json'), JSON.stringify(f)); writeFileSync(join(dir, 'scan.json'), JSON.stringify({ target })); return { dir, f }; };
+  const first = make('2026-11-01-green-example', 'https://green.example/'), note = (...a) => run(S + 'earlier.mjs', '--audit', first.dir, '--not-a-problem', ...a);
+  ok('owner-said: it needs a finding and the reason', (await note('P01')).code === 2 && (await note('P99', '--because', 'x')).code === 2 && !existsSync(join(home, 'not-a-problem.json')));
+  await note('P01', '--because', 'It works on my phone');
+  const next = make('2026-11-02-green-example', 'https://green.example/'), admin = make('2026-11-02-green-example-2', 'https://green.example/admin'), said = await run(S + 'earlier.mjs', '--audit', next.dir);
+  ok('owner-said: the next audit is told, and is not asked to look at it again', /the owner said these are not problems/.test(said.out) && /It works on my phone/.test(said.out) && earlierFindings(next.dir).every(p => p.problem !== first.f.findings[0].problem) && earlierFindings(next.dir).length === first.f.findings.length - 1, said.out.slice(0, 200));
+  ok('owner-said: the gate stops it in the next audit, and not on another address', check(next.dir).errors.some(e => /P01: the owner said this is not a problem/.test(e)) && !check(admin.dir).errors.some(e => /the owner said/.test(e)));
+}
+// What is private, and what only looks like it.
+if (want('private')) {
+  const { masker } = await import('../skills/shipright-audit/scripts/privacy.mjs'), m = masker(tmp('private'));
+  const hide = ['5125550142', 'Emergency contact 15125550142', '(512) 555-0142', 'https://app.example/i/8fk2-Q9zLm3xPw71', 'https://app.example/s?token=abc'], keep = ['https://help.example.com/en/articles/11547607-extend-a-service', 'https://help.example.com/articles/28796140617229', '1767052800', '16 24 32 48', '1767052800123'];
+  ok('private: a phone number without spaces is hidden, and a public help page is not', hide.every(t => m.private(t).length) && keep.every(t => !m.private(t).length), [...hide.filter(t => !m.private(t).length), ...keep.filter(t => m.private(t).length)].join(' | '));
+}
+// An admin behind a sign-in: never signed out, seen to the end of its scroll box, and its Payments page opened.
+if (want('admin')) {
+  const { startAdminApp } = await import('./fixtures/admin-app/server.mjs'), app = await startAdminApp(), audit = tmp('admin'), sess = join(audit, 'session.json');
+  writeFileSync(sess, JSON.stringify(app.session));
+  try {
+    const out = await run(S + 'scan.mjs', app.url, '--audit', audit, '--session', sess);
+    const list = read(audit, 'screens.json') || [], c = read(audit, 'screens', 'crawl.json') || { screens: [] }, high = f => { try { return readFileSync(join(audit, 'screens', f)).readUInt32BE(20); } catch { return 0; } };
+    ok('admin: no script asks for the sign-out address, and the sign-in lasts to the end', app.outs.length === 0 && app.signedIn(), app.outs.join(', ') || '0 sign-outs');
+    ok('admin: Payments in the menu is a page, and so is Help', ['Payments', 'Help'].every(n => list.some(s => s.name === n || s.name.startsWith(n))) && !(c.views_held || []).length, list.map(s => s.name).join(', '));
+    ok('admin: the pictures go to the end of the list that scrolls in a box', high('s01-desktop.png') > 1800 && high('s01-phone.png') > 1800, `${high('s01-desktop.png')}px and ${high('s01-phone.png')}px high, exit ${out.code}`);
+  } finally { app.stop(); }
+}
 // The report is a page like any other: the audit's own checks find nothing on it.
 if (want('own-medicine')) {
   const { sample } = await import('../skills/shipright-audit/scripts/findings.mjs'), audit = tmp('own'), own = tmp('own-scan');
